@@ -11,6 +11,8 @@ find_package(SDL2 REQUIRED)
 add_executable(CustomPhysicsEngine
     src/main.cpp
     src/Math/Vector2.cpp
+    src/Physics/RigidBody.cpp
+    src/Physics/PhysicsWorld.cpp
 )
 
 target_include_directories(CustomPhysicsEngine
@@ -33,3 +35,28 @@ target_include_directories(Vector2Tests
 )
 
 add_test(NAME Vector2Tests COMMAND Vector2Tests)
+
+add_executable(RigidBodyTests
+    tests/RigidBodyTests.cpp
+    src/Math/Vector2.cpp
+    src/Physics/RigidBody.cpp
+)
+
+target_include_directories(RigidBodyTests
+    PRIVATE include
+)
+
+add_test(NAME RigidBodyTests COMMAND RigidBodyTests)
+
+add_executable(PhysicsWorldTests
+    tests/PhysicsWorldTests.cpp
+    src/Math/Vector2.cpp
+    src/Physics/RigidBody.cpp
+    src/Physics/PhysicsWorld.cpp
+)
+
+target_include_directories(PhysicsWorldTests
+    PRIVATE include
+)
+
+add_test(NAME PhysicsWorldTests COMMAND PhysicsWorldTests)

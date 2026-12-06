@@ -1,0 +1,7 @@
+Completed:
+Vector2 mathematics
+RigidBody implementation
+PhysicsWorld implementation
+Fixed timestep simulation
+SDL2 rendering integration
+Basic ground collision demonstration
