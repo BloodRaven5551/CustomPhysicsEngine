@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"E:/CustomPhysicsEngine/build/cmake_install.cmake"
+	],
+	"Parallel" : false
+}
