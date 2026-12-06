@@ -1,0 +1,19 @@
+Start testing: Dec 06 21:53 India Standard Time
+----------------------------------------------------------
+1/1 Testing: Vector2Tests
+1/1 Test: Vector2Tests
+Command: "E:/CustomPhysicsEngine/build/Vector2Tests.exe"
+Directory: E:/CustomPhysicsEngine/build
+"Vector2Tests" start time: Dec 06 21:53 India Standard Time
+Output:
+----------------------------------------------------------
+All Vector2 tests passed!
+<end of output>
+Test time =   0.10 sec
+----------------------------------------------------------
+Test Passed.
+"Vector2Tests" end time: Dec 06 21:53 India Standard Time
+"Vector2Tests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 06 21:53 India Standard Time

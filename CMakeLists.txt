@@ -10,6 +10,7 @@ find_package(SDL2 REQUIRED)
 
 add_executable(CustomPhysicsEngine
     src/main.cpp
+    src/Math/Vector2.cpp
 )
 
 target_include_directories(CustomPhysicsEngine
@@ -19,3 +20,16 @@ target_include_directories(CustomPhysicsEngine
 target_link_libraries(CustomPhysicsEngine
     PRIVATE SDL2::SDL2
 )
+
+enable_testing()
+
+add_executable(Vector2Tests
+    tests/Vector2Tests.cpp
+    src/Math/Vector2.cpp
+)
+
+target_include_directories(Vector2Tests
+    PRIVATE include
+)
+
+add_test(NAME Vector2Tests COMMAND Vector2Tests)

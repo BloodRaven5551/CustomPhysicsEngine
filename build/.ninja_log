@@ -1,3 +1,7 @@
 # ninja log v7
-42	2264	8182754442677885	CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj	d3f293fd59113eb3
-2270	2619	8182754464823367	CustomPhysicsEngine.exe	dc876fb6ed7987f
+45	1898	8182764908974653	CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj	d6bc120db2ec74b7
+562	883	8182766147059071	CustomPhysicsEngine.exe	f9919bcb562db3d0
+69	561	8182766142182031	CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj	228a360f8878e885
+89	494	8182774172477931	CMakeFiles/Vector2Tests.dir/src/Math/Vector2.cpp.obj	eba5bb4b49490405
+71	1089	8182774172307668	CMakeFiles/Vector2Tests.dir/tests/Vector2Tests.cpp.obj	378b469ee29360aa
+1090	1393	8182774182496277	Vector2Tests.exe	e3d342368fa6eada
