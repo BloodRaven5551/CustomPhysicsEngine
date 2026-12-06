@@ -1,2 +1,2 @@
-Vector2Tests 1 0.103113
+Vector2Tests 3 0.0109553
 ---

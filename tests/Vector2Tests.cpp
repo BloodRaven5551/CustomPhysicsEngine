@@ -2,6 +2,7 @@
 #include <iostream>
 #include <cassert>
 #include <cmath>
+#include <stdexcept>
 
 #include "Math/Vector2.h"
 
@@ -50,6 +51,46 @@ int main()
     Vector2 normalizedZero = zero.normalized();
     assert(nearlyEqual(normalizedZero.x, 0.0f));
     assert(nearlyEqual(normalizedZero.y, 0.0f));
+
+    // Scalar division
+    Vector2 divided = a / 2.0f;
+    assert(nearlyEqual(divided.x, 1.5f));
+    assert(nearlyEqual(divided.y, 2.0f));
+
+    // Compound addition
+    Vector2 compound(2.0f, 3.0f);
+    compound += Vector2(1.0f, 2.0f);
+    assert(nearlyEqual(compound.x, 3.0f));
+    assert(nearlyEqual(compound.y, 5.0f));
+
+    // Compound subtraction
+    compound -= Vector2(1.0f, 1.0f);
+    assert(nearlyEqual(compound.x, 2.0f));
+    assert(nearlyEqual(compound.y, 4.0f));
+
+    // Compound multiplication
+    compound *= 2.0f;
+    assert(nearlyEqual(compound.x, 4.0f));
+    assert(nearlyEqual(compound.y, 8.0f));
+
+    // Squared magnitude
+    assert(nearlyEqual(a.squaredMagnitude(), 25.0f));
+
+    // Cross product
+    assert(nearlyEqual(a.cross(b), 2.0f));
+
+    bool divisionErrorCaught = false;
+
+    try
+    {
+        Vector2 result = a / 0.0f;
+    }
+    catch (const std::invalid_argument&)
+    {
+        divisionErrorCaught = true;
+    }
+
+    assert(divisionErrorCaught);
 
     std::cout << "All Vector2 tests passed!" << std::endl;
 
