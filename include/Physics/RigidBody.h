@@ -2,6 +2,7 @@
 #pragma once
 
 #include "Math/Vector2.h"
+#include "Collision/CircleCollider.h"
 
 class RigidBody
 {
@@ -15,8 +16,10 @@ private:
     float mass;
     float inverseMass;
 
+    CircleCollider collider;
+
 public:
-    RigidBody(float mass, Vector2 position);
+    RigidBody(float mass, Vector2 position, float radius = 0.4f);
 
     void applyForce(const Vector2& force);
 
@@ -30,4 +33,9 @@ public:
 
     void setPosition(const Vector2& newPosition);
     void setVelocity(const Vector2& newVelocity);
+
+    CircleCollider& getCollider();
+    const CircleCollider& getCollider() const;
+
+    float getInverseMass() const;
 };

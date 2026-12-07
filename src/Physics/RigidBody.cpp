@@ -1,13 +1,14 @@
 
 #include "Physics/RigidBody.h"
 
-RigidBody::RigidBody(float mass, Vector2 position)
+RigidBody::RigidBody(float mass, Vector2 position, float radius)
     : position(position),
       velocity(0.0f, 0.0f),
       acceleration(0.0f, 0.0f),
       force(0.0f, 0.0f),
       mass(mass),
-      inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f)
+      inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      collider(radius)
 {
 }
 
@@ -55,4 +56,19 @@ void RigidBody::setPosition(const Vector2& newPosition)
 void RigidBody::setVelocity(const Vector2& newVelocity)
 {
     velocity = newVelocity;
+}
+
+CircleCollider& RigidBody::getCollider()
+{
+    return collider;
+}
+
+const CircleCollider& RigidBody::getCollider() const
+{
+    return collider;
+}
+
+float RigidBody::getInverseMass() const
+{
+    return inverseMass;
 }

@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "RigidBodyTests.exe"
+			"path" : "CollisionTests.exe"
 		},
 		{
-			"path" : "RigidBodyTests.pdb"
+			"path" : "CollisionTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 39,
+				"line" : 68,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 45,
+				"line" : 76,
 				"parent" : 0
 			}
 		]
@@ -73,11 +73,13 @@
 			[
 				0,
 				1,
-				2
+				2,
+				3,
+				4
 			]
 		}
 	],
-	"id" : "RigidBodyTests::@6890427a1f51a3e7e1df",
+	"id" : "CollisionTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -93,8 +95,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "RigidBodyTests",
-	"nameOnDisk" : "RigidBodyTests.exe",
+	"name" : "CollisionTests",
+	"nameOnDisk" : "CollisionTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -108,7 +110,9 @@
 			[
 				0,
 				1,
-				2
+				2,
+				3,
+				4
 			]
 		}
 	],
@@ -121,7 +125,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/RigidBodyTests.cpp",
+			"path" : "tests/CollisionTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -142,6 +146,26 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Physics/RigidBody.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionDetector.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionResolver.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

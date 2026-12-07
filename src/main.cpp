@@ -6,7 +6,12 @@
 
 #include "Physics/PhysicsWorld.h"
 
-void drawCircle(SDL_Renderer* renderer, int centerX, int centerY, int radius)
+void drawCircle(
+    SDL_Renderer* renderer,
+    int centerX,
+    int centerY,
+    int radius
+)
 {
     for (int y = -radius; y <= radius; y++)
     {
@@ -14,7 +19,11 @@ void drawCircle(SDL_Renderer* renderer, int centerX, int centerY, int radius)
         {
             if (x * x + y * y <= radius * radius)
             {
-                SDL_RenderDrawPoint(renderer, centerX + x, centerY + y);
+                SDL_RenderDrawPoint(
+                    renderer,
+                    centerX + x,
+                    centerY + y
+                );
             }
         }
     }
@@ -32,7 +41,7 @@ int main()
     }
 
     SDL_Window* window = SDL_CreateWindow(
-        "Custom Physics Engine",
+        "Custom Physics Engine - Collision Demo",
         SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,
         1000,
@@ -42,8 +51,7 @@ int main()
 
     if (window == nullptr)
     {
-        std::cout << "Window Creation Failed: "
-                  << SDL_GetError() << std::endl;
+        std::cout << SDL_GetError() << std::endl;
         SDL_Quit();
         return 1;
     }
@@ -56,36 +64,47 @@ int main()
 
     if (renderer == nullptr)
     {
-        std::cout << "Renderer Creation Failed: "
-                  << SDL_GetError() << std::endl;
-
+        std::cout << SDL_GetError() << std::endl;
         SDL_DestroyWindow(window);
         SDL_Quit();
         return 1;
     }
 
-    // Create physics world and rigid body
+    // Create physics world
     PhysicsWorld world;
 
-    RigidBody ball(1.0f, Vector2(10.0f, 2.0f));
+    // Disable gravity for this collision demonstration
+    world.setGravity(Vector2(0.0f, 0.0f));
 
-    world.addBody(&ball);
+    // Create two rigid bodies
+    RigidBody ballA(
+        1.0f,
+        Vector2(5.0f, 7.0f),
+        0.6f
+    );
 
-    // Timing variables
-    Uint64 previousTime = SDL_GetPerformanceCounter();
+    RigidBody ballB(
+        1.0f,
+        Vector2(15.0f, 7.0f),
+        0.6f
+    );
+
+    // Give them opposite velocities
+    ballA.setVelocity(Vector2(3.0f, 0.0f));
+    ballB.setVelocity(Vector2(-6.0f, 0.0f));
+
+    // Add bodies to physics world
+    world.addBody(&ballA);
+    world.addBody(&ballB);
 
     const float pixelsPerUnit = 50.0f;
-    const float groundY = 12.8f;
-    const float ballRadius = 0.4f;
 
-    const int screenGroundY = static_cast<int>(
-        groundY * pixelsPerUnit
-    );
+    Uint64 previousTime = SDL_GetPerformanceCounter();
 
     bool running = true;
     SDL_Event event;
 
-    // Main game loop
+    // Main loop
     while (running)
     {
         // Handle events
@@ -97,7 +116,7 @@ int main()
             }
         }
 
-        // Calculate frame time
+        // Calculate delta time
         Uint64 currentTime = SDL_GetPerformanceCounter();
 
         float deltaTime = static_cast<float>(
@@ -111,68 +130,40 @@ int main()
             deltaTime = 0.05f;
         }
 
-        // Update physics
+        // Update physics and handle collisions automatically
         world.step(deltaTime);
-
-        // Ground collision
-        Vector2 position = ball.getPosition();
-
-        if (position.y + ballRadius > groundY)
-        {
-            position.y = groundY - ballRadius;
-            ball.setPosition(position);
-
-            if (ball.getVelocity().y > 0.0f)
-            {
-                ball.setVelocity(Vector2(
-                    ball.getVelocity().x,
-                    0.0f
-                ));
-            }
-        }
 
         // Clear screen
         SDL_SetRenderDrawColor(renderer, 25, 25, 25, 255);
         SDL_RenderClear(renderer);
 
-        // Draw ground
-        SDL_SetRenderDrawColor(renderer, 180, 180, 180, 255);
+        // Draw first ball
+        Vector2 positionA = ballA.getPosition();
 
-        SDL_RenderDrawLine(
-            renderer,
-            0,
-            screenGroundY,
-            1000,
-            screenGroundY
-        );
-
-        // Convert physics coordinates to screen coordinates
-        position = ball.getPosition();
-
-        int screenX = static_cast<int>(
-            position.x * pixelsPerUnit
-        );
-
-        int screenY = static_cast<int>(
-            position.y * pixelsPerUnit
-        );
-
-        int screenRadius = static_cast<int>(
-            ballRadius * pixelsPerUnit
-        );
-
-        // Draw ball
-        SDL_SetRenderDrawColor(renderer, 255, 180, 50, 255);
+        SDL_SetRenderDrawColor(renderer, 255, 100, 80, 255);
 
         drawCircle(
             renderer,
-            screenX,
-            screenY,
-            screenRadius
+            static_cast<int>(positionA.x * pixelsPerUnit),
+            static_cast<int>(positionA.y * pixelsPerUnit),
+            30
         );
 
-        // Display frame
+        // Draw second ball
+        Vector2 positionB = ballB.getPosition();
+
+        SDL_SetRenderDrawColor(renderer, 80, 160, 255, 255);
+
+        drawCircle(
+            renderer,
+            static_cast<int>(positionB.x * pixelsPerUnit),
+            static_cast<int>(positionB.y * pixelsPerUnit),
+            30
+        );
+
         SDL_RenderPresent(renderer);
+
+        SDL_Delay(1);
     }
 
     // Cleanup

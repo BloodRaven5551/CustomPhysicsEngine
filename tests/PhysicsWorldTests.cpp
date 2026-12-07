@@ -85,5 +85,36 @@ int main()
 
     std::cout << "All PhysicsWorld tests passed!" << std::endl;
 
+    // Test automatic collision handling through PhysicsWorld
+
+    PhysicsWorld collisionWorld;
+
+    collisionWorld.setGravity(Vector2(0.0f, 0.0f));
+
+    RigidBody collisionBodyA(
+        1.0f,
+        Vector2(0.0f, 0.0f),
+        1.0f
+    );
+
+    RigidBody collisionBodyB(
+        1.0f,
+        Vector2(1.5f, 0.0f),
+        1.0f
+    );
+
+    collisionBodyA.setVelocity(Vector2(1.0f, 0.0f));
+    collisionBodyB.setVelocity(Vector2(-1.0f, 0.0f));
+
+    collisionWorld.addBody(&collisionBodyA);
+    collisionWorld.addBody(&collisionBodyB);
+
+    // Direct update performs one physics step
+    collisionWorld.update(0.0f);
+
+    // Bodies should have reacted to the collision
+    assert(nearlyEqual(collisionBodyA.getVelocity().x, -0.2f));
+    assert(nearlyEqual(collisionBodyB.getVelocity().x, 0.2f));
+
     return 0;
 }

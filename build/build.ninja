@@ -85,6 +85,24 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_C
   OBJECT_FILE_DIR = CMakeFiles\CustomPhysicsEngine.dir\src\Physics
   TARGET_SUPPORT_DIR = CMakeFiles\CustomPhysicsEngine.dir
 
+build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionDetector.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionDetector.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Collision\CollisionDetector.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
+  OBJECT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+  OBJECT_FILE_DIR = CMakeFiles\CustomPhysicsEngine.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+
+build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionResolver.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionResolver.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Collision\CollisionResolver.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
+  OBJECT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+  OBJECT_FILE_DIR = CMakeFiles\CustomPhysicsEngine.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+
 
 # =============================================================================
 # Link build statements for EXECUTABLE target CustomPhysicsEngine
@@ -93,7 +111,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_C
 #############################################
 # Link the executable CustomPhysicsEngine.exe
 
-build CustomPhysicsEngine.exe: CXX_EXECUTABLE_LINKER__CustomPhysicsEngine_Debug CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj | C$:/msys64/ucrt64/lib/libSDL2.dll.a
+build CustomPhysicsEngine.exe: CXX_EXECUTABLE_LINKER__CustomPhysicsEngine_Debug CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionResolver.cpp.obj | C$:/msys64/ucrt64/lib/libSDL2.dll.a
   CONFIG = Debug
   FLAGS = -g
   LINK_LIBRARIES = C:/msys64/ucrt64/lib/libSDL2.dll.a  -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
@@ -253,6 +271,24 @@ build CMakeFiles/PhysicsWorldTests.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_COM
   OBJECT_FILE_DIR = CMakeFiles\PhysicsWorldTests.dir\src\Physics
   TARGET_SUPPORT_DIR = CMakeFiles\PhysicsWorldTests.dir
 
+build CMakeFiles/PhysicsWorldTests.dir/src/Collision/CollisionDetector.cpp.obj: CXX_COMPILER__PhysicsWorldTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionDetector.cpp || cmake_object_order_depends_target_PhysicsWorldTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\PhysicsWorldTests.dir\src\Collision\CollisionDetector.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\PhysicsWorldTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\PhysicsWorldTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\PhysicsWorldTests.dir
+
+build CMakeFiles/PhysicsWorldTests.dir/src/Collision/CollisionResolver.cpp.obj: CXX_COMPILER__PhysicsWorldTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionResolver.cpp || cmake_object_order_depends_target_PhysicsWorldTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\PhysicsWorldTests.dir\src\Collision\CollisionResolver.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\PhysicsWorldTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\PhysicsWorldTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\PhysicsWorldTests.dir
+
 
 # =============================================================================
 # Link build statements for EXECUTABLE target PhysicsWorldTests
@@ -261,7 +297,7 @@ build CMakeFiles/PhysicsWorldTests.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_COM
 #############################################
 # Link the executable PhysicsWorldTests.exe
 
-build PhysicsWorldTests.exe: CXX_EXECUTABLE_LINKER__PhysicsWorldTests_Debug CMakeFiles/PhysicsWorldTests.dir/tests/PhysicsWorldTests.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Math/Vector2.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/PhysicsWorld.cpp.obj
+build PhysicsWorldTests.exe: CXX_EXECUTABLE_LINKER__PhysicsWorldTests_Debug CMakeFiles/PhysicsWorldTests.dir/tests/PhysicsWorldTests.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Math/Vector2.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/CollisionResolver.cpp.obj
   CONFIG = Debug
   FLAGS = -g
   LINK_LIBRARIES = -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
@@ -272,6 +308,80 @@ build PhysicsWorldTests.exe: CXX_EXECUTABLE_LINKER__PhysicsWorldTests_Debug CMak
   TARGET_IMPLIB = libPhysicsWorldTests.dll.a
   TARGET_PDB = PhysicsWorldTests.exe.dbg
   TARGET_SUPPORT_DIR = CMakeFiles\PhysicsWorldTests.dir
+
+# =============================================================================
+# Object build statements for EXECUTABLE target CollisionTests
+
+
+#############################################
+# Order-only phony target for CollisionTests
+
+build cmake_object_order_depends_target_CollisionTests: phony || .
+
+build CMakeFiles/CollisionTests.dir/tests/CollisionTests.cpp.obj: CXX_COMPILER__CollisionTests_unscanned_Debug E$:/CustomPhysicsEngine/tests/CollisionTests.cpp || cmake_object_order_depends_target_CollisionTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\CollisionTests.dir\tests\CollisionTests.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\CollisionTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\CollisionTests.dir\tests
+  TARGET_SUPPORT_DIR = CMakeFiles\CollisionTests.dir
+
+build CMakeFiles/CollisionTests.dir/src/Math/Vector2.cpp.obj: CXX_COMPILER__CollisionTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Math/Vector2.cpp || cmake_object_order_depends_target_CollisionTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\CollisionTests.dir\src\Math\Vector2.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\CollisionTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\CollisionTests.dir\src\Math
+  TARGET_SUPPORT_DIR = CMakeFiles\CollisionTests.dir
+
+build CMakeFiles/CollisionTests.dir/src/Physics/RigidBody.cpp.obj: CXX_COMPILER__CollisionTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/RigidBody.cpp || cmake_object_order_depends_target_CollisionTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\CollisionTests.dir\src\Physics\RigidBody.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\CollisionTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\CollisionTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\CollisionTests.dir
+
+build CMakeFiles/CollisionTests.dir/src/Collision/CollisionDetector.cpp.obj: CXX_COMPILER__CollisionTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionDetector.cpp || cmake_object_order_depends_target_CollisionTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\CollisionTests.dir\src\Collision\CollisionDetector.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\CollisionTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\CollisionTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\CollisionTests.dir
+
+build CMakeFiles/CollisionTests.dir/src/Collision/CollisionResolver.cpp.obj: CXX_COMPILER__CollisionTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionResolver.cpp || cmake_object_order_depends_target_CollisionTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\CollisionTests.dir\src\Collision\CollisionResolver.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\CollisionTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\CollisionTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\CollisionTests.dir
+
+
+# =============================================================================
+# Link build statements for EXECUTABLE target CollisionTests
+
+
+#############################################
+# Link the executable CollisionTests.exe
+
+build CollisionTests.exe: CXX_EXECUTABLE_LINKER__CollisionTests_Debug CMakeFiles/CollisionTests.dir/tests/CollisionTests.cpp.obj CMakeFiles/CollisionTests.dir/src/Math/Vector2.cpp.obj CMakeFiles/CollisionTests.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/CollisionTests.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/CollisionTests.dir/src/Collision/CollisionResolver.cpp.obj
+  CONFIG = Debug
+  FLAGS = -g
+  LINK_LIBRARIES = -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
+  OBJECT_DIR = CMakeFiles\CollisionTests.dir
+  POST_BUILD = cd .
+  PRE_LINK = cd .
+  TARGET_FILE = CollisionTests.exe
+  TARGET_IMPLIB = libCollisionTests.dll.a
+  TARGET_PDB = CollisionTests.exe.dbg
+  TARGET_SUPPORT_DIR = CMakeFiles\CollisionTests.dir
 
 
 #############################################
@@ -310,6 +420,12 @@ build rebuild_cache: phony CMakeFiles/rebuild_cache.util
 
 
 #############################################
+# Build dependencies for test CollisionTests
+
+build test_prep/CollisionTests: phony CollisionTests.exe
+
+
+#############################################
 # Build dependencies for test PhysicsWorldTests
 
 build test_prep/PhysicsWorldTests: phony PhysicsWorldTests.exe
@@ -330,10 +446,12 @@ build test_prep/Vector2Tests: phony Vector2Tests.exe
 #############################################
 # Build dependencies for all tests
 
-build test_prep/all: phony test_prep/PhysicsWorldTests test_prep/RigidBodyTests test_prep/Vector2Tests
+build test_prep/all: phony test_prep/CollisionTests test_prep/PhysicsWorldTests test_prep/RigidBodyTests test_prep/Vector2Tests
 
 # =============================================================================
 # Target aliases.
+
+build CollisionTests: phony CollisionTests.exe
 
 build CustomPhysicsEngine: phony CustomPhysicsEngine.exe
 
@@ -351,7 +469,7 @@ build Vector2Tests: phony Vector2Tests.exe
 #############################################
 # Folder: E:/CustomPhysicsEngine/build
 
-build all: phony CustomPhysicsEngine.exe Vector2Tests.exe RigidBodyTests.exe PhysicsWorldTests.exe
+build all: phony CustomPhysicsEngine.exe Vector2Tests.exe RigidBodyTests.exe PhysicsWorldTests.exe CollisionTests.exe
 
 # =============================================================================
 # Built-in targets
