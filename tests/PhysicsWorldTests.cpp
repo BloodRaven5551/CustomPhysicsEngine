@@ -116,5 +116,29 @@ int main()
     assert(nearlyEqual(collisionBodyA.getVelocity().x, -0.2f));
     assert(nearlyEqual(collisionBodyB.getVelocity().x, 0.2f));
 
+    // Test automatic circle-plane collision through PhysicsWorld
+
+    PhysicsWorld planeWorld;
+
+    planeWorld.setGravity(Vector2(0.0f, 9.8f));
+
+    RigidBody fallingBody(
+        1.0f,
+        Vector2(0.0f, 5.5f),
+        1.0f
+    );
+
+    PlaneCollider floor(
+        Vector2(0.0f, -1.0f),
+        -5.0f
+    );
+
+    planeWorld.addBody(&fallingBody);
+    planeWorld.addPlane(&floor);
+
+    planeWorld.update(0.0f);
+
+    assert(fallingBody.getPosition().y < 5.5f);
+
     return 0;
 }

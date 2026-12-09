@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "RigidBodyTests.exe"
+			"path" : "CustomPhysicsEngine.exe"
 		},
 		{
-			"path" : "RigidBodyTests.pdb"
+			"path" : "CustomPhysicsEngine.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -14,6 +14,7 @@
 		"commands" : 
 		[
 			"add_executable",
+			"target_link_libraries",
 			"target_include_directories"
 		],
 		"files" : 
@@ -28,13 +29,19 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 41,
+				"line" : 11,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 47,
+				"line" : 25,
+				"parent" : 0
+			},
+			{
+				"command" : 2,
+				"file" : 0,
+				"line" : 21,
 				"parent" : 0
 			}
 		]
@@ -44,6 +51,13 @@
 		"major" : 2,
 		"minor" : 12
 	},
+	"compileDependencies" : 
+	[
+		{
+			"backtrace" : 2,
+			"id" : "SDL2::SDL2::@6890427a1f51a3e7e1df"
+		}
+	],
 	"compileGroups" : 
 	[
 		{
@@ -56,8 +70,13 @@
 			"includes" : 
 			[
 				{
-					"backtrace" : 2,
+					"backtrace" : 3,
 					"path" : "E:/CustomPhysicsEngine/include"
+				},
+				{
+					"backtrace" : 2,
+					"isSystem" : true,
+					"path" : "C:/msys64/ucrt64/include/SDL2"
 				}
 			],
 			"language" : "CXX",
@@ -73,11 +92,15 @@
 			[
 				0,
 				1,
-				2
+				2,
+				3,
+				4,
+				5,
+				6
 			]
 		}
 	],
-	"id" : "RigidBodyTests::@6890427a1f51a3e7e1df",
+	"id" : "CustomPhysicsEngine::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -87,14 +110,26 @@
 				"role" : "flags"
 			},
 			{
+				"backtrace" : 2,
+				"fragment" : "C:\\msys64\\ucrt64\\lib\\libSDL2.dll.a",
+				"role" : "libraries"
+			},
+			{
 				"fragment" : "-lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32",
 				"role" : "libraries"
 			}
 		],
 		"language" : "CXX"
 	},
-	"name" : "RigidBodyTests",
-	"nameOnDisk" : "RigidBodyTests.exe",
+	"linkLibraries" : 
+	[
+		{
+			"backtrace" : 2,
+			"id" : "SDL2::SDL2::@6890427a1f51a3e7e1df"
+		}
+	],
+	"name" : "CustomPhysicsEngine",
+	"nameOnDisk" : "CustomPhysicsEngine.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -108,7 +143,11 @@
 			[
 				0,
 				1,
-				2
+				2,
+				3,
+				4,
+				5,
+				6
 			]
 		}
 	],
@@ -121,7 +160,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/RigidBodyTests.cpp",
+			"path" : "src/main.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -142,6 +181,46 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Physics/RigidBody.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/PhysicsWorld.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionDetector.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionResolver.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/PlaneCollider.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

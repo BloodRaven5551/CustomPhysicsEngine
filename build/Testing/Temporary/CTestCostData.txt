@@ -1,5 +1,5 @@
-Vector2Tests 16 0.00172932
-RigidBodyTests 13 0.00238482
-PhysicsWorldTests 12 0.0027083
-CollisionTests 6 0.00477917
+Vector2Tests 33 0.00137338
+RigidBodyTests 30 0.00118852
+PhysicsWorldTests 29 0.0012769
+CollisionTests 20 0.00138862
 ---

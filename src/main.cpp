@@ -35,13 +35,12 @@ int main()
 
     if (SDL_Init(SDL_INIT_VIDEO) != 0)
     {
-        std::cout << "SDL Initialization Failed: "
-                  << SDL_GetError() << std::endl;
+        std::cout << SDL_GetError() << std::endl;
         return 1;
     }
 
     SDL_Window* window = SDL_CreateWindow(
-        "Custom Physics Engine - Collision Demo",
+        "Custom Physics Engine - Restitution Test",
         SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,
         1000,
@@ -70,32 +69,52 @@ int main()
         return 1;
     }
 
-    // Create physics world
     PhysicsWorld world;
+    world.setGravity(Vector2(0.0f, 9.8f));
 
-    // Disable gravity for this collision demonstration
-    world.setGravity(Vector2(0.0f, 0.0f));
+    PlaneCollider floor(
+        Vector2(0.0f, -1.0f),
+        -12.0f
+    );
 
-    // Create two rigid bodies
-    RigidBody ballA(
+    PlaneCollider leftWall(
+        Vector2(1.0f, 0.0f),
+        1.0f
+    );
+
+    PlaneCollider rightWall(
+        Vector2(-1.0f, 0.0f),
+        -19.0f
+    );
+
+    world.addPlane(&floor);
+    world.addPlane(&leftWall);
+    world.addPlane(&rightWall);
+
+    RigidBody lowBounceBall(
         1.0f,
-        Vector2(5.0f, 7.0f),
+        Vector2(5.0f, 3.0f),
+        0.6f,
+        0.2f
+    );
+
+    RigidBody mediumBounceBall(
+        1.0f,
+        Vector2(10.0f, 3.0f),
+        0.6f,
         0.6f
     );
 
-    RigidBody ballB(
+    RigidBody highBounceBall(
         1.0f,
-        Vector2(15.0f, 7.0f),
-        0.6f
+        Vector2(15.0f, 3.0f),
+        0.6f,
+        0.95f
     );
 
-    // Give them opposite velocities
-    ballA.setVelocity(Vector2(3.0f, 0.0f));
-    ballB.setVelocity(Vector2(-6.0f, 0.0f));
-
-    // Add bodies to physics world
-    world.addBody(&ballA);
-    world.addBody(&ballB);
+    world.addBody(&lowBounceBall);
+    world.addBody(&mediumBounceBall);
+    world.addBody(&highBounceBall);
 
     const float pixelsPerUnit = 50.0f;
 
@@ -104,10 +123,8 @@ int main()
     bool running = true;
     SDL_Event event;
 
-    // Main loop
     while (running)
     {
-        // Handle events
         while (SDL_PollEvent(&event))
         {
             if (event.type == SDL_QUIT)
@@ -116,7 +133,6 @@ int main()
             }
         }
 
-        // Calculate delta time
         Uint64 currentTime = SDL_GetPerformanceCounter();
 
         float deltaTime = static_cast<float>(
@@ -130,43 +146,62 @@ int main()
             deltaTime = 0.05f;
         }
 
-        // Update physics and handle collisions automatically
         world.step(deltaTime);
 
-        // Clear screen
         SDL_SetRenderDrawColor(renderer, 25, 25, 25, 255);
         SDL_RenderClear(renderer);
 
-        // Draw first ball
-        Vector2 positionA = ballA.getPosition();
+        // Draw boundaries
 
-        SDL_SetRenderDrawColor(renderer, 255, 100, 80, 255);
+        SDL_SetRenderDrawColor(renderer, 180, 180, 180, 255);
+
+        SDL_RenderDrawLine(renderer, 50, 600, 950, 600);
+        SDL_RenderDrawLine(renderer, 50, 50, 50, 600);
+        SDL_RenderDrawLine(renderer, 950, 50, 950, 600);
+
+        // Draw low restitution ball
+
+        Vector2 lowPosition = lowBounceBall.getPosition();
+
+        SDL_SetRenderDrawColor(renderer, 255, 100, 100, 255);
 
         drawCircle(
             renderer,
-            static_cast<int>(positionA.x * pixelsPerUnit),
-            static_cast<int>(positionA.y * pixelsPerUnit),
+            static_cast<int>(lowPosition.x * pixelsPerUnit),
+            static_cast<int>(lowPosition.y * pixelsPerUnit),
             30
         );
 
-        // Draw second ball
-        Vector2 positionB = ballB.getPosition();
+        // Draw medium restitution ball
 
-        SDL_SetRenderDrawColor(renderer, 80, 160, 255, 255);
+        Vector2 mediumPosition = mediumBounceBall.getPosition();
+
+        SDL_SetRenderDrawColor(renderer, 100, 200, 255, 255);
 
         drawCircle(
             renderer,
-            static_cast<int>(positionB.x * pixelsPerUnit),
-            static_cast<int>(positionB.y * pixelsPerUnit),
+            static_cast<int>(mediumPosition.x * pixelsPerUnit),
+            static_cast<int>(mediumPosition.y * pixelsPerUnit),
+            30
+        );
+
+        // Draw high restitution ball
+
+        Vector2 highPosition = highBounceBall.getPosition();
+
+        SDL_SetRenderDrawColor(renderer, 120, 255, 120, 255);
+
+        drawCircle(
+            renderer,
+            static_cast<int>(highPosition.x * pixelsPerUnit),
+            static_cast<int>(highPosition.y * pixelsPerUnit),
             30
         );
 
         SDL_RenderPresent(renderer);
-
         SDL_Delay(1);
     }
 
-    // Cleanup
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
     SDL_Quit();

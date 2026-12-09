@@ -19,6 +19,14 @@ void PhysicsWorld::addBody(RigidBody* body)
     }
 }
 
+void PhysicsWorld::addPlane(PlaneCollider* plane)
+{
+    if (plane != nullptr)
+    {
+        planes.push_back(plane);
+    }
+}
+
 void PhysicsWorld::update(float deltaTime)
 {
     // Step 1: Apply gravity and update all bodies
@@ -48,6 +56,26 @@ void PhysicsWorld::update(float deltaTime)
                 CollisionResolver::resolveCollision(
                     *bodyA,
                     *bodyB,
+                    collision
+                );
+            }
+        }
+    }
+    // Check collisions between bodies and static planes
+    for (RigidBody* body : bodies)
+    {
+        for (PlaneCollider* plane : planes)
+        {
+            CollisionInfo collision =
+                CollisionDetector::getCirclePlaneCollisionInfo(
+                    *body,
+                    *plane
+                );
+
+            if (collision.isColliding)
+            {
+                CollisionResolver::resolveCirclePlaneCollision(
+                    *body,
                     collision
                 );
             }

@@ -1,7 +1,7 @@
-
 #pragma once
 
 #include "Physics/RigidBody.h"
+#include "Collision/PlaneCollider.h"
 
 struct CollisionInfo
 {
@@ -21,5 +21,10 @@ public:
     static CollisionInfo getCircleCollisionInfo(
         const RigidBody& bodyA,
         const RigidBody& bodyB
+    );
+
+    static CollisionInfo getCirclePlaneCollisionInfo(
+        const RigidBody& body,
+        const PlaneCollider& plane
     );
 };

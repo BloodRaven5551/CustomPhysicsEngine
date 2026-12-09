@@ -15,6 +15,7 @@ add_executable(CustomPhysicsEngine
     src/Physics/PhysicsWorld.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
+    src/Collision/PlaneCollider.cpp
 )
 
 target_include_directories(CustomPhysicsEngine
@@ -57,6 +58,7 @@ add_executable(PhysicsWorldTests
     src/Physics/PhysicsWorld.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
+    src/Collision/PlaneCollider.cpp
 )
 
 target_include_directories(PhysicsWorldTests
@@ -71,6 +73,7 @@ add_executable(CollisionTests
     src/Physics/RigidBody.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
+    src/Collision/PlaneCollider.cpp
 )
 
 target_include_directories(CollisionTests PRIVATE include)

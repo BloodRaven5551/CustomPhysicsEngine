@@ -48,3 +48,35 @@ bool CollisionDetector::checkCircleCollision(
 {
     return getCircleCollisionInfo(bodyA, bodyB).isColliding;
 }
+
+CollisionInfo CollisionDetector::getCirclePlaneCollisionInfo(
+    const RigidBody& body,
+    const PlaneCollider& plane
+)
+{
+    Vector2 position = body.getPosition();
+
+    float radius = body.getCollider().getRadius();
+
+    Vector2 normal = plane.getNormal();
+
+    float signedDistance =
+        position.dot(normal) - plane.getDistance();
+
+    if (signedDistance > radius)
+    {
+        return {
+            false,
+            Vector2(0.0f, 0.0f),
+            0.0f
+        };
+    }
+
+    float penetration = radius - signedDistance;
+
+    return {
+        true,
+        normal,
+        penetration
+    };
+}

@@ -10,4 +10,9 @@ public:
         RigidBody& bodyB,
         const CollisionInfo& collision
     );
+
+    static void resolveCirclePlaneCollision(
+        RigidBody& body,
+        const CollisionInfo& collision
+    );
 };

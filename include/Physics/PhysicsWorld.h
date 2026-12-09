@@ -1,13 +1,15 @@
-
 #pragma once
 
 #include <vector>
+
 #include "Physics/RigidBody.h"
+#include "Collision/PlaneCollider.h"
 
 class PhysicsWorld
 {
 private:
     std::vector<RigidBody*> bodies;
+    std::vector<PlaneCollider*> planes;
 
     Vector2 gravity;
 
@@ -18,6 +20,7 @@ public:
     PhysicsWorld();
 
     void addBody(RigidBody* body);
+    void addPlane(PlaneCollider* plane);
 
     void update(float deltaTime);
 

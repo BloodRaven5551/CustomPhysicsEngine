@@ -109,5 +109,191 @@ int main()
     assert(bodyK.getPosition().x < 0.0f);
     assert(bodyL.getPosition().x > 1.5f);
 
+    // Test circle-plane collision detection
+
+    PlaneCollider floor(
+        Vector2(0.0f, -1.0f),
+        -5.0f
+    );
+
+    RigidBody bodyAbove(
+        1.0f,
+        Vector2(0.0f, 3.0f),
+        1.0f
+    );
+
+    CollisionInfo noCollision =
+        CollisionDetector::getCirclePlaneCollisionInfo(
+            bodyAbove,
+            floor
+        );
+
+    assert(!noCollision.isColliding);
+
+    // Circle exactly touching the floor
+
+    RigidBody bodyTouching(
+        1.0f,
+        Vector2(0.0f, 4.0f),
+        1.0f
+    );
+
+    CollisionInfo touchingCollision =
+        CollisionDetector::getCirclePlaneCollisionInfo(
+            bodyTouching,
+            floor
+        );
+
+    assert(touchingCollision.isColliding);
+    assert(nearlyEqual(touchingCollision.penetration, 0.0f));
+
+    // Circle penetrating the floor
+
+    RigidBody bodyPenetrating(
+        1.0f,
+        Vector2(0.0f, 4.5f),
+        1.0f
+    );
+
+    CollisionInfo penetratingCollision =
+        CollisionDetector::getCirclePlaneCollisionInfo(
+            bodyPenetrating,
+            floor
+        );
+
+    assert(penetratingCollision.isColliding);
+    assert(nearlyEqual(penetratingCollision.penetration, 0.5f));
+
+    assert(nearlyEqual(penetratingCollision.normal.x, 0.0f));
+    assert(nearlyEqual(penetratingCollision.normal.y, -1.0f));
+
+    // Test circle-plane collision resolution
+
+    PlaneCollider testFloor(
+        Vector2(0.0f, -1.0f),
+        -5.0f
+    );
+
+    RigidBody fallingBall(
+        1.0f,
+        Vector2(0.0f, 4.5f),
+        1.0f
+    );
+
+    fallingBall.setVelocity(Vector2(0.0f, 4.0f));
+
+    CollisionInfo floorCollision =
+        CollisionDetector::getCirclePlaneCollisionInfo(
+            fallingBall,
+            testFloor
+        );
+
+    CollisionResolver::resolveCirclePlaneCollision(
+        fallingBall,
+        floorCollision
+    );
+
+    assert(nearlyEqual(fallingBall.getVelocity().y, -0.8f));
+    assert(fallingBall.getPosition().y < 4.5f);
+
+    // Ball already moving away from the floor
+
+    RigidBody risingBall(
+        1.0f,
+        Vector2(0.0f, 4.5f),
+        1.0f
+    );
+
+    risingBall.setVelocity(Vector2(0.0f, -3.0f));
+
+    CollisionInfo risingCollision =
+        CollisionDetector::getCirclePlaneCollisionInfo(
+            risingBall,
+            testFloor
+        );
+
+    CollisionResolver::resolveCirclePlaneCollision(
+        risingBall,
+        risingCollision
+    );
+
+    assert(nearlyEqual(risingBall.getVelocity().y, -3.0f));
+    assert(risingBall.getPosition().y < 4.5f);
+
+    // Test different restitution values
+
+    RigidBody lowRestitutionBody(
+        1.0f,
+        Vector2(0.0f, 0.0f),
+        1.0f,
+        0.2f
+    );
+
+    RigidBody highRestitutionBody(
+        1.0f,
+        Vector2(1.5f, 0.0f),
+        1.0f,
+        0.9f
+    );
+
+    lowRestitutionBody.setVelocity(Vector2(5.0f, 0.0f));
+    highRestitutionBody.setVelocity(Vector2(-5.0f, 0.0f));
+
+    CollisionInfo restitutionCollision =
+        CollisionDetector::getCircleCollisionInfo(
+            lowRestitutionBody,
+            highRestitutionBody
+        );
+
+    CollisionResolver::resolveCollision(
+        lowRestitutionBody,
+        highRestitutionBody,
+        restitutionCollision
+    );
+
+    assert(nearlyEqual(
+        lowRestitutionBody.getVelocity().x,
+        -1.0f
+    ));
+
+    assert(nearlyEqual(
+        highRestitutionBody.getVelocity().x,
+        1.0f
+    ));
+
+        // Test perfectly elastic collision
+
+    RigidBody elasticBodyA(
+        1.0f,
+        Vector2(0.0f, 0.0f),
+        1.0f,
+        1.0f
+    );
+
+    RigidBody elasticBodyB(
+        1.0f,
+        Vector2(1.5f, 0.0f),
+        1.0f,
+        1.0f
+    );
+
+    elasticBodyA.setVelocity(Vector2(5.0f, 0.0f));
+    elasticBodyB.setVelocity(Vector2(-5.0f, 0.0f));
+
+    CollisionInfo elasticCollision =
+        CollisionDetector::getCircleCollisionInfo(
+            elasticBodyA,
+            elasticBodyB
+        );
+
+    CollisionResolver::resolveCollision(
+        elasticBodyA,
+        elasticBodyB,
+        elasticCollision
+    );
+
+    assert(nearlyEqual(elasticBodyA.getVelocity().x, -5.0f));
+    assert(nearlyEqual(elasticBodyB.getVelocity().x, 5.0f));
+
     return 0;
 }
