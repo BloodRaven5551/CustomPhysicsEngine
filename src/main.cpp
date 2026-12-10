@@ -40,7 +40,7 @@ int main()
     }
 
     SDL_Window* window = SDL_CreateWindow(
-        "Custom Physics Engine - Restitution Test",
+        "Custom Physics Engine - Surface Friction Test",
         SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,
         1000,
@@ -69,52 +69,90 @@ int main()
         return 1;
     }
 
-    PhysicsWorld world;
-    world.setGravity(Vector2(0.0f, 9.8f));
+    // Create independent physics worlds.
 
-    PlaneCollider floor(
+    PhysicsWorld concreteWorld;
+    PhysicsWorld woodWorld;
+    PhysicsWorld iceWorld;
+
+    concreteWorld.setGravity(Vector2(0.0f, 9.8f));
+    woodWorld.setGravity(Vector2(0.0f, 9.8f));
+    iceWorld.setGravity(Vector2(0.0f, 9.8f));
+
+    // All surfaces have identical restitution.
+    // Only their friction coefficients differ.
+
+    PlaneCollider concreteFloor(
         Vector2(0.0f, -1.0f),
-        -12.0f
+        -12.0f,
+        0.2f,
+        0.9f,
+        0.7f
     );
 
-    PlaneCollider leftWall(
-        Vector2(1.0f, 0.0f),
-        1.0f
+    PlaneCollider woodFloor(
+        Vector2(0.0f, -1.0f),
+        -12.0f,
+        0.2f,
+        0.5f,
+        0.3f
     );
 
-    PlaneCollider rightWall(
-        Vector2(-1.0f, 0.0f),
-        -19.0f
+    PlaneCollider iceFloor(
+        Vector2(0.0f, -1.0f),
+        -12.0f,
+        0.2f,
+        0.05f,
+        0.02f
     );
 
-    world.addPlane(&floor);
-    world.addPlane(&leftWall);
-    world.addPlane(&rightWall);
+    concreteWorld.addPlane(&concreteFloor);
+    woodWorld.addPlane(&woodFloor);
+    iceWorld.addPlane(&iceFloor);
 
-    RigidBody lowBounceBall(
+    // Create identical balls.
+
+    RigidBody concreteBall(
         1.0f,
-        Vector2(5.0f, 3.0f),
+        Vector2(4.0f, 10.5f),
         0.6f,
         0.2f
     );
 
-    RigidBody mediumBounceBall(
+    RigidBody woodBall(
         1.0f,
-        Vector2(10.0f, 3.0f),
+        Vector2(10.0f, 10.5f),
         0.6f,
-        0.6f
+        0.2f
     );
 
-    RigidBody highBounceBall(
+    RigidBody iceBall(
         1.0f,
-        Vector2(15.0f, 3.0f),
+        Vector2(16.0f, 10.5f),
         0.6f,
-        0.95f
+        0.2f
     );
 
-    world.addBody(&lowBounceBall);
-    world.addBody(&mediumBounceBall);
-    world.addBody(&highBounceBall);
+    // Give all balls identical material properties.
+
+    concreteBall.getMaterial().setStaticFriction(0.8f);
+    concreteBall.getMaterial().setDynamicFriction(0.6f);
+
+    woodBall.getMaterial().setStaticFriction(0.8f);
+    woodBall.getMaterial().setDynamicFriction(0.6f);
+
+    iceBall.getMaterial().setStaticFriction(0.8f);
+    iceBall.getMaterial().setDynamicFriction(0.6f);
+
+    // Give all balls identical initial horizontal velocity.
+
+    concreteBall.setVelocity(Vector2(4.0f, 0.0f));
+    woodBall.setVelocity(Vector2(4.0f, 0.0f));
+    iceBall.setVelocity(Vector2(4.0f, 0.0f));
+
+    concreteWorld.addBody(&concreteBall);
+    woodWorld.addBody(&woodBall);
+    iceWorld.addBody(&iceBall);
 
     const float pixelsPerUnit = 50.0f;
 
@@ -146,55 +184,67 @@ int main()
             deltaTime = 0.05f;
         }
 
-        world.step(deltaTime);
+        concreteWorld.step(deltaTime);
+        woodWorld.step(deltaTime);
+        iceWorld.step(deltaTime);
 
         SDL_SetRenderDrawColor(renderer, 25, 25, 25, 255);
         SDL_RenderClear(renderer);
 
-        // Draw boundaries
+        // Draw panel separators.
 
-        SDL_SetRenderDrawColor(renderer, 180, 180, 180, 255);
+        SDL_SetRenderDrawColor(renderer, 90, 90, 90, 255);
 
-        SDL_RenderDrawLine(renderer, 50, 600, 950, 600);
-        SDL_RenderDrawLine(renderer, 50, 50, 50, 600);
-        SDL_RenderDrawLine(renderer, 950, 50, 950, 600);
+        SDL_RenderDrawLine(renderer, 350, 50, 350, 600);
+        SDL_RenderDrawLine(renderer, 650, 50, 650, 600);
 
-        // Draw low restitution ball
+        // Draw floors.
 
-        Vector2 lowPosition = lowBounceBall.getPosition();
+        SDL_SetRenderDrawColor(renderer, 150, 150, 150, 255);
+        SDL_RenderDrawLine(renderer, 50, 600, 350, 600);
+
+        SDL_SetRenderDrawColor(renderer, 180, 120, 60, 255);
+        SDL_RenderDrawLine(renderer, 350, 600, 650, 600);
+
+        SDL_SetRenderDrawColor(renderer, 100, 200, 220, 255);
+        SDL_RenderDrawLine(renderer, 650, 600, 950, 600);
+
+        // Draw concrete ball.
+
+        Vector2 concretePosition = concreteBall.getPosition();
 
         SDL_SetRenderDrawColor(renderer, 255, 100, 100, 255);
 
         drawCircle(
             renderer,
-            static_cast<int>(lowPosition.x * pixelsPerUnit),
-            static_cast<int>(lowPosition.y * pixelsPerUnit),
+            static_cast<int>(concretePosition.x * pixelsPerUnit),
+            static_cast<int>(concretePosition.y * pixelsPerUnit),
             30
         );
 
-        // Draw medium restitution ball
+        // Draw wood ball.
 
-        Vector2 mediumPosition = mediumBounceBall.getPosition();
+        Vector2 woodPosition = woodBall.getPosition();
 
         SDL_SetRenderDrawColor(renderer, 100, 200, 255, 255);
 
         drawCircle(
             renderer,
-            static_cast<int>(mediumPosition.x * pixelsPerUnit),
-            static_cast<int>(mediumPosition.y * pixelsPerUnit),
+            static_cast<int>(woodPosition.x * pixelsPerUnit),
+            static_cast<int>(woodPosition.y * pixelsPerUnit),
             30
         );
 
-        // Draw high restitution ball
+        // Draw ice ball.
 
-        Vector2 highPosition = highBounceBall.getPosition();
+        Vector2 icePosition = iceBall.getPosition();
 
         SDL_SetRenderDrawColor(renderer, 120, 255, 120, 255);
 
         drawCircle(
             renderer,
-            static_cast<int>(highPosition.x * pixelsPerUnit),
-            static_cast<int>(highPosition.y * pixelsPerUnit),
+            static_cast<int>(icePosition.x * pixelsPerUnit),
+            static_cast<int>(icePosition.y * pixelsPerUnit),
             30
         );
 

@@ -190,6 +190,7 @@ int main()
 
     CollisionResolver::resolveCirclePlaneCollision(
         fallingBall,
+        testFloor,
         floorCollision
     );
 
@@ -214,6 +215,7 @@ int main()
 
     CollisionResolver::resolveCirclePlaneCollision(
         risingBall,
+        testFloor,
         risingCollision
     );
 
@@ -294,6 +296,186 @@ int main()
 
     assert(nearlyEqual(elasticBodyA.getVelocity().x, -5.0f));
     assert(nearlyEqual(elasticBodyB.getVelocity().x, 5.0f));
+
+    // Surface restitution test
+    {
+        RigidBody ball(
+            1.0f,
+            Vector2(0.0f, 4.5f),
+            0.5f,
+            0.9f
+        );
+
+        PlaneCollider floor(
+            Vector2(0.0f, -1.0f),
+            -5.0f,
+            0.2f
+        );
+
+        ball.setVelocity(Vector2(0.0f, 4.0f));
+
+        CollisionInfo collision =
+            CollisionDetector::getCirclePlaneCollisionInfo(
+                ball,
+                floor
+            );
+
+        assert(collision.isColliding);
+
+        CollisionResolver::resolveCirclePlaneCollision(
+            ball,
+            floor,
+            collision
+        );
+
+        assert(nearlyEqual(ball.getVelocity().y, -0.8f));
+    }
+
+    // High-restitution surface test
+    {
+        RigidBody ball(
+            1.0f,
+            Vector2(0.0f, 4.5f),
+            0.5f,
+            0.2f
+        );
+
+        PlaneCollider floor(
+            Vector2(0.0f, -1.0f),
+            -5.0f,
+            0.9f
+        );
+
+        ball.setVelocity(Vector2(0.0f, 4.0f));
+
+        CollisionInfo collision =
+            CollisionDetector::getCirclePlaneCollisionInfo(
+                ball,
+                floor
+            );
+
+        assert(collision.isColliding);
+
+        CollisionResolver::resolveCirclePlaneCollision(
+            ball,
+            floor,
+            collision
+        );
+
+        assert(nearlyEqual(ball.getVelocity().y, -0.8f));
+    }
+
+    {
+        RigidBody bodyA(
+            1.0f,
+            Vector2(0.0f, 0.0f),
+            1.0f,
+            0.0f
+        );
+
+        RigidBody bodyB(
+            1.0f,
+            Vector2(1.5f, 0.0f),
+            1.0f,
+            0.0f
+        );
+
+        bodyA.getMaterial().setStaticFriction(1.0f);
+        bodyA.getMaterial().setDynamicFriction(0.8f);
+
+        bodyB.getMaterial().setStaticFriction(1.0f);
+        bodyB.getMaterial().setDynamicFriction(0.8f);
+
+        bodyA.setVelocity(Vector2(2.0f, 1.0f));
+        bodyB.setVelocity(Vector2(-2.0f, 0.0f));
+
+        CollisionInfo collision =
+            CollisionDetector::getCircleCollisionInfo(
+                bodyA,
+                bodyB
+            );
+
+        CollisionResolver::resolveCollision(
+            bodyA,
+            bodyB,
+            collision
+        );
+
+        assert(std::fabs(bodyA.getVelocity().y) < 1.0f);
+    }
+
+    {
+        RigidBody bodyA(
+            1.0f,
+            Vector2(0.0f, 0.0f),
+            1.0f,
+            0.0f
+        );
+
+        RigidBody bodyB(
+            1.0f,
+            Vector2(1.5f, 0.0f),
+            1.0f,
+            0.0f
+        );
+
+        bodyA.getMaterial().setDynamicFriction(0.0f);
+        bodyA.getMaterial().setStaticFriction(0.0f);
+
+        bodyB.getMaterial().setDynamicFriction(0.0f);
+        bodyB.getMaterial().setStaticFriction(0.0f);
+
+        bodyA.setVelocity(Vector2(2.0f, 1.0f));
+        bodyB.setVelocity(Vector2(-2.0f, 0.0f));
+
+        CollisionInfo collision =
+            CollisionDetector::getCircleCollisionInfo(
+                bodyA,
+                bodyB
+            );
+
+        CollisionResolver::resolveCollision(
+            bodyA,
+            bodyB,
+            collision
+        );
+
+        assert(nearlyEqual(bodyA.getVelocity().y, 1.0f));
+        assert(nearlyEqual(bodyB.getVelocity().y, 0.0f));
+    }
+
+    {
+        RigidBody ball(
+            1.0f,
+            Vector2(0.0f, 4.5f),
+            0.5f,
+            0.0f
+        );
+
+        PlaneCollider floor(
+            Vector2(0.0f, -1.0f),
+            -5.0f,
+            0.0f,
+            1.0f,
+            0.8f
+        );
+
+        ball.setVelocity(Vector2(3.0f, 4.0f));
+
+        CollisionInfo collision =
+            CollisionDetector::getCirclePlaneCollisionInfo(
+                ball,
+                floor
+            );
+
+        CollisionResolver::resolveCirclePlaneCollision(
+            ball,
+            floor,
+            collision
+        );
+
+        assert(std::fabs(ball.getVelocity().x) < 3.0f);
+    }
 
     return 0;
 }

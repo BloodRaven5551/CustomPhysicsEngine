@@ -3,6 +3,7 @@
 
 #include "Math/Vector2.h"
 #include "Collision/CircleCollider.h"
+#include "Physics/Material.h"
 
 class RigidBody
 {
@@ -16,7 +17,7 @@ private:
     float mass;
     float inverseMass;
 
-    float restitution;
+    Material material;
 
     CircleCollider collider;
 
@@ -37,10 +38,17 @@ public:
 
     float getMass() const;
     float getInverseMass() const;
+
     float getRestitution() const;
+    float getStaticFriction() const;
+    float getDynamicFriction() const;
+
+    Material& getMaterial();
+    const Material& getMaterial() const;
 
     void setPosition(const Vector2& newPosition);
     void setVelocity(const Vector2& newVelocity);
+
     void setRestitution(float restitution);
 
     CircleCollider& getCollider();

@@ -7,21 +7,21 @@
 				{
 					"directoryIndex" : 0,
 					"id" : "SDL2::SDL2::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-SDL2__SDL2-Debug-d0ca1b1b54b042e695c5.json",
+					"jsonFile" : "target-SDL2__SDL2-Debug-6521f5e760fc6c22e2dc.json",
 					"name" : "SDL2::SDL2",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 0,
 					"id" : "SDL2::SDL2-static::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-SDL2__SDL2-static-Debug-692e37dd09b6de21d09b.json",
+					"jsonFile" : "target-SDL2__SDL2-static-Debug-4e47ca866771db492695.json",
 					"name" : "SDL2::SDL2-static",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 0,
 					"id" : "SDL2::SDL2main::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-SDL2__SDL2main-Debug-2c4c023f1921ba6948f5.json",
+					"jsonFile" : "target-SDL2__SDL2main-Debug-32828679e396ec33bbfd.json",
 					"name" : "SDL2::SDL2main",
 					"projectIndex" : 0
 				}
@@ -49,7 +49,8 @@
 						1,
 						2,
 						3,
-						4
+						4,
+						5
 					]
 				}
 			],
@@ -74,7 +75,8 @@
 						1,
 						2,
 						3,
-						4
+						4,
+						5
 					]
 				}
 			],
@@ -83,35 +85,42 @@
 				{
 					"directoryIndex" : 0,
 					"id" : "CollisionTests::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-CollisionTests-Debug-2debd837051f75527f08.json",
+					"jsonFile" : "target-CollisionTests-Debug-ea05537cbe7d6a6bbad8.json",
 					"name" : "CollisionTests",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 0,
 					"id" : "CustomPhysicsEngine::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-CustomPhysicsEngine-Debug-f7bb25baf1387b917465.json",
+					"jsonFile" : "target-CustomPhysicsEngine-Debug-34d07b9028df93381f44.json",
 					"name" : "CustomPhysicsEngine",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 0,
+					"id" : "MaterialTests::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-MaterialTests-Debug-0913f628e234840745c3.json",
+					"name" : "MaterialTests",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
 					"id" : "PhysicsWorldTests::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-PhysicsWorldTests-Debug-fbf15e34183a9951dd8b.json",
+					"jsonFile" : "target-PhysicsWorldTests-Debug-5070b4c1568d7f684749.json",
 					"name" : "PhysicsWorldTests",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 0,
 					"id" : "RigidBodyTests::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-RigidBodyTests-Debug-666261e196cd11bf2b91.json",
+					"jsonFile" : "target-RigidBodyTests-Debug-bef7e2f73f9735e60c0e.json",
 					"name" : "RigidBodyTests",
 					"projectIndex" : 0
 				},
 				{
 					"directoryIndex" : 0,
 					"id" : "Vector2Tests::@6890427a1f51a3e7e1df",
-					"jsonFile" : "target-Vector2Tests-Debug-3a36dfaddcab6bb9f195.json",
+					"jsonFile" : "target-Vector2Tests-Debug-04526887c0fc4c085d9f.json",
 					"name" : "Vector2Tests",
 					"projectIndex" : 0
 				}

@@ -76,6 +76,7 @@ void PhysicsWorld::update(float deltaTime)
             {
                 CollisionResolver::resolveCirclePlaneCollision(
                     *body,
+                    *plane,
                     collision
                 );
             }

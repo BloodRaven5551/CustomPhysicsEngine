@@ -192,6 +192,24 @@ Currently supports:
 - Static body handling
 - Circle-plane collision response
 
+
+### Friction Resolution
+
+The CollisionResolver handles friction impulses during collisions.
+
+It supports:
+- Static friction
+- Dynamic friction
+- Circle-circle friction
+- Circle-plane friction
+
+Friction coefficients are obtained from the Material class.
+
+When two objects collide, their effective friction coefficients are calculated using the geometric mean of their individual coefficients.
+
+The resolver applies a friction impulse based on the tangential relative velocity and the normal collision impulse.
+
+
 ### 3.4 Renderer
 
 SDL2 is currently used directly in `main.cpp` to visualize the simulation.

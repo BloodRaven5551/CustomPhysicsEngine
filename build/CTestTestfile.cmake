@@ -5,10 +5,12 @@
 # This file includes the relevant testing commands required for 
 # testing this directory and lists subdirectories to be tested as well.
 add_test("Vector2Tests" "E:/CustomPhysicsEngine/build/Vector2Tests.exe")
-set_tests_properties("Vector2Tests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/Vector2Tests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;40;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
+set_tests_properties("Vector2Tests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/Vector2Tests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;48;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
 add_test("RigidBodyTests" "E:/CustomPhysicsEngine/build/RigidBodyTests.exe")
-set_tests_properties("RigidBodyTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/RigidBodyTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;52;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
+set_tests_properties("RigidBodyTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/RigidBodyTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;63;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
 add_test("PhysicsWorldTests" "E:/CustomPhysicsEngine/build/PhysicsWorldTests.exe")
-set_tests_properties("PhysicsWorldTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/PhysicsWorldTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;68;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
+set_tests_properties("PhysicsWorldTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/PhysicsWorldTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;82;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
 add_test("CollisionTests" "E:/CustomPhysicsEngine/build/CollisionTests.exe")
-set_tests_properties("CollisionTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/CollisionTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;81;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
+set_tests_properties("CollisionTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/CollisionTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;98;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
+add_test("MaterialTests" "E:/CustomPhysicsEngine/build/MaterialTests.exe")
+set_tests_properties("MaterialTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/MaterialTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;111;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")

@@ -1,11 +1,20 @@
+
 #include "Collision/PlaneCollider.h"
 
 #include <stdexcept>
 
 PlaneCollider::PlaneCollider(
     const Vector2& normal,
-    float distance
+    float distance,
+    float restitution,
+    float staticFriction,
+    float dynamicFriction
 )
+    : material(
+        restitution,
+        staticFriction,
+        dynamicFriction
+    )
 {
     float magnitude = normal.magnitude();
 
@@ -28,4 +37,34 @@ Vector2 PlaneCollider::getNormal() const
 float PlaneCollider::getDistance() const
 {
     return distance;
+}
+
+float PlaneCollider::getRestitution() const
+{
+    return material.getRestitution();
+}
+
+float PlaneCollider::getStaticFriction() const
+{
+    return material.getStaticFriction();
+}
+
+float PlaneCollider::getDynamicFriction() const
+{
+    return material.getDynamicFriction();
+}
+
+Material& PlaneCollider::getMaterial()
+{
+    return material;
+}
+
+const Material& PlaneCollider::getMaterial() const
+{
+    return material;
+}
+
+void PlaneCollider::setRestitution(float restitution)
+{
+    material.setRestitution(restitution);
 }

@@ -92,13 +92,13 @@ The engine is being developed incrementally, starting with fundamental mathemati
 
 ## Phase 8 — Material Properties
 
-- [ ] Implement PhysicsMaterial.
-- [ ] Add restitution to PlaneCollider.
-- [ ] Add static friction.
-- [ ] Add dynamic friction.
-- [ ] Implement material combination rules.
-- [ ] Test collisions between different materials.
-- [ ] Test surface-dependent bouncing.
+- [X] Implement PhysicsMaterial.
+- [X] Add restitution to PlaneCollider.
+- [X] Add static friction.
+- [x] Add dynamic friction.
+- [X] Implement material combination rules.
+- [X] Test collisions between different materials.
+- [X] Test surface-dependent bouncing.
 
 ## Phase 9 — Improved Collision System
 

@@ -13,6 +13,12 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\Material.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\Material.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/Material.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/Material.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\RigidBody.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RigidBody.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/RigidBody.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj"
@@ -67,6 +73,12 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RigidBodyTests.dir\\src\\Physics\\Material.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\Material.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/Material.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RigidBodyTests.dir/src/Physics/Material.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RigidBodyTests.dir\\src\\Physics\\RigidBody.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RigidBody.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/RigidBody.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RigidBodyTests.dir/src/Physics/RigidBody.cpp.obj"
@@ -82,6 +94,12 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Math\\Vector2.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Math\\Vector2.cpp",
   "file": "E:/CustomPhysicsEngine/src/Math/Vector2.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Math/Vector2.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Physics\\Material.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\Material.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/Material.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Physics/Material.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -127,6 +145,12 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\CollisionTests.dir\\src\\Physics\\Material.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\Material.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/Material.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CollisionTests.dir/src/Physics/Material.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\CollisionTests.dir\\src\\Physics\\RigidBody.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RigidBody.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/RigidBody.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CollisionTests.dir/src/Physics/RigidBody.cpp.obj"
@@ -148,5 +172,17 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\CollisionTests.dir\\src\\Collision\\PlaneCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PlaneCollider.cpp",
   "file": "E:/CustomPhysicsEngine/src/Collision/PlaneCollider.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CollisionTests.dir/src/Collision/PlaneCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\MaterialTests.dir\\tests\\MaterialTests.cpp.obj -c E:\\CustomPhysicsEngine\\tests\\MaterialTests.cpp",
+  "file": "E:/CustomPhysicsEngine/tests/MaterialTests.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/MaterialTests.dir/tests/MaterialTests.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\MaterialTests.dir\\src\\Physics\\Material.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\Material.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/Material.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/MaterialTests.dir/src/Physics/Material.cpp.obj"
 }
 ]

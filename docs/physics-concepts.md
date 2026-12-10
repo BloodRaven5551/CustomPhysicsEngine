@@ -372,6 +372,38 @@ A rigid body does not deform, but its collision can still lose kinetic energy th
 
 Actual deformation requires a different simulation approach, such as soft-body physics.
 
+
+## Friction
+
+Friction opposes relative tangential motion between contacting surfaces.
+
+### Static Friction
+
+Static friction prevents relative sliding while the surfaces remain in contact.
+
+### Dynamic Friction
+
+Dynamic friction acts when surfaces slide against each other.
+
+### Friction Coefficients
+
+Each Material stores:
+- Coefficient of static friction
+- Coefficient of dynamic friction
+
+The dynamic friction coefficient must not exceed the static friction coefficient.
+
+### Current Implementation
+
+The engine currently models friction using collision impulses.
+
+Friction is supported for:
+- Circle-circle collisions
+- Circle-plane collisions
+
+Persistent contact constraints and rolling resistance are not implemented yet.
+
+
 ## 10. Fixed Timestep
 
 PhysicsWorld uses a fixed simulation timestep:

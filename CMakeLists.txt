@@ -1,3 +1,4 @@
+
 cmake_minimum_required(VERSION 3.20)
 
 project(CustomPhysicsEngine VERSION 0.1.0 LANGUAGES CXX)
@@ -8,9 +9,12 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(SDL2 REQUIRED)
 
+# Main Physics Engine
+
 add_executable(CustomPhysicsEngine
     src/main.cpp
     src/Math/Vector2.cpp
+    src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
     src/Physics/PhysicsWorld.cpp
     src/Collision/CollisionDetector.cpp
@@ -26,7 +30,11 @@ target_link_libraries(CustomPhysicsEngine
     PRIVATE SDL2::SDL2
 )
 
+# Testing
+
 enable_testing()
+
+# Vector2 Tests
 
 add_executable(Vector2Tests
     tests/Vector2Tests.cpp
@@ -39,9 +47,12 @@ target_include_directories(Vector2Tests
 
 add_test(NAME Vector2Tests COMMAND Vector2Tests)
 
+# RigidBody Tests
+
 add_executable(RigidBodyTests
     tests/RigidBodyTests.cpp
     src/Math/Vector2.cpp
+    src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
 )
 
@@ -51,9 +62,12 @@ target_include_directories(RigidBodyTests
 
 add_test(NAME RigidBodyTests COMMAND RigidBodyTests)
 
+# PhysicsWorld Tests
+
 add_executable(PhysicsWorldTests
     tests/PhysicsWorldTests.cpp
     src/Math/Vector2.cpp
+    src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
     src/Physics/PhysicsWorld.cpp
     src/Collision/CollisionDetector.cpp
@@ -67,9 +81,12 @@ target_include_directories(PhysicsWorldTests
 
 add_test(NAME PhysicsWorldTests COMMAND PhysicsWorldTests)
 
+# Collision Tests
+
 add_executable(CollisionTests
     tests/CollisionTests.cpp
     src/Math/Vector2.cpp
+    src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
@@ -79,3 +96,16 @@ add_executable(CollisionTests
 target_include_directories(CollisionTests PRIVATE include)
 
 add_test(NAME CollisionTests COMMAND CollisionTests)
+
+# Material Tests
+
+add_executable(MaterialTests
+    tests/MaterialTests.cpp
+    src/Physics/Material.cpp
+)
+
+target_include_directories(MaterialTests
+    PRIVATE include
+)
+
+add_test(NAME MaterialTests COMMAND MaterialTests)

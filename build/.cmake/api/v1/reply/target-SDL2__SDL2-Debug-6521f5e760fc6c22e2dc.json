@@ -3,7 +3,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "C:/msys64/ucrt64/lib/libSDL2main.a"
+			"path" : "C:/msys64/ucrt64/bin/SDL2.dll"
+		},
+		{
+			"path" : "C:/msys64/ucrt64/lib/libSDL2.dll.a"
 		}
 	],
 	"backtrace" : 5,
@@ -13,12 +16,11 @@
 		[
 			"add_library",
 			"include",
-			"find_package",
-			"set_target_properties"
+			"find_package"
 		],
 		"files" : 
 		[
-			"C:/msys64/ucrt64/lib/cmake/SDL2/SDL2mainTargets.cmake",
+			"C:/msys64/ucrt64/lib/cmake/SDL2/SDL2Targets.cmake",
 			"C:/msys64/ucrt64/lib/cmake/SDL2/SDL2Config.cmake",
 			"CMakeLists.txt"
 		],
@@ -30,7 +32,7 @@
 			{
 				"command" : 2,
 				"file" : 2,
-				"line" : 9,
+				"line" : 10,
 				"parent" : 0
 			},
 			{
@@ -40,7 +42,7 @@
 			{
 				"command" : 1,
 				"file" : 1,
-				"line" : 46,
+				"line" : 38,
 				"parent" : 2
 			},
 			{
@@ -52,12 +54,6 @@
 				"file" : 0,
 				"line" : 59,
 				"parent" : 4
-			},
-			{
-				"command" : 3,
-				"file" : 0,
-				"line" : 61,
-				"parent" : 4
 			}
 		]
 	},
@@ -66,23 +62,27 @@
 		"major" : 2,
 		"minor" : 12
 	},
-	"id" : "SDL2::SDL2main::@6890427a1f51a3e7e1df",
+	"id" : "SDL2::SDL2::@6890427a1f51a3e7e1df",
 	"imported" : true,
-	"interfaceLinkLibraries" : 
+	"interfaceIncludes" : 
 	[
 		{
-			"backtrace" : 6,
-			"fragment" : "shell32"
+			"isSystem" : true,
+			"path" : "C:/msys64/ucrt64/include"
+		},
+		{
+			"isSystem" : true,
+			"path" : "C:/msys64/ucrt64/include/SDL2"
 		}
 	],
 	"local" : true,
-	"name" : "SDL2::SDL2main",
-	"nameOnDisk" : "libSDL2main.a",
+	"name" : "SDL2::SDL2",
+	"nameOnDisk" : "SDL2.dll",
 	"paths" : 
 	{
 		"build" : ".",
 		"source" : "."
 	},
 	"sources" : [],
-	"type" : "STATIC_LIBRARY"
+	"type" : "SHARED_LIBRARY"
 }

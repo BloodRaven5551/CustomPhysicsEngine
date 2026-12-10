@@ -13,6 +13,7 @@ public:
 
     static void resolveCirclePlaneCollision(
         RigidBody& body,
+        const PlaneCollider& plane,
         const CollisionInfo& collision
     );
 };
