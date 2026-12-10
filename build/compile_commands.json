@@ -184,5 +184,47 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\MaterialTests.dir\\src\\Physics\\Material.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\Material.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/Material.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/MaterialTests.dir/src/Physics/Material.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RotationalPhysicsTests.dir\\tests\\RotationalPhysicsTests.cpp.obj -c E:\\CustomPhysicsEngine\\tests\\RotationalPhysicsTests.cpp",
+  "file": "E:/CustomPhysicsEngine/tests/RotationalPhysicsTests.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir/tests/RotationalPhysicsTests.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RotationalPhysicsTests.dir\\src\\Physics\\RigidBody.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RigidBody.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/RigidBody.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir/src/Physics/RigidBody.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RotationalPhysicsTests.dir\\src\\Physics\\Material.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\Material.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/Material.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir/src/Physics/Material.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RotationalPhysicsTests.dir\\src\\Math\\Vector2.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Math\\Vector2.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Math/Vector2.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir/src/Math/Vector2.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RotationalPhysicsTests.dir\\src\\Collision\\PlaneCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PlaneCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PlaneCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir/src/Collision/PlaneCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RotationalPhysicsTests.dir\\src\\Collision\\CollisionDetector.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\CollisionDetector.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/CollisionDetector.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir/src/Collision/CollisionDetector.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RotationalPhysicsTests.dir\\src\\Collision\\CollisionResolver.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\CollisionResolver.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/CollisionResolver.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir/src/Collision/CollisionResolver.cpp.obj"
 }
 ]

@@ -50,7 +50,8 @@
 						2,
 						3,
 						4,
-						5
+						5,
+						6
 					]
 				}
 			],
@@ -76,7 +77,8 @@
 						2,
 						3,
 						4,
-						5
+						5,
+						6
 					]
 				}
 			],
@@ -115,6 +117,13 @@
 					"id" : "RigidBodyTests::@6890427a1f51a3e7e1df",
 					"jsonFile" : "target-RigidBodyTests-Debug-bef7e2f73f9735e60c0e.json",
 					"name" : "RigidBodyTests",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "RotationalPhysicsTests::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-RotationalPhysicsTests-Debug-0d431bef85b9d7262e58.json",
+					"name" : "RotationalPhysicsTests",
 					"projectIndex" : 0
 				},
 				{

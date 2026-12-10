@@ -4,6 +4,7 @@ E:/CustomPhysicsEngine/build/CMakeFiles/RigidBodyTests.dir
 E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir
 E:/CustomPhysicsEngine/build/CMakeFiles/CollisionTests.dir
 E:/CustomPhysicsEngine/build/CMakeFiles/MaterialTests.dir
+E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir
 E:/CustomPhysicsEngine/build/CMakeFiles/test.dir
 E:/CustomPhysicsEngine/build/CMakeFiles/edit_cache.dir
 E:/CustomPhysicsEngine/build/CMakeFiles/rebuild_cache.dir

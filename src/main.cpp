@@ -2,6 +2,7 @@
 #define SDL_MAIN_HANDLED
 
 #include <iostream>
+#include <cmath>
 #include <SDL.h>
 
 #include "Physics/PhysicsWorld.h"
@@ -29,6 +30,40 @@ void drawCircle(
     }
 }
 
+void drawRotatingCircle(
+    SDL_Renderer* renderer,
+    int centerX,
+    int centerY,
+    int radius,
+    float rotation
+)
+{
+    // Draw the ball.
+    drawCircle(renderer, centerX, centerY, radius);
+
+    // Calculate the endpoint of the rotation marker.
+    int markerLength = radius - 5;
+
+    int markerX = centerX + static_cast<int>(
+        markerLength * std::cos(rotation)
+    );
+
+    int markerY = centerY - static_cast<int>(
+        markerLength * std::sin(rotation)
+    );
+
+    // Draw a contrasting marker to show rotation.
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+
+    SDL_RenderDrawLine(
+        renderer,
+        centerX,
+        centerY,
+        markerX,
+        markerY
+    );
+}
+
 int main()
 {
     SDL_SetMainReady();
@@ -40,7 +75,7 @@ int main()
     }
 
     SDL_Window* window = SDL_CreateWindow(
-        "Custom Physics Engine - Surface Friction Test",
+        "Custom Physics Engine - Rotational Friction Test",
         SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,
         1000,
@@ -79,8 +114,7 @@ int main()
     woodWorld.setGravity(Vector2(0.0f, 9.8f));
     iceWorld.setGravity(Vector2(0.0f, 9.8f));
 
-    // All surfaces have identical restitution.
-    // Only their friction coefficients differ.
+    // Create surfaces with different friction coefficients.
 
     PlaneCollider concreteFloor(
         Vector2(0.0f, -1.0f),
@@ -209,43 +243,46 @@ int main()
         SDL_SetRenderDrawColor(renderer, 100, 200, 220, 255);
         SDL_RenderDrawLine(renderer, 650, 600, 950, 600);
 
-        // Draw concrete ball.
+        // Draw concrete ball and its rotation marker.
 
         Vector2 concretePosition = concreteBall.getPosition();
 
         SDL_SetRenderDrawColor(renderer, 255, 100, 100, 255);
 
-        drawCircle(
+        drawRotatingCircle(
             renderer,
             static_cast<int>(concretePosition.x * pixelsPerUnit),
             static_cast<int>(concretePosition.y * pixelsPerUnit),
-            30
+            30,
+            concreteBall.getRotation()
         );
 
-        // Draw wood ball.
+        // Draw wood ball and its rotation marker.
 
         Vector2 woodPosition = woodBall.getPosition();
 
         SDL_SetRenderDrawColor(renderer, 100, 200, 255, 255);
 
-        drawCircle(
+        drawRotatingCircle(
             renderer,
             static_cast<int>(woodPosition.x * pixelsPerUnit),
             static_cast<int>(woodPosition.y * pixelsPerUnit),
-            30
+            30,
+            woodBall.getRotation()
         );
 
-        // Draw ice ball.
+        // Draw ice ball and its rotation marker.
 
         Vector2 icePosition = iceBall.getPosition();
 
         SDL_SetRenderDrawColor(renderer, 120, 255, 120, 255);
 
-        drawCircle(
+        drawRotatingCircle(
             renderer,
             static_cast<int>(icePosition.x * pixelsPerUnit),
             static_cast<int>(icePosition.y * pixelsPerUnit),
-            30
+            30,
+            iceBall.getRotation()
         );
 
         SDL_RenderPresent(renderer);

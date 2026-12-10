@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include "Physics/RigidBody.h"
@@ -8,6 +9,7 @@ struct CollisionInfo
     bool isColliding;
     Vector2 normal;
     float penetration;
+    Vector2 contactPoint;
 };
 
 class CollisionDetector

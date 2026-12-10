@@ -17,6 +17,15 @@ private:
     float mass;
     float inverseMass;
 
+    float rotation;
+    float angularVelocity;
+    float angularAcceleration;
+
+    float torque;
+
+    float momentOfInertia;
+    float inverseMomentOfInertia;
+
     Material material;
 
     CircleCollider collider;
@@ -30,6 +39,12 @@ public:
     );
 
     void applyForce(const Vector2& force);
+    void applyForceAtPoint(
+        const Vector2& appliedForce,
+        const Vector2& worldPoint
+    );
+    void applyTorque(float appliedTorque);
+
     void update(float deltaTime);
 
     Vector2 getPosition() const;
@@ -38,6 +53,15 @@ public:
 
     float getMass() const;
     float getInverseMass() const;
+
+    float getRotation() const;
+    float getAngularVelocity() const;
+    float getAngularAcceleration() const;
+
+    float getTorque() const;
+
+    float getMomentOfInertia() const;
+    float getInverseMomentOfInertia() const;
 
     float getRestitution() const;
     float getStaticFriction() const;
@@ -48,6 +72,9 @@ public:
 
     void setPosition(const Vector2& newPosition);
     void setVelocity(const Vector2& newVelocity);
+
+    void setRotation(float newRotation);
+    void setAngularVelocity(float newAngularVelocity);
 
     void setRestitution(float restitution);
 

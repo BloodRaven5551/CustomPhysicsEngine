@@ -15,6 +15,20 @@ RigidBody::RigidBody(
       force(0.0f, 0.0f),
       mass(mass),
       inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      rotation(0.0f),
+      angularVelocity(0.0f),
+      angularAcceleration(0.0f),
+      torque(0.0f),
+      momentOfInertia(
+          mass > 0.0f
+              ? 0.5f * mass * radius * radius
+              : 0.0f
+      ),
+      inverseMomentOfInertia(
+          mass > 0.0f && radius > 0.0f
+              ? 1.0f / (0.5f * mass * radius * radius)
+              : 0.0f
+      ),
       material(restitution),
       collider(radius)
 {
@@ -31,13 +45,25 @@ void RigidBody::applyForce(const Vector2& appliedForce)
     force += appliedForce;
 }
 
+void RigidBody::applyTorque(float appliedTorque)
+{
+    torque += appliedTorque;
+}
+
 void RigidBody::update(float deltaTime)
 {
     acceleration = force * inverseMass;
+
     velocity += acceleration * deltaTime;
     position += velocity * deltaTime;
 
+    angularAcceleration = torque * inverseMomentOfInertia;
+
+    angularVelocity += angularAcceleration * deltaTime;
+    rotation += angularVelocity * deltaTime;
+
     force = Vector2(0.0f, 0.0f);
+    torque = 0.0f;
 }
 
 Vector2 RigidBody::getPosition() const { return position; }
@@ -46,6 +72,22 @@ Vector2 RigidBody::getAcceleration() const { return acceleration; }
 
 float RigidBody::getMass() const { return mass; }
 float RigidBody::getInverseMass() const { return inverseMass; }
+
+float RigidBody::getRotation() const { return rotation; }
+float RigidBody::getAngularVelocity() const { return angularVelocity; }
+float RigidBody::getAngularAcceleration() const { return angularAcceleration; }
+
+float RigidBody::getTorque() const { return torque; }
+
+float RigidBody::getMomentOfInertia() const
+{
+    return momentOfInertia;
+}
+
+float RigidBody::getInverseMomentOfInertia() const
+{
+    return inverseMomentOfInertia;
+}
 
 float RigidBody::getRestitution() const
 {
@@ -82,6 +124,16 @@ void RigidBody::setVelocity(const Vector2& newVelocity)
     velocity = newVelocity;
 }
 
+void RigidBody::setRotation(float newRotation)
+{
+    rotation = newRotation;
+}
+
+void RigidBody::setAngularVelocity(float newAngularVelocity)
+{
+    angularVelocity = newAngularVelocity;
+}
+
 void RigidBody::setRestitution(float restitution)
 {
     material.setRestitution(restitution);
@@ -95,4 +147,18 @@ CircleCollider& RigidBody::getCollider()
 const CircleCollider& RigidBody::getCollider() const
 {
     return collider;
+}
+
+void RigidBody::applyForceAtPoint(
+    const Vector2& appliedForce,
+    const Vector2& worldPoint
+)
+{
+    applyForce(appliedForce);
+
+    Vector2 radiusVector = worldPoint - position;
+
+    float appliedTorque = radiusVector.cross(appliedForce);
+
+    applyTorque(appliedTorque);
 }

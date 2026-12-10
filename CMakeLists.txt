@@ -109,3 +109,24 @@ target_include_directories(MaterialTests
 )
 
 add_test(NAME MaterialTests COMMAND MaterialTests)
+
+add_executable(
+    RotationalPhysicsTests
+    tests/RotationalPhysicsTests.cpp
+    src/Physics/RigidBody.cpp
+    src/Physics/Material.cpp
+    src/Math/Vector2.cpp
+    src/Collision/PlaneCollider.cpp
+    src/Collision/CollisionDetector.cpp
+    src/Collision/CollisionResolver.cpp
+)
+
+target_include_directories(
+    RotationalPhysicsTests
+    PRIVATE include
+)
+
+add_test(
+    NAME RotationalPhysicsTests
+    COMMAND RotationalPhysicsTests
+)

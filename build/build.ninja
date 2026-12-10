@@ -493,6 +493,98 @@ build MaterialTests.exe: CXX_EXECUTABLE_LINKER__MaterialTests_Debug CMakeFiles/M
   TARGET_PDB = MaterialTests.exe.dbg
   TARGET_SUPPORT_DIR = CMakeFiles\MaterialTests.dir
 
+# =============================================================================
+# Object build statements for EXECUTABLE target RotationalPhysicsTests
+
+
+#############################################
+# Order-only phony target for RotationalPhysicsTests
+
+build cmake_object_order_depends_target_RotationalPhysicsTests: phony || .
+
+build CMakeFiles/RotationalPhysicsTests.dir/tests/RotationalPhysicsTests.cpp.obj: CXX_COMPILER__RotationalPhysicsTests_unscanned_Debug E$:/CustomPhysicsEngine/tests/RotationalPhysicsTests.cpp || cmake_object_order_depends_target_RotationalPhysicsTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\RotationalPhysicsTests.dir\tests\RotationalPhysicsTests.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\RotationalPhysicsTests.dir\tests
+  TARGET_SUPPORT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+
+build CMakeFiles/RotationalPhysicsTests.dir/src/Physics/RigidBody.cpp.obj: CXX_COMPILER__RotationalPhysicsTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/RigidBody.cpp || cmake_object_order_depends_target_RotationalPhysicsTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\RotationalPhysicsTests.dir\src\Physics\RigidBody.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\RotationalPhysicsTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+
+build CMakeFiles/RotationalPhysicsTests.dir/src/Physics/Material.cpp.obj: CXX_COMPILER__RotationalPhysicsTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/Material.cpp || cmake_object_order_depends_target_RotationalPhysicsTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\RotationalPhysicsTests.dir\src\Physics\Material.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\RotationalPhysicsTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+
+build CMakeFiles/RotationalPhysicsTests.dir/src/Math/Vector2.cpp.obj: CXX_COMPILER__RotationalPhysicsTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Math/Vector2.cpp || cmake_object_order_depends_target_RotationalPhysicsTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\RotationalPhysicsTests.dir\src\Math\Vector2.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\RotationalPhysicsTests.dir\src\Math
+  TARGET_SUPPORT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+
+build CMakeFiles/RotationalPhysicsTests.dir/src/Collision/PlaneCollider.cpp.obj: CXX_COMPILER__RotationalPhysicsTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/PlaneCollider.cpp || cmake_object_order_depends_target_RotationalPhysicsTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\RotationalPhysicsTests.dir\src\Collision\PlaneCollider.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\RotationalPhysicsTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+
+build CMakeFiles/RotationalPhysicsTests.dir/src/Collision/CollisionDetector.cpp.obj: CXX_COMPILER__RotationalPhysicsTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionDetector.cpp || cmake_object_order_depends_target_RotationalPhysicsTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\RotationalPhysicsTests.dir\src\Collision\CollisionDetector.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\RotationalPhysicsTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+
+build CMakeFiles/RotationalPhysicsTests.dir/src/Collision/CollisionResolver.cpp.obj: CXX_COMPILER__RotationalPhysicsTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionResolver.cpp || cmake_object_order_depends_target_RotationalPhysicsTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\RotationalPhysicsTests.dir\src\Collision\CollisionResolver.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\RotationalPhysicsTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+
+
+# =============================================================================
+# Link build statements for EXECUTABLE target RotationalPhysicsTests
+
+
+#############################################
+# Link the executable RotationalPhysicsTests.exe
+
+build RotationalPhysicsTests.exe: CXX_EXECUTABLE_LINKER__RotationalPhysicsTests_Debug CMakeFiles/RotationalPhysicsTests.dir/tests/RotationalPhysicsTests.cpp.obj CMakeFiles/RotationalPhysicsTests.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/RotationalPhysicsTests.dir/src/Physics/Material.cpp.obj CMakeFiles/RotationalPhysicsTests.dir/src/Math/Vector2.cpp.obj CMakeFiles/RotationalPhysicsTests.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/RotationalPhysicsTests.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/RotationalPhysicsTests.dir/src/Collision/CollisionResolver.cpp.obj
+  CONFIG = Debug
+  FLAGS = -g
+  LINK_LIBRARIES = -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
+  OBJECT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+  POST_BUILD = cd .
+  PRE_LINK = cd .
+  TARGET_FILE = RotationalPhysicsTests.exe
+  TARGET_IMPLIB = libRotationalPhysicsTests.dll.a
+  TARGET_PDB = RotationalPhysicsTests.exe.dbg
+  TARGET_SUPPORT_DIR = CMakeFiles\RotationalPhysicsTests.dir
+
 
 #############################################
 # Utility command for test
@@ -554,6 +646,12 @@ build test_prep/RigidBodyTests: phony RigidBodyTests.exe
 
 
 #############################################
+# Build dependencies for test RotationalPhysicsTests
+
+build test_prep/RotationalPhysicsTests: phony RotationalPhysicsTests.exe
+
+
+#############################################
 # Build dependencies for test Vector2Tests
 
 build test_prep/Vector2Tests: phony Vector2Tests.exe
@@ -562,7 +660,7 @@ build test_prep/Vector2Tests: phony Vector2Tests.exe
 #############################################
 # Build dependencies for all tests
 
-build test_prep/all: phony test_prep/CollisionTests test_prep/MaterialTests test_prep/PhysicsWorldTests test_prep/RigidBodyTests test_prep/Vector2Tests
+build test_prep/all: phony test_prep/CollisionTests test_prep/MaterialTests test_prep/PhysicsWorldTests test_prep/RigidBodyTests test_prep/RotationalPhysicsTests test_prep/Vector2Tests
 
 # =============================================================================
 # Target aliases.
@@ -577,6 +675,8 @@ build PhysicsWorldTests: phony PhysicsWorldTests.exe
 
 build RigidBodyTests: phony RigidBodyTests.exe
 
+build RotationalPhysicsTests: phony RotationalPhysicsTests.exe
+
 build Vector2Tests: phony Vector2Tests.exe
 
 # =============================================================================
@@ -587,7 +687,7 @@ build Vector2Tests: phony Vector2Tests.exe
 #############################################
 # Folder: E:/CustomPhysicsEngine/build
 
-build all: phony CustomPhysicsEngine.exe Vector2Tests.exe RigidBodyTests.exe PhysicsWorldTests.exe CollisionTests.exe MaterialTests.exe
+build all: phony CustomPhysicsEngine.exe Vector2Tests.exe RigidBodyTests.exe PhysicsWorldTests.exe CollisionTests.exe MaterialTests.exe RotationalPhysicsTests.exe
 
 # =============================================================================
 # Built-in targets

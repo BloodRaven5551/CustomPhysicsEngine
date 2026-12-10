@@ -20,7 +20,12 @@ CollisionInfo CollisionDetector::getCircleCollisionInfo(
 
     if (distanceSquared > combinedRadius * combinedRadius)
     {
-        return { false, Vector2(0.0f, 0.0f), 0.0f };
+        return {
+            false,
+            Vector2(0.0f, 0.0f),
+            0.0f,
+            Vector2(0.0f, 0.0f)
+        };
     }
 
     float distance = difference.magnitude();
@@ -38,7 +43,21 @@ CollisionInfo CollisionDetector::getCircleCollisionInfo(
 
     float penetration = combinedRadius - distance;
 
-    return { true, normal, penetration };
+    Vector2 contactPointA =
+        positionA + normal * radiusA;
+
+    Vector2 contactPointB =
+        positionB - normal * radiusB;
+
+    Vector2 contactPoint =
+        (contactPointA + contactPointB) * 0.5f;
+
+    return {
+        true,
+        normal,
+        penetration,
+        contactPoint
+    };
 }
 
 bool CollisionDetector::checkCircleCollision(
@@ -68,15 +87,21 @@ CollisionInfo CollisionDetector::getCirclePlaneCollisionInfo(
         return {
             false,
             Vector2(0.0f, 0.0f),
-            0.0f
+            0.0f,
+            Vector2(0.0f, 0.0f)
         };
     }
 
     float penetration = radius - signedDistance;
 
+    // Project the body centre onto the plane.
+    Vector2 contactPoint =
+        position - normal * signedDistance;
+
     return {
         true,
         normal,
-        penetration
+        penetration,
+        contactPoint
     };
 }
