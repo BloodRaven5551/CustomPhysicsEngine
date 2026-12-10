@@ -38,21 +38,18 @@ void drawRotatingCircle(
     float rotation
 )
 {
-    // Draw the ball.
     drawCircle(renderer, centerX, centerY, radius);
 
-    // Calculate the endpoint of the rotation marker.
     int markerLength = radius - 5;
 
     int markerX = centerX + static_cast<int>(
         markerLength * std::cos(rotation)
     );
 
-    int markerY = centerY - static_cast<int>(
+    int markerY = centerY + static_cast<int>(
         markerLength * std::sin(rotation)
     );
 
-    // Draw a contrasting marker to show rotation.
     SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
 
     SDL_RenderDrawLine(
@@ -114,35 +111,69 @@ int main()
     woodWorld.setGravity(Vector2(0.0f, 9.8f));
     iceWorld.setGravity(Vector2(0.0f, 9.8f));
 
-    // Create surfaces with different friction coefficients.
+    // Create floors with different friction coefficients.
 
     PlaneCollider concreteFloor(
-        Vector2(0.0f, -1.0f),
-        -12.0f,
-        0.2f,
-        0.9f,
-        0.7f
+        Vector2(0.0f, -1.0f), -12.0f,
+        0.2f, 0.9f, 0.7f
     );
 
     PlaneCollider woodFloor(
-        Vector2(0.0f, -1.0f),
-        -12.0f,
-        0.2f,
-        0.5f,
-        0.3f
+        Vector2(0.0f, -1.0f), -12.0f,
+        0.2f, 0.5f, 0.3f
     );
 
     PlaneCollider iceFloor(
-        Vector2(0.0f, -1.0f),
-        -12.0f,
-        0.2f,
-        0.05f,
-        0.02f
+        Vector2(0.0f, -1.0f), -12.0f,
+        0.2f, 0.05f, 0.02f
     );
 
+    // Create left and right walls for each panel.
+    // The normals point inward, toward the permitted region.
+
+    PlaneCollider concreteLeftWall(
+        Vector2(1.0f, 0.0f), 1.0f,
+        0.2f, 0.9f, 0.7f
+    );
+
+    PlaneCollider concreteRightWall(
+        Vector2(-1.0f, 0.0f), -7.0f,
+        0.2f, 0.9f, 0.7f
+    );
+
+    PlaneCollider woodLeftWall(
+        Vector2(1.0f, 0.0f), 7.0f,
+        0.2f, 0.5f, 0.3f
+    );
+
+    PlaneCollider woodRightWall(
+        Vector2(-1.0f, 0.0f), -13.0f,
+        0.2f, 0.5f, 0.3f
+    );
+
+    PlaneCollider iceLeftWall(
+        Vector2(1.0f, 0.0f), 13.0f,
+        0.2f, 0.05f, 0.02f
+    );
+
+    PlaneCollider iceRightWall(
+        Vector2(-1.0f, 0.0f), -19.0f,
+        0.2f, 0.05f, 0.02f
+    );
+
+    // Register all planes with their respective worlds.
+
     concreteWorld.addPlane(&concreteFloor);
+    concreteWorld.addPlane(&concreteLeftWall);
+    concreteWorld.addPlane(&concreteRightWall);
+
     woodWorld.addPlane(&woodFloor);
+    woodWorld.addPlane(&woodLeftWall);
+    woodWorld.addPlane(&woodRightWall);
+
     iceWorld.addPlane(&iceFloor);
+    iceWorld.addPlane(&iceLeftWall);
+    iceWorld.addPlane(&iceRightWall);
 
     // Create identical balls.
 
@@ -243,7 +274,7 @@ int main()
         SDL_SetRenderDrawColor(renderer, 100, 200, 220, 255);
         SDL_RenderDrawLine(renderer, 650, 600, 950, 600);
 
-        // Draw concrete ball and its rotation marker.
+        // Draw concrete ball.
 
         Vector2 concretePosition = concreteBall.getPosition();
 
@@ -257,7 +288,7 @@ int main()
             concreteBall.getRotation()
         );
 
-        // Draw wood ball and its rotation marker.
+        // Draw wood ball.
 
         Vector2 woodPosition = woodBall.getPosition();
 
@@ -271,7 +302,7 @@ int main()
             woodBall.getRotation()
         );
 
-        // Draw ice ball and its rotation marker.
+        // Draw ice ball.
 
         Vector2 icePosition = iceBall.getPosition();
 

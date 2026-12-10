@@ -23,8 +23,6 @@ V = (x, y)
 
 ### Magnitude
 
-The magnitude represents the length of a vector.
-
 ```text
 |V| = sqrt(x² + y²)
 ```
@@ -57,7 +55,7 @@ The 2D cross product returns a scalar:
 A x B = Ax * By - Ay * Bx
 ```
 
-It is useful for future rotational physics calculations.
+It is useful for calculating torque and rotational collision response.
 
 ## 2. Newton's Laws of Motion
 
@@ -79,7 +77,7 @@ Where:
 - m = Mass
 - a = Acceleration
 
-The engine uses inverse mass to simplify calculations:
+The engine uses inverse mass:
 
 ```text
 inverseMass = 1 / mass
@@ -105,7 +103,7 @@ For example:
 Net Force = Gravity + Applied Forces
 ```
 
-After updating the body, the accumulated force is reset.
+After updating the body, accumulated force is reset.
 
 This prevents forces from being unintentionally applied again during the next simulation step.
 
@@ -163,20 +161,96 @@ The current RigidBody implementation stores:
 - Velocity
 - Acceleration
 - Force
-- Mass
-- Inverse mass
-- Restitution
+- Mass and inverse mass
+- Rotation
+- Angular velocity
+- Angular acceleration
+- Torque
+- Moment of inertia
+- Material properties
 - Circle collider
 
-The engine currently models translational motion only.
+The engine currently models both translational and rotational motion.
 
-Rotational motion and angular velocity are planned for future development.
+## 7. Rotational Dynamics
 
-## 7. Collision Detection
+Rotational dynamics describes how objects rotate under applied torque.
+
+### Angular Velocity
+
+Angular velocity describes the rate at which an object rotates.
+
+```text
+angularVelocity = changeInRotation / deltaTime
+```
+
+The engine stores rotation in radians and angular velocity in radians per second.
+
+### Torque
+
+Torque is the rotational effect of a force applied away from an object's centre of mass.
+
+For a 2D rigid body:
+
+```text
+torque = r x F
+```
+
+Where:
+
+- r = Vector from the centre of mass to the application point
+- F = Applied force
+
+A force passing through the centre of mass produces no torque.
+
+### Moment of Inertia
+
+Moment of inertia describes resistance to angular acceleration.
+
+For a solid disk:
+
+```text
+I = 0.5 * mass * radius²
+```
+
+The engine uses inverse moment of inertia:
+
+```text
+inverseInertia = 1 / I
+```
+
+### Angular Acceleration
+
+Using the rotational equivalent of Newton's second law:
+
+```text
+torque = I * angularAcceleration
+```
+
+Therefore:
+
+```text
+angularAcceleration = torque * inverseInertia
+```
+
+### Angular Integration
+
+The engine uses semi-implicit Euler integration for rotational motion:
+
+```text
+angularVelocity += angularAcceleration * deltaTime
+rotation += angularVelocity * deltaTime
+```
+
+Accumulated torque is reset after the update.
+
+Static bodies have zero inverse moment of inertia and cannot rotate.
+
+## 8. Collision Detection
 
 Collision detection determines whether two objects overlap.
 
-### 7.1 Circle-Circle Collision
+### 8.1 Circle-Circle Collision
 
 Let:
 
@@ -209,7 +283,7 @@ Penetration depth:
 penetration = rA + rB - distance
 ```
 
-### 7.2 Circle-Plane Collision
+### 8.2 Circle-Plane Collision
 
 A plane is represented by:
 
@@ -229,7 +303,7 @@ For a circle with centre position p and radius r:
 signedDistance = dot(p, n) - d
 ```
 
-The current collision detector uses the following condition:
+The current collision detector uses:
 
 ```text
 signedDistance <= radius
@@ -245,7 +319,48 @@ The plane normal determines the direction in which positional correction moves t
 
 The current implementation treats planes as one-sided boundaries.
 
-## 8. Collision Resolution
+### 8.3 Plane Normals and Boundaries
+
+A plane normal points towards the permitted side of the boundary.
+
+For the current coordinate system, positive Y points downwards.
+
+Examples:
+
+Floor:
+
+```text
+normal = (0, -1)
+distance = -floorY
+```
+
+Left wall:
+
+```text
+normal = (1, 0)
+distance = leftWallX
+```
+
+Right wall:
+
+```text
+normal = (-1, 0)
+distance = -rightWallX
+```
+
+A PhysicsWorld can register multiple PlaneCollider objects.
+
+This allows several infinite planes to form a bounded simulation area.
+
+For example, a simulation panel can use:
+
+- One floor plane
+- One left wall plane
+- One right wall plane
+
+The planes remain independent static boundaries.
+
+## 9. Collision Resolution
 
 Detecting a collision is not enough.
 
@@ -253,12 +368,22 @@ The engine must also calculate how the objects respond to the collision.
 
 The current resolver uses an impulse-based approach.
 
-### 8.1 Relative Velocity
+### 9.1 Relative Contact Velocity
 
-For two bodies:
+For two bodies, the velocity at a contact point includes both linear and angular components.
+
+The velocity contribution from rotation is:
 
 ```text
-relativeVelocity = velocityB - velocityA
+contactVelocity = linearVelocity + angularVelocity x radiusVector
+```
+
+In 2D, the angular contribution is perpendicular to the radius vector.
+
+Relative contact velocity:
+
+```text
+relativeVelocity = contactVelocityB - contactVelocityA
 ```
 
 Velocity along the collision normal:
@@ -271,9 +396,11 @@ If this value is negative, the bodies are approaching each other.
 
 An impulse is only applied in that case.
 
-### 8.2 Collision Impulse
+### 9.2 Normal Collision Impulse
 
-The impulse magnitude is calculated using:
+The normal impulse changes the velocity along the collision normal.
+
+For two bodies without rotational effects, the simplified impulse magnitude is:
 
 ```text
 j = -(1 + e) * velocityAlongNormal
@@ -296,9 +423,44 @@ velocityA -= impulse * inverseMassA
 velocityB += impulse * inverseMassB
 ```
 
-Static bodies have zero inverse mass and therefore do not receive velocity changes.
+The current rotational resolver also accounts for the contact point's rotational contribution when calculating the effective impulse response.
 
-### 8.3 Positional Correction
+### 9.3 Friction Impulse
+
+Friction opposes relative tangential motion at the contact point.
+
+The resolver calculates the tangent direction from the relative contact velocity after applying the normal impulse.
+
+The effective friction coefficients are calculated using the geometric mean:
+
+```text
+staticFriction = sqrt(staticA * staticB)
+dynamicFriction = sqrt(dynamicA * dynamicB)
+```
+
+The friction impulse is limited by the normal impulse and the relevant friction coefficient.
+
+Static friction is used when the required friction impulse is within the static friction limit.
+
+Otherwise, dynamic friction is applied.
+
+Friction impulses can also change angular velocity when applied away from the centre of mass.
+
+### 9.4 Angular Impulse
+
+An impulse applied at a contact point can produce a change in angular velocity.
+
+The rotational contribution is calculated using:
+
+```text
+angularChange = radiusVector x impulse * inverseInertia
+```
+
+The sign depends on the body and impulse direction.
+
+This allows off-centre collisions and friction to generate spin.
+
+### 9.5 Positional Correction
 
 An impulse alone does not remove existing overlap.
 
@@ -318,11 +480,13 @@ percent = 0.8
 slop = 0.01
 ```
 
-The correction is distributed according to the inverse masses of the bodies.
+The correction is distributed according to inverse mass.
 
 This helps prevent objects from remaining embedded in each other.
 
-## 9. Coefficient of Restitution
+## 10. Materials and Restitution
+
+### Coefficient of Restitution
 
 Restitution determines how much relative velocity is retained along the collision normal after an impact.
 
@@ -348,63 +512,40 @@ The constructor accepts restitution as an optional parameter, with a default of 
 
 Values outside the range [0, 1] are rejected.
 
-### Circle-Circle Restitution
-
-The current collision resolver combines two bodies' restitution values using:
+For circle-circle collisions:
 
 ```text
 effectiveRestitution = min(eA, eB)
 ```
 
-This means the lower restitution value determines the collision response.
+For circle-plane collisions, the rigid body's restitution is used.
 
-### Circle-Plane Restitution
+PlaneCollider also stores material properties, including restitution and friction coefficients.
 
-Currently, the rigid body's restitution is used during circle-plane collisions.
-
-PlaneCollider does not yet have its own restitution property.
-
-### Important distinction
-
-Rigid body physics does not automatically mean perfectly elastic collisions.
-
-A rigid body does not deform, but its collision can still lose kinetic energy through restitution values below 1.
-
-Actual deformation requires a different simulation approach, such as soft-body physics.
-
-
-## Friction
+### Friction
 
 Friction opposes relative tangential motion between contacting surfaces.
 
-### Static Friction
+#### Static Friction
 
-Static friction prevents relative sliding while the surfaces remain in contact.
+Static friction prevents relative sliding while surfaces remain in contact.
 
-### Dynamic Friction
+#### Dynamic Friction
 
 Dynamic friction acts when surfaces slide against each other.
 
-### Friction Coefficients
-
 Each Material stores:
+
 - Coefficient of static friction
 - Coefficient of dynamic friction
 
 The dynamic friction coefficient must not exceed the static friction coefficient.
 
-### Current Implementation
-
-The engine currently models friction using collision impulses.
-
-Friction is supported for:
-- Circle-circle collisions
-- Circle-plane collisions
+The current implementation applies friction impulses during collision resolution.
 
 Persistent contact constraints and rolling resistance are not implemented yet.
 
-
-## 10. Fixed Timestep
+## 11. Fixed Timestep
 
 PhysicsWorld uses a fixed simulation timestep:
 
@@ -418,17 +559,16 @@ Whenever the accumulator reaches the fixed timestep, the physics world performs 
 
 This separates the physics simulation frequency from the rendering frame rate.
 
-## 11. Future Physics Concepts
+## 12. Future Physics Concepts
 
 The following concepts are planned for future implementation:
 
-- Static and dynamic friction
-- Surface material properties
-- Rotational dynamics
-- Angular velocity and torque
+- Linear damping
+- Angular damping
+- Rolling resistance
+- Persistent contact constraints
+- Iterative collision solving
 - Polygon collision detection
 - Broad-phase collision detection
 - Continuous collision detection
-- More advanced contact solving
 - Soft-body physics
-- Three-dimensional physics

@@ -14,6 +14,8 @@ The project aims to implement the fundamental systems behind a physics engine fr
 - Collision resolution
 - Static boundaries
 - Material properties
+- Friction
+- Rotational dynamics
 
 SDL2 is currently used for visualizing the physics simulation.
 
@@ -34,7 +36,8 @@ CustomPhysicsEngine/
 │   │
 │   ├── Physics/
 │   │   ├── RigidBody.h
-│   │   └── PhysicsWorld.h
+│   │   ├── PhysicsWorld.h
+│   │   └── Material.h
 │   │
 │   ├── Collision/
 │   │   ├── CircleCollider.h
@@ -52,7 +55,8 @@ CustomPhysicsEngine/
 │   │
 │   ├── Physics/
 │   │   ├── RigidBody.cpp
-│   │   └── PhysicsWorld.cpp
+│   │   ├── PhysicsWorld.cpp
+│   │   └── Material.cpp
 │   │
 │   └── Collision/
 │       ├── PlaneCollider.cpp
@@ -63,7 +67,9 @@ CustomPhysicsEngine/
 │   ├── Vector2Tests.cpp
 │   ├── RigidBodyTests.cpp
 │   ├── PhysicsWorldTests.cpp
-│   └── CollisionTests.cpp
+│   ├── CollisionTests.cpp
+│   ├── MaterialTests.cpp
+│   └── RotationalPhysicsTests.cpp
 │
 └── docs/
     ├── architecture.md
@@ -108,22 +114,28 @@ Stores:
 - Velocity
 - Acceleration
 - Accumulated force
-- Mass
-- Inverse mass
-- Restitution
+- Mass and inverse mass
+- Rotation
+- Angular velocity
+- Angular acceleration
+- Torque
+- Moment of inertia and inverse moment of inertia
+- Material properties
 - Circle collider
 
 Responsibilities:
 
 - Applying external forces
-- Calculating acceleration
-- Updating velocity
-- Updating position
-- Exposing physical properties
+- Applying forces at specific points
+- Calculating torque
+- Calculating linear acceleration
+- Updating linear velocity and position
+- Updating angular velocity and rotation
+- Managing accumulated force and torque
 
-The engine currently uses semi-implicit Euler integration.
+The engine currently uses semi-implicit Euler integration for both linear and angular motion.
 
-A body with zero mass is treated as static through an inverse mass of zero.
+A body with zero mass is treated as static through an inverse mass of zero. Its inverse moment of inertia is also zero.
 
 #### PhysicsWorld
 
@@ -132,7 +144,7 @@ Manages the physics simulation.
 Responsibilities:
 
 - Registering rigid bodies
-- Registering static planes
+- Registering multiple static planes
 - Applying gravity
 - Updating rigid bodies
 - Detecting collisions between bodies
@@ -140,7 +152,7 @@ Responsibilities:
 - Invoking collision resolution
 - Maintaining a fixed simulation timestep
 
-The PhysicsWorld stores non-owning pointers to registered bodies and planes. Their lifetime must therefore exceed their registration in the world.
+Each PhysicsWorld stores non-owning pointers to registered bodies and planes. Their lifetime must therefore exceed their registration in the world.
 
 ### 3.3 Collision Module
 
@@ -162,8 +174,15 @@ Stores:
 
 - Normal vector
 - Signed plane distance
+- Restitution
+- Static friction
+- Dynamic friction
 
 The normal is normalized when the plane is constructed.
+
+Planes are currently treated as one-sided boundaries. Their normals point towards the permitted side of the boundary.
+
+Multiple PlaneCollider instances can be registered with a PhysicsWorld to construct floors and walls.
 
 #### CollisionDetector
 
@@ -179,6 +198,7 @@ Collision information contains:
 - Collision status
 - Collision normal
 - Penetration depth
+- Contact point
 
 #### CollisionResolver
 
@@ -191,24 +211,41 @@ Currently supports:
 - Positional correction
 - Static body handling
 - Circle-plane collision response
-
+- Friction impulses
+- Rotational collision response
 
 ### Friction Resolution
 
 The CollisionResolver handles friction impulses during collisions.
 
 It supports:
+
 - Static friction
 - Dynamic friction
 - Circle-circle friction
 - Circle-plane friction
 
-Friction coefficients are obtained from the Material class.
+Friction coefficients are obtained from the Material class for rigid bodies and from PlaneCollider for static surfaces.
 
 When two objects collide, their effective friction coefficients are calculated using the geometric mean of their individual coefficients.
 
-The resolver applies a friction impulse based on the tangential relative velocity and the normal collision impulse.
+The resolver calculates friction impulses using tangential relative velocity and the normal collision impulse.
 
+### Rotational Collision Response
+
+Rigid bodies support rotational motion through:
+
+- Angular velocity
+- Angular acceleration
+- Torque
+- Moment of inertia
+- Inverse moment of inertia
+
+The engine calculates contact-point velocity using both linear and angular velocity.
+
+Collision impulses can therefore affect both linear and angular motion.
+
+Friction impulses can generate rotational motion, allowing collisions to produce spin.
 
 ### 3.4 Renderer
 
@@ -217,8 +254,10 @@ SDL2 is currently used directly in `main.cpp` to visualize the simulation.
 The renderer displays:
 
 - Circular rigid bodies
-- Static boundaries
-- Different restitution behaviours
+- Static floors and walls
+- Different surface materials
+- Rotational motion using markers on the balls
+- Different friction behaviours
 
 A separate rendering module can be developed as the engine grows.
 
@@ -227,14 +266,16 @@ A separate rendering module can be developed as the engine grows.
 The current simulation follows this sequence:
 
 1. The application calculates frame delta time.
-2. PhysicsWorld accumulates the elapsed time.
+2. PhysicsWorld accumulates elapsed time.
 3. The world advances in fixed simulation steps.
 4. Gravity is applied to dynamic bodies.
-5. Rigid bodies update using force integration.
+5. Rigid bodies update using force and torque integration.
 6. Circle-circle collisions are detected.
 7. Circle-plane collisions are detected.
-8. CollisionResolver calculates impulses and positional corrections.
-9. The updated positions are rendered using SDL2.
+8. CollisionResolver calculates normal and friction impulses.
+9. Linear and angular velocities are updated.
+10. Positional correction reduces overlap.
+11. Updated positions and rotations are rendered using SDL2.
 
 ## 5. Collision Handling
 
@@ -268,44 +309,66 @@ The collision detector calculates the signed distance from the circle centre to 
 
 The current implementation uses the plane normal to define the permitted side of the boundary and calculates penetration using the circle radius and signed distance.
 
+The same collision system supports horizontal floors and vertical walls.
+
 ## 6. Collision Resolution
 
 The resolver uses an impulse-based approach.
 
 For circle-circle collisions:
 
-- Relative velocity is calculated.
+- Relative contact velocity is calculated.
 - Velocity along the collision normal is determined.
-- An impulse is applied when the bodies are approaching.
+- A normal impulse is applied when the bodies are approaching.
+- Tangential relative velocity is used to calculate friction impulses.
+- Angular velocity is updated when impulses act away from the body centre.
 - Positional correction reduces overlap.
 
-The effective restitution for two rigid bodies is currently the minimum of their restitution values.
+For circle-plane collisions, the rigid body's restitution and the plane's material properties are used.
 
-For circle-plane collisions, the rigid body's restitution is used.
+The effective restitution for two rigid bodies is currently the minimum of their restitution values.
 
 ## 7. Integration Method
 
 The engine currently uses semi-implicit Euler integration.
 
-Acceleration is calculated from the accumulated force:
+Linear acceleration:
 
 ```text
 acceleration = force * inverseMass
 ```
 
-Velocity is updated:
+Linear velocity:
 
 ```text
 velocity += acceleration * deltaTime
 ```
 
-Position is updated:
+Position:
 
 ```text
 position += velocity * deltaTime
 ```
 
-After integration, the accumulated force is cleared.
+Angular acceleration:
+
+```text
+angularAcceleration = torque * inverseMomentOfInertia
+```
+
+Angular velocity:
+
+```text
+angularVelocity += angularAcceleration * deltaTime
+```
+
+Rotation:
+
+```text
+rotation += angularVelocity * deltaTime
+```
+
+After integration, accumulated force and torque are cleared.
 
 ## 8. Fixed Timestep
 
@@ -325,14 +388,14 @@ The current engine has the following limitations:
 
 - Only circular rigid bodies are supported.
 - Static boundaries are represented by infinite planes.
-- No friction model is implemented.
-- Plane restitution is not independently configurable.
-- No angular motion or rotational dynamics.
+- Friction is currently collision-based rather than a persistent contact solver.
+- Persistent static contact and rolling resistance are not implemented.
+- Linear and angular damping are not implemented.
 - No continuous collision detection.
 - No broad-phase collision detection.
-- No soft-body simulation.
 - Collision resolution currently uses a single pass.
 - PhysicsWorld uses non-owning raw pointers.
+- Rendering is still coupled to the application entry point.
 
 ## 10. Design Goals
 

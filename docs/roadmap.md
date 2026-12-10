@@ -48,6 +48,7 @@ The engine is being developed incrementally, starting with fundamental mathemati
 
 - [x] Implement PhysicsWorld.
 - [x] Register rigid bodies.
+- [x] Register multiple static planes.
 - [x] Implement gravity.
 - [x] Integrate rigid bodies into the world.
 - [x] Implement fixed timestep simulation.
@@ -63,6 +64,8 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [x] Handle circles with identical centres.
 - [x] Implement PlaneCollider.
 - [x] Implement circle-plane collision detection.
+- [x] Support multiple plane boundaries per world.
+- [x] Support horizontal floors and vertical walls.
 - [x] Integrate collision detection into PhysicsWorld.
 - [x] Create collision detection tests.
 
@@ -90,17 +93,52 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [x] Test perfectly elastic collisions.
 - [x] Visualize different bounce behaviours using SDL2.
 
-## Phase 8 — Material Properties
+## Phase 8 — Material Properties and Friction
 
-- [X] Implement PhysicsMaterial.
-- [X] Add restitution to PlaneCollider.
-- [X] Add static friction.
+- [x] Implement Material class.
+- [x] Add restitution to PlaneCollider.
+- [x] Add static friction.
 - [x] Add dynamic friction.
-- [X] Implement material combination rules.
-- [X] Test collisions between different materials.
-- [X] Test surface-dependent bouncing.
+- [x] Implement material combination rules.
+- [x] Implement circle-circle friction.
+- [x] Implement circle-plane friction.
+- [x] Test collisions between different materials.
+- [x] Test surface-dependent friction behaviour.
+- [x] Visualize different surface materials using SDL2.
 
-## Phase 9 — Improved Collision System
+## Phase 9 — Rotational Rigid Body Physics
+
+- [x] Implement angular velocity.
+- [x] Implement angular acceleration.
+- [x] Implement torque.
+- [x] Implement moment of inertia for solid disks.
+- [x] Implement inverse moment of inertia.
+- [x] Implement force application at a point.
+- [x] Integrate angular motion.
+- [x] Include rotational effects in collision impulses.
+- [x] Implement frictional impulses that generate spin.
+- [x] Test rotational physics.
+- [x] Visualize rotation using markers.
+- [x] Correct rotation visualization to match mathematical convention.
+
+## Phase 10 — Bounded Simulation and Static Boundaries
+
+- [x] Add vertical wall colliders.
+- [x] Create independent bounded simulation panels.
+- [x] Test collisions against left and right walls.
+- [x] Verify wall collision response.
+- [x] Verify existing collision tests after adding walls.
+
+## Phase 11 — Damping and Rolling Resistance
+
+- [ ] Implement linear damping.
+- [ ] Implement angular damping.
+- [ ] Implement rolling resistance.
+- [ ] Investigate persistent contact and static friction.
+- [ ] Test bodies coming to rest naturally.
+- [ ] Compare behaviour across different surface materials.
+
+## Phase 12 — Improved Collision System
 
 - [ ] Improve collision stability.
 - [ ] Implement iterative collision resolution.
@@ -110,16 +148,7 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [ ] Handle fast-moving objects.
 - [ ] Improve numerical stability.
 
-## Phase 10 — Advanced Rigid Body Physics
-
-- [ ] Implement angular velocity.
-- [ ] Implement angular acceleration.
-- [ ] Implement torque.
-- [ ] Implement moment of inertia.
-- [ ] Implement rotational collision response.
-- [ ] Implement frictional impulses.
-
-## Phase 11 — Additional Collision Shapes
+## Phase 13 — Additional Collision Shapes
 
 - [ ] Implement box colliders.
 - [ ] Implement polygon colliders.
@@ -127,7 +156,7 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [ ] Implement polygon-polygon collision detection.
 - [ ] Improve collision shape management.
 
-## Phase 12 — Engine Architecture and Rendering
+## Phase 14 — Engine Architecture and Rendering
 
 - [ ] Separate rendering from the application entry point.
 - [ ] Build a dedicated rendering module.
@@ -136,7 +165,7 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [ ] Add physics property visualization.
 - [ ] Improve simulation controls.
 
-## Phase 13 — Future Expansion
+## Phase 15 — Future Expansion
 
 - [ ] Explore soft-body physics.
 - [ ] Explore constraint-based physics.
@@ -158,7 +187,10 @@ Completed milestones:
 5. Circle and plane collision detection.
 6. Impulse-based collision resolution.
 7. Configurable restitution.
+8. Material properties and friction.
+9. Rotational rigid body physics.
+10. Bounded simulation using vertical wall colliders.
 
 Current focus:
 
-**Material properties and surface-dependent collision behaviour.**
+**Linear damping, angular damping, and rolling resistance.**
