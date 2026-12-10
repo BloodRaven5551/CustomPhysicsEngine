@@ -1,3 +1,4 @@
+
 #include "Physics/Material.h"
 
 #include <stdexcept>
@@ -5,7 +6,8 @@
 Material::Material(
     float restitution,
     float staticFriction,
-    float dynamicFriction
+    float dynamicFriction,
+    float rollingResistance
 )
 {
     if (restitution < 0.0f || restitution > 1.0f)
@@ -29,9 +31,17 @@ Material::Material(
         );
     }
 
+    if (rollingResistance < 0.0f)
+    {
+        throw std::invalid_argument(
+            "Rolling resistance cannot be negative"
+        );
+    }
+
     this->restitution = restitution;
     this->staticFriction = staticFriction;
     this->dynamicFriction = dynamicFriction;
+    this->rollingResistance = rollingResistance;
 }
 
 float Material::getRestitution() const
@@ -47,6 +57,11 @@ float Material::getStaticFriction() const
 float Material::getDynamicFriction() const
 {
     return dynamicFriction;
+}
+
+float Material::getRollingResistance() const
+{
+    return rollingResistance;
 }
 
 void Material::setRestitution(float newRestitution)
@@ -71,4 +86,12 @@ void Material::setDynamicFriction(float friction)
         throw std::invalid_argument("Invalid dynamic friction");
 
     dynamicFriction = friction;
+}
+
+void Material::setRollingResistance(float resistance)
+{
+    if (resistance < 0.0f)
+        throw std::invalid_argument("Invalid rolling resistance");
+
+    rollingResistance = resistance;
 }

@@ -27,6 +27,7 @@ private:
     float inverseMomentOfInertia;
 
     float linearDamping;
+    float angularDamping;
 
     Material material;
 
@@ -66,6 +67,7 @@ public:
     float getInverseMomentOfInertia() const;
 
     float getLinearDamping() const;
+    float getAngularDamping() const;
 
     float getRestitution() const;
     float getStaticFriction() const;
@@ -81,6 +83,7 @@ public:
     void setAngularVelocity(float newAngularVelocity);
 
     void setLinearDamping(float damping);
+    void setAngularDamping(float damping);
 
     void setRestitution(float restitution);
 

@@ -31,6 +31,7 @@ RigidBody::RigidBody(
               : 0.0f
       ),
       linearDamping(0.0f),
+      angularDamping(0.0f),
       material(restitution),
       collider(radius)
 {
@@ -72,6 +73,16 @@ void RigidBody::update(float deltaTime)
     angularAcceleration = torque * inverseMomentOfInertia;
 
     angularVelocity += angularAcceleration * deltaTime;
+
+    if (inverseMomentOfInertia > 0.0f && angularDamping > 0.0f)
+    {
+        float dampingFactor = std::exp(
+            -angularDamping * deltaTime
+        );
+
+        angularVelocity *= dampingFactor;
+    }
+
     rotation += angularVelocity * deltaTime;
 
     force = Vector2(0.0f, 0.0f);
@@ -104,6 +115,11 @@ float RigidBody::getInverseMomentOfInertia() const
 float RigidBody::getLinearDamping() const
 {
     return linearDamping;
+}
+
+float RigidBody::getAngularDamping() const
+{
+    return angularDamping;
 }
 
 float RigidBody::getRestitution() const
@@ -161,6 +177,18 @@ void RigidBody::setLinearDamping(float damping)
     }
 
     linearDamping = damping;
+}
+
+void RigidBody::setAngularDamping(float damping)
+{
+    if (damping < 0.0f)
+    {
+        throw std::invalid_argument(
+            "Angular damping cannot be negative"
+        );
+    }
+
+    angularDamping = damping;
 }
 
 void RigidBody::setRestitution(float restitution)

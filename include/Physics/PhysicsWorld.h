@@ -16,6 +16,12 @@ private:
     float accumulator;
     float fixedTimeStep;
 
+    void applyRollingResistance(
+        RigidBody& body,
+        const PlaneCollider& plane,
+        float deltaTime
+    );
+
 public:
     PhysicsWorld();
 

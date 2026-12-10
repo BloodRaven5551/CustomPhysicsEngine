@@ -209,6 +209,15 @@ int main()
     iceBall.getMaterial().setStaticFriction(0.8f);
     iceBall.getMaterial().setDynamicFriction(0.6f);
 
+    // Give all balls identical initial angular velocity and different angular damping.
+    concreteBall.setAngularVelocity(8.0f);
+    woodBall.setAngularVelocity(8.0f);
+    iceBall.setAngularVelocity(8.0f);
+
+    concreteBall.setAngularDamping(0.5f);
+    woodBall.setAngularDamping(2.0f);
+    iceBall.setAngularDamping(0.05f);
+
     // Give all balls identical initial horizontal velocity.
 
     concreteBall.setVelocity(Vector2(4.0f, 0.0f));

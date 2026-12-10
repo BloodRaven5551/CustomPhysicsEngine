@@ -1,5 +1,6 @@
-
 #include "Physics/PhysicsWorld.h"
+
+#include <cmath>
 
 #include "Collision/CollisionDetector.h"
 #include "Collision/CollisionResolver.h"
@@ -27,16 +28,87 @@ void PhysicsWorld::addPlane(PlaneCollider* plane)
     }
 }
 
+void PhysicsWorld::applyRollingResistance(
+    RigidBody& body,
+    const PlaneCollider& plane,
+    float deltaTime
+)
+{
+    const Vector2 normal = plane.getNormal();
+
+    // Only apply rolling resistance on approximately horizontal surfaces.
+    if (std::fabs(normal.y) < 0.9f)
+    {
+        return;
+    }
+
+    const CollisionInfo collision =
+        CollisionDetector::getCirclePlaneCollisionInfo(
+            body,
+            plane
+        );
+
+    if (!collision.isColliding)
+    {
+        return;
+    }
+
+    const float normalForce =
+        body.getMass() * std::fabs(gravity.dot(normal));
+
+    const float rollingResistance =
+        body.getMaterial().getRollingResistance();
+
+    const float resistanceForce =
+        rollingResistance * normalForce;
+
+    if (resistanceForce <= 0.0f)
+    {
+        return;
+    }
+
+    const Vector2 velocity = body.getVelocity();
+
+    const Vector2 tangent(
+        1.0f,
+        0.0f
+    );
+
+    const float tangentialSpeed = velocity.dot(tangent);
+
+    if (std::fabs(tangentialSpeed) < 0.001f)
+    {
+        return;
+    }
+
+    const Vector2 resistance(
+        -std::copysign(resistanceForce, tangentialSpeed),
+        0.0f
+    );
+
+    body.applyForce(resistance);
+}
+
 void PhysicsWorld::update(float deltaTime)
 {
-    // Step 1: Apply gravity and update all bodies
+    // Apply gravity and rolling resistance before integration.
     for (RigidBody* body : bodies)
     {
         body->applyForce(gravity * body->getMass());
+
+        for (PlaneCollider* plane : planes)
+        {
+            applyRollingResistance(
+                *body,
+                *plane,
+                deltaTime
+            );
+        }
+
         body->update(deltaTime);
     }
 
-    // Step 2: Check collisions between every pair of bodies
+    // Check collisions between every pair of bodies.
     for (size_t i = 0; i < bodies.size(); i++)
     {
         for (size_t j = i + 1; j < bodies.size(); j++)
@@ -50,7 +122,6 @@ void PhysicsWorld::update(float deltaTime)
                     *bodyB
                 );
 
-            // Step 3: Resolve collision
             if (collision.isColliding)
             {
                 CollisionResolver::resolveCollision(
@@ -61,7 +132,8 @@ void PhysicsWorld::update(float deltaTime)
             }
         }
     }
-    // Check collisions between bodies and static planes
+
+    // Check collisions between bodies and static planes.
     for (RigidBody* body : bodies)
     {
         for (PlaneCollider* plane : planes)
