@@ -263,7 +263,7 @@ int main()
         1.0f
     ));
 
-        // Test perfectly elastic collision
+    // Test perfectly elastic collision
 
     RigidBody elasticBodyA(
         1.0f,
@@ -298,6 +298,7 @@ int main()
     assert(nearlyEqual(elasticBodyB.getVelocity().x, 5.0f));
 
     // Surface restitution test
+
     {
         RigidBody ball(
             1.0f,
@@ -332,6 +333,7 @@ int main()
     }
 
     // High-restitution surface test
+
     {
         RigidBody ball(
             1.0f,
@@ -364,6 +366,8 @@ int main()
 
         assert(nearlyEqual(ball.getVelocity().y, -0.8f));
     }
+
+    // Test friction between two bodies
 
     {
         RigidBody bodyA(
@@ -403,6 +407,8 @@ int main()
 
         assert(std::fabs(bodyA.getVelocity().y) < 1.0f);
     }
+
+    // Test frictionless body collision
 
     {
         RigidBody bodyA(
@@ -444,6 +450,8 @@ int main()
         assert(nearlyEqual(bodyB.getVelocity().y, 0.0f));
     }
 
+    // Test friction during a plane impact
+
     {
         RigidBody ball(
             1.0f,
@@ -475,6 +483,45 @@ int main()
         );
 
         assert(std::fabs(ball.getVelocity().x) < 3.0f);
+    }
+
+    // Test friction at resting contact
+
+    {
+        RigidBody ball(
+            1.0f,
+            Vector2(0.0f, 4.5f),
+            0.5f,
+            0.0f
+        );
+
+        PlaneCollider floor(
+            Vector2(0.0f, -1.0f),
+            -5.0f,
+            0.0f,
+            1.0f,
+            0.8f
+        );
+
+        ball.setVelocity(Vector2(3.0f, 0.0f));
+        ball.setAngularVelocity(0.0f);
+
+        CollisionInfo collision =
+            CollisionDetector::getCirclePlaneCollisionInfo(
+                ball,
+                floor
+            );
+
+        CollisionResolver::resolveCirclePlaneCollision(
+            ball,
+            floor,
+            collision,
+            Vector2(0.0f, 9.8f),
+            1.0f / 60.0f
+        );
+
+        assert(std::fabs(ball.getVelocity().x) < 3.0f);
+        assert(std::fabs(ball.getAngularVelocity()) > 0.001f);
     }
 
     return 0;

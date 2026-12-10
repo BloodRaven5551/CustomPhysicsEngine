@@ -1,6 +1,7 @@
 #include "Physics/PhysicsWorld.h"
 
 #include <cmath>
+#include <algorithm>
 
 #include "Collision/CollisionDetector.h"
 #include "Collision/CollisionResolver.h"
@@ -42,6 +43,11 @@ void PhysicsWorld::applyRollingResistance(
         return;
     }
 
+    if (deltaTime <= 0.0f || body.getInverseMass() <= 0.0f)
+    {
+        return;
+    }
+
     const CollisionInfo collision =
         CollisionDetector::getCirclePlaneCollisionInfo(
             body,
@@ -67,22 +73,24 @@ void PhysicsWorld::applyRollingResistance(
         return;
     }
 
-    const Vector2 velocity = body.getVelocity();
+    const float horizontalVelocity =
+        body.getVelocity().x;
 
-    const Vector2 tangent(
-        1.0f,
-        0.0f
-    );
-
-    const float tangentialSpeed = velocity.dot(tangent);
-
-    if (std::fabs(tangentialSpeed) < 0.001f)
+    if (std::fabs(horizontalVelocity) < 0.001f)
     {
         return;
     }
 
+    // Limit resistance so it cannot reverse horizontal velocity
+    // during this physics step.
+    const float maximumForce =
+        body.getMass() * std::fabs(horizontalVelocity) / deltaTime;
+
+    const float appliedForce =
+        std::min(resistanceForce, maximumForce);
+
     const Vector2 resistance(
-        -std::copysign(resistanceForce, tangentialSpeed),
+        -std::copysign(appliedForce, horizontalVelocity),
         0.0f
     );
 
@@ -149,7 +157,9 @@ void PhysicsWorld::update(float deltaTime)
                 CollisionResolver::resolveCirclePlaneCollision(
                     *body,
                     *plane,
-                    collision
+                    collision,
+                    gravity,
+                    deltaTime
                 );
             }
         }

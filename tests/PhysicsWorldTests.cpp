@@ -252,5 +252,32 @@ int main()
 
     std::cout << "All PhysicsWorld tests passed!" << std::endl;
 
+        // Test 5: Rolling resistance must not reverse horizontal velocity.
+
+    PhysicsWorld stoppingWorld;
+
+    stoppingWorld.setGravity(Vector2(0.0f, 9.8f));
+
+    RigidBody stoppingBody(
+        1.0f,
+        Vector2(0.0f, 4.5f),
+        0.5f
+    );
+
+    stoppingBody.setVelocity(Vector2(0.1f, 0.0f));
+    stoppingBody.getMaterial().setRollingResistance(10.0f);
+
+    PlaneCollider stoppingFloor(
+        Vector2(0.0f, -1.0f),
+        -5.0f
+    );
+
+    stoppingWorld.addBody(&stoppingBody);
+    stoppingWorld.addPlane(&stoppingFloor);
+
+    stoppingWorld.update(0.1f);
+
+    assert(stoppingBody.getVelocity().x >= -0.0001f);
+
     return 0;
 }

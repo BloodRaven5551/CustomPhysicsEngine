@@ -230,81 +230,129 @@ void CollisionResolver::resolveCirclePlaneCollision(
     const CollisionInfo& collision
 )
 {
+    resolveCirclePlaneCollision(
+        body,
+        plane,
+        collision,
+        Vector2(0.0f, 0.0f),
+        0.0f
+    );
+}
+
+
+void CollisionResolver::resolveCirclePlaneCollision(
+    RigidBody& body,
+    const PlaneCollider& plane,
+    const CollisionInfo& collision,
+    const Vector2& gravity,
+    float deltaTime
+)
+{
     if (!collision.isColliding)
         return;
 
-    Vector2 normal = collision.normal;
+    const Vector2 normal = collision.normal;
 
-    Vector2 radius =
+    const Vector2 radius =
         collision.contactPoint - body.getPosition();
+
+    const float inverseMass = body.getInverseMass();
+    const float inverseInertia = body.getInverseMomentOfInertia();
+
+    if (inverseMass <= 0.0f)
+        return;
+
+    const float crossNormal = radius.cross(normal);
+
+    const float normalEffectiveMass =
+        inverseMass +
+        crossNormal * crossNormal * inverseInertia;
+
+    if (normalEffectiveMass <= 0.0f)
+        return;
 
     Vector2 contactVelocity =
         getContactVelocity(body, collision.contactPoint);
 
-    float velocityAlongNormal =
+    const float velocityAlongNormal =
         contactVelocity.dot(normal);
-
-    float inverseMass = body.getInverseMass();
-    float inverseInertia = body.getInverseMomentOfInertia();
-
-    float crossNormal = radius.cross(normal);
-
-    float effectiveMass =
-        inverseMass +
-        crossNormal * crossNormal * inverseInertia;
 
     float normalImpulseMagnitude = 0.0f;
 
-    if (effectiveMass > 0.0f && velocityAlongNormal < 0.0f)
+    // Resolve an incoming collision.
+    if (velocityAlongNormal < 0.0f)
     {
-        float restitution = std::min(
+        const float restitution = std::min(
             body.getRestitution(),
             plane.getRestitution()
         );
 
         normalImpulseMagnitude =
-            -(1.0f + restitution) * velocityAlongNormal;
-
-        normalImpulseMagnitude /= effectiveMass;
-
-        Vector2 normalImpulse =
-            normal * normalImpulseMagnitude;
+            -(1.0f + restitution) *
+            velocityAlongNormal /
+            normalEffectiveMass;
 
         applyImpulse(
             body,
-            normalImpulse,
+            normal * normalImpulseMagnitude,
             collision.contactPoint
         );
+    }
 
-        // Recalculate contact velocity.
+    // Estimate the normal support impulse from gravity.
+    float supportImpulseMagnitude = 0.0f;
 
-        contactVelocity =
-            getContactVelocity(body, collision.contactPoint);
+    if (deltaTime > 0.0f && velocityAlongNormal <= 0.001f)
+    {
+        const float gravityIntoSurface =
+            -gravity.dot(normal);
 
-        Vector2 tangent =
-            contactVelocity -
-            normal * contactVelocity.dot(normal);
-
-        if (tangent.squaredMagnitude() > 0.000001f)
+        if (gravityIntoSurface > 0.0f)
         {
-            tangent = tangent.normalized();
+            supportImpulseMagnitude =
+                body.getMass() *
+                gravityIntoSurface *
+                deltaTime;
+        }
+    }
 
-            float crossTangent = radius.cross(tangent);
+    // Use the larger impulse to avoid double-counting support.
+    const float frictionNormalImpulse = std::max(
+        normalImpulseMagnitude,
+        supportImpulseMagnitude
+    );
 
-            float tangentEffectiveMass =
-                inverseMass +
-                crossTangent * crossTangent * inverseInertia;
+    // Recalculate contact velocity after the normal impulse.
+    contactVelocity =
+        getContactVelocity(body, collision.contactPoint);
 
-            float tangentImpulseMagnitude =
+    Vector2 tangent =
+        contactVelocity -
+        normal * contactVelocity.dot(normal);
+
+    if (tangent.squaredMagnitude() > 0.000001f)
+    {
+        tangent = tangent.normalized();
+
+        const float crossTangent = radius.cross(tangent);
+
+        const float tangentEffectiveMass =
+            inverseMass +
+            crossTangent * crossTangent * inverseInertia;
+
+        if (tangentEffectiveMass > 0.0f &&
+            frictionNormalImpulse > 0.0f)
+        {
+            const float tangentImpulseMagnitude =
                 -contactVelocity.dot(tangent) /
                 tangentEffectiveMass;
 
-            float staticFriction = std::sqrt(
+            const float staticFriction = std::sqrt(
                 body.getStaticFriction() *
                 plane.getStaticFriction()
             );
 
-            float dynamicFriction = std::sqrt(
+            const float dynamicFriction = std::sqrt(
                 body.getDynamicFriction() *
                 plane.getDynamicFriction()
             );
@@ -312,18 +360,20 @@ void CollisionResolver::resolveCirclePlaneCollision(
             Vector2 frictionImpulse;
 
             if (std::fabs(tangentImpulseMagnitude) <=
-                normalImpulseMagnitude * staticFriction)
+                frictionNormalImpulse * staticFriction)
             {
                 frictionImpulse =
                     tangent * tangentImpulseMagnitude;
             }
             else
             {
-                float dynamicMagnitude =
-                    normalImpulseMagnitude * dynamicFriction;
+                const float dynamicMagnitude =
+                    frictionNormalImpulse * dynamicFriction;
 
-                float direction =
-                    tangentImpulseMagnitude < 0.0f ? -1.0f : 1.0f;
+                const float direction =
+                    tangentImpulseMagnitude < 0.0f
+                    ? -1.0f
+                    : 1.0f;
 
                 frictionImpulse =
                     tangent * (direction * dynamicMagnitude);
@@ -338,7 +388,6 @@ void CollisionResolver::resolveCirclePlaneCollision(
     }
 
     // Positional correction.
-
     const float percent = 0.8f;
     const float slop = 0.01f;
 
@@ -347,9 +396,7 @@ void CollisionResolver::resolveCirclePlaneCollision(
 
     correctionMagnitude *= percent;
 
-    Vector2 correction = normal * correctionMagnitude;
-
     body.setPosition(
-        body.getPosition() + correction
+        body.getPosition() + normal * correctionMagnitude
     );
 }
