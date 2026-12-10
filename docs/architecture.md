@@ -154,6 +154,16 @@ Responsibilities:
 
 Each PhysicsWorld stores non-owning pointers to registered bodies and planes. Their lifetime must therefore exceed their registration in the world.
 
+### Linear Damping
+
+RigidBody supports configurable linear damping.
+
+- Damping is applied exponentially using `exp(-c * deltaTime)`.
+- A damping coefficient of 0 disables damping.
+- Higher coefficients reduce velocity faster.
+- Static bodies are unaffected.
+- Linear damping is applied after acceleration integration.
+
 ### 3.3 Collision Module
 
 Location: `include/Collision/` and `src/Collision/`

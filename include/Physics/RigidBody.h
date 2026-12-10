@@ -26,6 +26,8 @@ private:
     float momentOfInertia;
     float inverseMomentOfInertia;
 
+    float linearDamping;
+
     Material material;
 
     CircleCollider collider;
@@ -63,6 +65,8 @@ public:
     float getMomentOfInertia() const;
     float getInverseMomentOfInertia() const;
 
+    float getLinearDamping() const;
+
     float getRestitution() const;
     float getStaticFriction() const;
     float getDynamicFriction() const;
@@ -75,6 +79,8 @@ public:
 
     void setRotation(float newRotation);
     void setAngularVelocity(float newAngularVelocity);
+
+    void setLinearDamping(float damping);
 
     void setRestitution(float restitution);
 

@@ -1,6 +1,7 @@
 
 #include "Physics/RigidBody.h"
 
+#include <cmath>
 #include <stdexcept>
 
 RigidBody::RigidBody(
@@ -29,6 +30,7 @@ RigidBody::RigidBody(
               ? 1.0f / (0.5f * mass * radius * radius)
               : 0.0f
       ),
+      linearDamping(0.0f),
       material(restitution),
       collider(radius)
 {
@@ -55,6 +57,16 @@ void RigidBody::update(float deltaTime)
     acceleration = force * inverseMass;
 
     velocity += acceleration * deltaTime;
+
+    if (inverseMass > 0.0f && linearDamping > 0.0f)
+    {
+        float dampingFactor = std::exp(
+            -linearDamping * deltaTime
+        );
+
+        velocity = velocity * dampingFactor;
+    }
+
     position += velocity * deltaTime;
 
     angularAcceleration = torque * inverseMomentOfInertia;
@@ -87,6 +99,11 @@ float RigidBody::getMomentOfInertia() const
 float RigidBody::getInverseMomentOfInertia() const
 {
     return inverseMomentOfInertia;
+}
+
+float RigidBody::getLinearDamping() const
+{
+    return linearDamping;
 }
 
 float RigidBody::getRestitution() const
@@ -132,6 +149,18 @@ void RigidBody::setRotation(float newRotation)
 void RigidBody::setAngularVelocity(float newAngularVelocity)
 {
     angularVelocity = newAngularVelocity;
+}
+
+void RigidBody::setLinearDamping(float damping)
+{
+    if (damping < 0.0f)
+    {
+        throw std::invalid_argument(
+            "Linear damping cannot be negative"
+        );
+    }
+
+    linearDamping = damping;
 }
 
 void RigidBody::setRestitution(float restitution)

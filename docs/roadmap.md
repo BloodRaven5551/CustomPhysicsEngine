@@ -131,7 +131,7 @@ The engine is being developed incrementally, starting with fundamental mathemati
 
 ## Phase 11 — Damping and Rolling Resistance
 
-- [ ] Implement linear damping.
+- [x] Implement linear damping.
 - [ ] Implement angular damping.
 - [ ] Implement rolling resistance.
 - [ ] Investigate persistent contact and static friction.

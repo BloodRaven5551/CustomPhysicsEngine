@@ -559,11 +559,27 @@ Whenever the accumulator reaches the fixed timestep, the physics world performs 
 
 This separates the physics simulation frequency from the rendering frame rate.
 
-## 12. Future Physics Concepts
+## 12. Linear Damping
+
+Linear damping models gradual velocity loss over time.
+
+The velocity update is:
+
+v_new = v_old * exp(-c * deltaTime)
+
+Where:
+- v_old is velocity before damping.
+- c is the linear damping coefficient.
+- deltaTime is the simulation timestep.
+
+Exponential damping provides consistent velocity reduction across different timestep sizes.
+
+A coefficient of zero disables damping. Negative coefficients are rejected.
+
+## 13. Future Physics Concepts
 
 The following concepts are planned for future implementation:
 
-- Linear damping
 - Angular damping
 - Rolling resistance
 - Persistent contact constraints

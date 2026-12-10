@@ -215,6 +215,10 @@ int main()
     woodBall.setVelocity(Vector2(4.0f, 0.0f));
     iceBall.setVelocity(Vector2(4.0f, 0.0f));
 
+    concreteBall.setLinearDamping(0.1f);
+    woodBall.setLinearDamping(0.5f);
+    iceBall.setLinearDamping(0.02f);
+
     concreteWorld.addBody(&concreteBall);
     woodWorld.addBody(&woodBall);
     iceWorld.addBody(&iceBall);
