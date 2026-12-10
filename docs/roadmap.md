@@ -129,24 +129,34 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [x] Verify wall collision response.
 - [x] Verify existing collision tests after adding walls.
 
-## Phase 11 — Damping and Rolling Resistance
+## Phase 11 — Damping, Rolling Resistance and Resting Contact
 
 - [x] Implement linear damping.
-- [ ] Implement angular damping.
-- [ ] Implement rolling resistance.
-- [ ] Investigate persistent contact and static friction.
-- [ ] Test bodies coming to rest naturally.
-- [ ] Compare behaviour across different surface materials.
+- [x] Implement angular damping.
+- [x] Add rolling resistance coefficient to Material.
+- [x] Implement simplified rolling resistance.
+- [x] Prevent rolling resistance from reversing horizontal velocity.
+- [x] Implement gravity-based support impulse approximation.
+- [x] Use support impulses for resting-contact friction.
+- [x] Include friction-generated angular motion.
+- [x] Test resting-contact friction.
+- [x] Test rolling resistance behaviour.
+- [x] Test bodies losing horizontal velocity.
+- [x] Compare behaviour across different surface materials.
+- [x] Verify all existing tests after integration.
+- [x] Verify simulation behaviour using SDL2.
 
 ## Phase 12 — Improved Collision System
 
 - [ ] Improve collision stability.
+- [ ] Implement persistent contact constraints.
 - [ ] Implement iterative collision resolution.
-- [ ] Improve contact handling.
+- [ ] Improve resting-contact handling.
 - [ ] Implement broad-phase collision detection.
 - [ ] Implement continuous collision detection.
 - [ ] Handle fast-moving objects.
 - [ ] Improve numerical stability.
+- [ ] Expand collision stress testing.
 
 ## Phase 13 — Additional Collision Shapes
 
@@ -155,6 +165,7 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [ ] Implement circle-polygon collision detection.
 - [ ] Implement polygon-polygon collision detection.
 - [ ] Improve collision shape management.
+- [ ] Implement shape-specific moment of inertia calculations.
 
 ## Phase 14 — Engine Architecture and Rendering
 
@@ -164,14 +175,24 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [ ] Add collision boundary visualization.
 - [ ] Add physics property visualization.
 - [ ] Improve simulation controls.
+- [ ] Add configurable simulation parameters.
 
-## Phase 15 — Future Expansion
+## Phase 15 — Constraints and Advanced Physics
 
-- [ ] Explore soft-body physics.
 - [ ] Explore constraint-based physics.
-- [ ] Explore joints and springs.
+- [ ] Implement joints.
+- [ ] Implement springs.
+- [ ] Explore soft-body physics.
+- [ ] Study constraint solving techniques.
+- [ ] Improve material and contact models.
+
+## Phase 16 — Future 3D Expansion
+
 - [ ] Study 3D physics mathematics.
-- [ ] Design a 3D physics architecture.
+- [ ] Implement Vector3 mathematics.
+- [ ] Study quaternion-based rotation.
+- [ ] Design a 3D rigid body architecture.
+- [ ] Explore 3D collision detection.
 - [ ] Explore expansion into a 3D physics engine.
 
 ---
@@ -190,7 +211,13 @@ Completed milestones:
 8. Material properties and friction.
 9. Rotational rigid body physics.
 10. Bounded simulation using vertical wall colliders.
+11. Linear and angular damping.
+12. Rolling resistance.
+13. Gravity-based support impulse approximation.
+14. Resting-contact friction.
+
+All six current test suites pass.
 
 Current focus:
 
-**Linear damping, angular damping, and rolling resistance.**
+**Improving collision stability and implementing a more advanced contact and collision-solving system.**

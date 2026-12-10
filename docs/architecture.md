@@ -14,8 +14,11 @@ The project aims to implement the fundamental systems behind a physics engine fr
 - Collision resolution
 - Static boundaries
 - Material properties
-- Friction
+- Static and dynamic friction
 - Rotational dynamics
+- Linear and angular damping
+- Rolling resistance
+- Resting-contact friction
 
 SDL2 is currently used for visualizing the physics simulation.
 
@@ -122,6 +125,8 @@ Stores:
 - Moment of inertia and inverse moment of inertia
 - Material properties
 - Circle collider
+- Linear damping
+- Angular damping
 
 Responsibilities:
 
@@ -131,6 +136,7 @@ Responsibilities:
 - Calculating linear acceleration
 - Updating linear velocity and position
 - Updating angular velocity and rotation
+- Applying linear and angular damping
 - Managing accumulated force and torque
 
 The engine currently uses semi-implicit Euler integration for both linear and angular motion.
@@ -151,6 +157,7 @@ Responsibilities:
 - Detecting collisions between bodies and planes
 - Invoking collision resolution
 - Maintaining a fixed simulation timestep
+- Passing gravity and timestep information to plane collision resolution
 
 Each PhysicsWorld stores non-owning pointers to registered bodies and planes. Their lifetime must therefore exceed their registration in the world.
 
@@ -162,7 +169,16 @@ RigidBody supports configurable linear damping.
 - A damping coefficient of 0 disables damping.
 - Higher coefficients reduce velocity faster.
 - Static bodies are unaffected.
-- Linear damping is applied after acceleration integration.
+- Linear damping is applied during body integration.
+
+### Angular Damping
+
+RigidBody also supports configurable angular damping.
+
+- Angular velocity is reduced exponentially.
+- A coefficient of 0 disables angular damping.
+- Higher coefficients reduce rotational velocity faster.
+- Angular damping is separate from friction and collision response.
 
 ### 3.3 Collision Module
 
@@ -216,13 +232,14 @@ Handles the physical response after a collision.
 
 Currently supports:
 
-- Collision impulses
+- Normal collision impulses
 - Restitution
 - Positional correction
 - Static body handling
 - Circle-plane collision response
-- Friction impulses
+- Static and dynamic friction impulses
 - Rotational collision response
+- Resting-contact support impulses
 
 ### Friction Resolution
 
@@ -239,7 +256,32 @@ Friction coefficients are obtained from the Material class for rigid bodies and 
 
 When two objects collide, their effective friction coefficients are calculated using the geometric mean of their individual coefficients.
 
-The resolver calculates friction impulses using tangential relative velocity and the normal collision impulse.
+The resolver calculates friction impulses using tangential relative velocity and the available normal impulse.
+
+Static friction is applied when the required tangential impulse is within the static friction limit. Otherwise, dynamic friction is used.
+
+Friction impulses can affect both linear and angular velocity.
+
+### Resting-Contact Resolution
+
+The engine includes a gravity-based support impulse approximation for circle-plane contacts.
+
+Unlike an ordinary impact impulse, a support impulse accounts for the force required to keep a body resting against a surface.
+
+The plane collision resolver receives:
+
+- Gravity vector
+- Simulation timestep
+- Collision information
+- Rigid body and plane properties
+
+It estimates the support impulse when the body is approximately resting against the plane and gravity pushes it into the surface.
+
+The available friction impulse uses the greater of the impact and support impulse magnitudes.
+
+This allows friction to reduce horizontal sliding even when the body is not undergoing a new impact.
+
+This is currently an approximation, not a complete persistent contact constraint solver.
 
 ### Rotational Collision Response
 
@@ -255,7 +297,17 @@ The engine calculates contact-point velocity using both linear and angular veloc
 
 Collision impulses can therefore affect both linear and angular motion.
 
-Friction impulses can generate rotational motion, allowing collisions to produce spin.
+Friction impulses can generate rotational motion, allowing collisions and surface contact to produce spin.
+
+### Rolling Resistance
+
+Material supports a configurable rolling resistance coefficient.
+
+RigidBody applies a simplified rolling resistance model to oppose horizontal motion.
+
+The implementation prevents rolling resistance from reversing horizontal velocity during a simulation step.
+
+This provides basic resistance to rolling motion without implementing a complete contact-patch model.
 
 ### 3.4 Renderer
 
@@ -268,6 +320,7 @@ The renderer displays:
 - Different surface materials
 - Rotational motion using markers on the balls
 - Different friction behaviours
+- Differences in linear and angular damping
 
 A separate rendering module can be developed as the engine grows.
 
@@ -280,12 +333,14 @@ The current simulation follows this sequence:
 3. The world advances in fixed simulation steps.
 4. Gravity is applied to dynamic bodies.
 5. Rigid bodies update using force and torque integration.
-6. Circle-circle collisions are detected.
-7. Circle-plane collisions are detected.
-8. CollisionResolver calculates normal and friction impulses.
-9. Linear and angular velocities are updated.
-10. Positional correction reduces overlap.
-11. Updated positions and rotations are rendered using SDL2.
+6. Linear and angular damping are applied.
+7. Circle-circle collisions are detected.
+8. Circle-plane collisions are detected.
+9. CollisionResolver calculates normal and friction impulses.
+10. Resting-contact support impulses are considered for plane contacts.
+11. Linear and angular velocities are updated.
+12. Positional correction reduces overlap.
+13. Updated positions and rotations are rendered using SDL2.
 
 ## 5. Collision Handling
 
@@ -334,7 +389,13 @@ For circle-circle collisions:
 - Angular velocity is updated when impulses act away from the body centre.
 - Positional correction reduces overlap.
 
-For circle-plane collisions, the rigid body's restitution and the plane's material properties are used.
+For circle-plane collisions:
+
+- The rigid body's restitution is used.
+- The plane's material properties determine surface friction.
+- Normal and tangential impulses are calculated.
+- Gravity and timestep are used for the resting-contact support impulse approximation.
+- Positional correction reduces penetration.
 
 The effective restitution for two rigid bodies is currently the minimum of their restitution values.
 
@@ -378,6 +439,8 @@ Rotation:
 rotation += angularVelocity * deltaTime
 ```
 
+Linear and angular damping are applied during integration.
+
 After integration, accumulated force and torque are cleared.
 
 ## 8. Fixed Timestep
@@ -398,12 +461,13 @@ The current engine has the following limitations:
 
 - Only circular rigid bodies are supported.
 - Static boundaries are represented by infinite planes.
-- Friction is currently collision-based rather than a persistent contact solver.
-- Persistent static contact and rolling resistance are not implemented.
-- Linear and angular damping are not implemented.
+- Resting-contact friction uses an approximate gravity-based support impulse.
+- No complete persistent contact constraint solver.
+- No iterative collision solving.
+- Collision resolution currently uses a single pass.
 - No continuous collision detection.
 - No broad-phase collision detection.
-- Collision resolution currently uses a single pass.
+- Rolling resistance uses a simplified horizontal resistance model.
 - PhysicsWorld uses non-owning raw pointers.
 - Rendering is still coupled to the application entry point.
 

@@ -125,6 +125,8 @@ The gravitational force applied to a body is:
 Fgravity = mass * gravity
 ```
 
+Gravity also contributes to the support impulse calculation used for resting contact friction.
+
 ## 5. Numerical Integration
 
 The engine uses semi-implicit Euler integration.
@@ -169,6 +171,9 @@ The current RigidBody implementation stores:
 - Moment of inertia
 - Material properties
 - Circle collider
+- Linear damping
+- Angular damping
+- Rolling resistance coefficient
 
 The engine currently models both translational and rotational motion.
 
@@ -394,7 +399,7 @@ velocityAlongNormal = dot(relativeVelocity, normal)
 
 If this value is negative, the bodies are approaching each other.
 
-An impulse is only applied in that case.
+An impact impulse is only applied in that case.
 
 ### 9.2 Normal Collision Impulse
 
@@ -530,22 +535,66 @@ Friction opposes relative tangential motion between contacting surfaces.
 
 Static friction prevents relative sliding while surfaces remain in contact.
 
+The resolver calculates the friction impulse required to eliminate tangential relative velocity.
+
+If the required impulse is within the static friction limit, static friction is applied.
+
 #### Dynamic Friction
 
 Dynamic friction acts when surfaces slide against each other.
+
+If the required friction impulse exceeds the static friction limit, the resolver uses dynamic friction instead.
 
 Each Material stores:
 
 - Coefficient of static friction
 - Coefficient of dynamic friction
+- Rolling resistance coefficient
 
 The dynamic friction coefficient must not exceed the static friction coefficient.
 
 The current implementation applies friction impulses during collision resolution.
 
-Persistent contact constraints and rolling resistance are not implemented yet.
+## 11. Resting Contact and Support Impulses
 
-## 11. Fixed Timestep
+A collision does not always involve two objects moving towards each other.
+
+For example, a ball resting on the floor experiences gravity continuously, even when it is not bouncing.
+
+A normal impact impulse alone cannot properly represent the support provided by the floor in this situation.
+
+The engine therefore includes a gravity-based support impulse approximation for circle-plane contacts.
+
+### Support Impulse
+
+For a body resting against a plane, the approximate support impulse magnitude is:
+
+```text
+supportImpulse = mass * (-gravity . normal) * deltaTime
+```
+
+This calculation applies when gravity pushes the body into the plane and the contact is approximately resting.
+
+The support impulse represents the impulse needed to counteract gravity's effect during the simulation step.
+
+### Friction During Resting Contact
+
+The resolver uses the support impulse when determining the available friction impulse.
+
+Conceptually:
+
+```text
+frictionNormalImpulse =
+    max(impactImpulse, supportImpulse)
+```
+
+This allows friction to act even when there is little or no incoming collision velocity.
+
+As a result, a body can gradually lose horizontal sliding velocity while remaining in contact with a surface.
+
+This is an approximation rather than a complete persistent contact constraint solver.
+
+## 12. Fixed Timestep
 
 PhysicsWorld uses a fixed simulation timestep:
 
@@ -559,15 +608,18 @@ Whenever the accumulator reaches the fixed timestep, the physics world performs 
 
 This separates the physics simulation frequency from the rendering frame rate.
 
-## 12. Linear Damping
+## 13. Linear Damping
 
 Linear damping models gradual velocity loss over time.
 
 The velocity update is:
 
+```text
 v_new = v_old * exp(-c * deltaTime)
+```
 
 Where:
+
 - v_old is velocity before damping.
 - c is the linear damping coefficient.
 - deltaTime is the simulation timestep.
@@ -576,15 +628,52 @@ Exponential damping provides consistent velocity reduction across different time
 
 A coefficient of zero disables damping. Negative coefficients are rejected.
 
-## 13. Future Physics Concepts
+## 14. Angular Damping
+
+Angular damping models gradual reduction in angular velocity.
+
+The angular velocity update is:
+
+```text
+angularVelocity_new =
+    angularVelocity_old * exp(-c * deltaTime)
+```
+
+Where:
+
+- angularVelocity_old is the angular velocity before damping.
+- c is the angular damping coefficient.
+- deltaTime is the simulation timestep.
+
+A higher coefficient causes rotational motion to decay faster.
+
+A coefficient of zero disables angular damping.
+
+Angular damping is separate from friction: damping reduces rotation over time, while friction acts through contact interactions.
+
+## 15. Rolling Resistance
+
+Rolling resistance models the resistance experienced by an object while rolling over a surface.
+
+Unlike sliding friction, rolling resistance opposes rolling motion.
+
+The engine currently implements a simplified rolling resistance model using a configurable coefficient.
+
+The resistance is applied as a horizontal force opposing the direction of motion.
+
+The implementation also prevents the resistance from reversing the body's horizontal velocity during a simulation step.
+
+This is an approximation intended for basic 2D rigid-body simulations, rather than a complete physical model of deformation and energy loss at the contact patch.
+
+## 16. Future Physics Concepts
 
 The following concepts are planned for future implementation:
 
-- Angular damping
-- Rolling resistance
 - Persistent contact constraints
 - Iterative collision solving
 - Polygon collision detection
 - Broad-phase collision detection
 - Continuous collision detection
 - Soft-body physics
+- More advanced rolling resistance models
+- Improved friction and contact constraint handling
