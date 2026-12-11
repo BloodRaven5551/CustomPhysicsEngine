@@ -357,5 +357,164 @@ int main()
     pruneWorld.setWarmStarting(false);
     assert(!pruneWorld.isWarmStartingEnabled());
 
+    // Test 9: Resting contact on a flat floor stays stable without drift
+    {
+        PhysicsWorld restWorld;
+        restWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody body(2.0f, Vector2(0.0f, 4.5f), 0.5f, 0.0f);
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f, 0.0f, 0.8f, 0.6f);
+
+        restWorld.addBody(&body);
+        restWorld.addPlane(&floor);
+
+        for (int step = 0; step < 180; ++step)
+        {
+            restWorld.update(1.0f / 60.0f);
+        }
+
+        assert(body.getVelocity().magnitude() < 0.001f);
+        assert(std::fabs(body.getAngularVelocity()) < 0.001f);
+        assert(std::fabs(body.getPosition().x) < 0.001f);
+        assert(std::fabs(body.getPosition().y - 4.5f) < 0.02f);
+    }
+
+    // Test 10: Solid disk rolls down a 30-degree incline without slipping
+    // Analytical expectation for solid disk: a = (2/3) * g * sin(30) = g / 3
+    {
+        PhysicsWorld inclineWorld;
+        inclineWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        const Vector2 normal(0.5f, -std::sqrt(3.0f) * 0.5f);
+        const Vector2 downSlope(-normal.y, normal.x);
+        const float radius = 0.5f;
+
+        PlaneCollider incline(normal, 0.0f, 0.0f, 0.8f, 0.6f);
+        RigidBody disk(1.0f, normal * radius, radius, 0.0f);
+        disk.getMaterial().setStaticFriction(0.8f);
+        disk.getMaterial().setDynamicFriction(0.6f);
+
+        inclineWorld.addPlane(&incline);
+        inclineWorld.addBody(&disk);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            inclineWorld.update(1.0f / 60.0f);
+        }
+
+        const float slopeSpeed = disk.getVelocity().dot(downSlope);
+        const float normalSpeed = disk.getVelocity().dot(normal);
+        const float expectedSlopeSpeed = (2.0f / 3.0f) * 9.8f * 0.5f * 1.0f;
+        const float signedDist = disk.getPosition().dot(normal);
+        const float contactSlipSpeed =
+            slopeSpeed - disk.getAngularVelocity() * signedDist;
+
+        assert(std::fabs(normalSpeed) < 0.05f);
+        assert(std::fabs(slopeSpeed - expectedSlopeSpeed) < 0.1f);
+        assert(disk.getAngularVelocity() > 0.0f);
+        assert(std::fabs(contactSlipSpeed) < 0.05f);
+    }
+
+    // Test 11: Low-friction disk slips on a 30-degree incline
+    // mu_s = 0.05 < (1/3)*tan(30) ~ 0.192 -> accelerates faster and slips
+    {
+        PhysicsWorld slipWorld;
+        slipWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        const Vector2 normal(0.5f, -std::sqrt(3.0f) * 0.5f);
+        const Vector2 downSlope(-normal.y, normal.x);
+        const float radius = 0.5f;
+
+        PlaneCollider slickIncline(normal, 0.0f, 0.0f, 0.05f, 0.05f);
+        RigidBody disk(1.0f, normal * radius, radius, 0.0f);
+        disk.getMaterial().setDynamicFriction(0.05f);
+        disk.getMaterial().setStaticFriction(0.05f);
+
+        slipWorld.addPlane(&slickIncline);
+        slipWorld.addBody(&disk);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            slipWorld.update(1.0f / 60.0f);
+        }
+
+        const float slopeSpeed = disk.getVelocity().dot(downSlope);
+        const float expectedSlidingSpeed =
+            9.8f * (0.5f - 0.05f * std::sqrt(3.0f) * 0.5f) * 1.0f;
+        const float slipSpeed = slopeSpeed - disk.getAngularVelocity() * radius;
+
+        assert(std::fabs(slopeSpeed - expectedSlidingSpeed) < 0.1f);
+        assert(slipSpeed > 0.5f);
+    }
+
+    // Test 12: Simultaneous inelastic line collision shares momentum equally
+    {
+        PhysicsWorld lineWorld;
+        lineWorld.setGravity(Vector2(0.0f, 0.0f));
+        lineWorld.setSolverIterations(20);
+
+        RigidBody b0(1.0f, Vector2(-1.0f, 0.0f), 0.5f, 0.0f);
+        RigidBody b1(1.0f, Vector2(0.0f, 0.0f), 0.5f, 0.0f);
+        RigidBody b2(1.0f, Vector2(1.0f, 0.0f), 0.5f, 0.0f);
+
+        b0.getMaterial().setDynamicFriction(0.0f);
+        b0.getMaterial().setStaticFriction(0.0f);
+        b1.getMaterial().setDynamicFriction(0.0f);
+        b1.getMaterial().setStaticFriction(0.0f);
+        b2.getMaterial().setDynamicFriction(0.0f);
+        b2.getMaterial().setStaticFriction(0.0f);
+
+        b0.setVelocity(Vector2(3.0f, 0.0f));
+
+        lineWorld.addBody(&b0);
+        lineWorld.addBody(&b1);
+        lineWorld.addBody(&b2);
+
+        lineWorld.update(1.0f / 60.0f);
+
+        const float totalMomentumX =
+            b0.getMass() * b0.getVelocity().x +
+            b1.getMass() * b1.getVelocity().x +
+            b2.getMass() * b2.getVelocity().x;
+
+        assert(nearlyEqual(totalMomentumX, 3.0f));
+        assert(std::fabs(b0.getVelocity().x - 1.0f) < 0.01f);
+        assert(std::fabs(b1.getVelocity().x - 1.0f) < 0.01f);
+        assert(std::fabs(b2.getVelocity().x - 1.0f) < 0.01f);
+    }
+
+    // Test 13: Symmetric simultaneous elastic collision preserves symmetry
+    {
+        PhysicsWorld symWorld;
+        symWorld.setGravity(Vector2(0.0f, 0.0f));
+        symWorld.setSolverIterations(20);
+
+        RigidBody left(1.0f, Vector2(-1.0f, 0.0f), 0.5f, 1.0f);
+        RigidBody center(1.0f, Vector2(0.0f, 0.0f), 0.5f, 1.0f);
+        RigidBody right(1.0f, Vector2(1.0f, 0.0f), 0.5f, 1.0f);
+
+        left.getMaterial().setDynamicFriction(0.0f);
+        left.getMaterial().setStaticFriction(0.0f);
+        center.getMaterial().setDynamicFriction(0.0f);
+        center.getMaterial().setStaticFriction(0.0f);
+        right.getMaterial().setDynamicFriction(0.0f);
+        right.getMaterial().setStaticFriction(0.0f);
+
+        left.setVelocity(Vector2(2.0f, 0.0f));
+        right.setVelocity(Vector2(-2.0f, 0.0f));
+
+        symWorld.addBody(&left);
+        symWorld.addBody(&center);
+        symWorld.addBody(&right);
+
+        symWorld.update(1.0f / 60.0f);
+
+        assert(std::fabs(left.getVelocity().x + 2.0f) < 0.01f);
+        assert(std::fabs(center.getVelocity().x) < 0.01f);
+        assert(std::fabs(right.getVelocity().x - 2.0f) < 0.01f);
+    }
+
+    std::cout << "All extended PhysicsWorld tests passed!\n";
+
     return 0;
 }
