@@ -79,14 +79,13 @@ namespace
 
 void ContactSolver::prepareContact(
     Contact& contact,
-    const Vector2& gravity,
-    float deltaTime
+    const Vector2& /*gravity*/,
+    float /*deltaTime*/
 )
 {
     contact.accumulatedNormalImpulse = 0.0f;
     contact.accumulatedTangentImpulse = 0.0f;
     contact.restitutionTargetVelocity = 0.0f;
-    contact.supportImpulse = 0.0f;
 
     if (!contact.collision.isColliding || contact.bodyA == nullptr)
     {
@@ -121,20 +120,6 @@ void ContactSolver::prepareContact(
             bodyA.getRestitution(),
             contact.plane->getRestitution()
         );
-
-        if (deltaTime > 0.0f)
-        {
-            float gravityIntoSurface =
-                -gravity.dot(contact.collision.normal);
-
-            if (gravityIntoSurface > 0.0f)
-            {
-                contact.supportImpulse =
-                    bodyA.getMass() *
-                    gravityIntoSurface *
-                    deltaTime;
-            }
-        }
     }
     else
     {
@@ -197,95 +182,60 @@ void ContactSolver::solveNormalImpulse(Contact& contact)
     const Vector2 contactPoint = contact.collision.contactPoint;
 
     const Vector2 radiusA = contactPoint - bodyA.getPosition();
-
-    const float inverseMassA = bodyA.getInverseMass();
-    const float inverseInertiaA = bodyA.getInverseMomentOfInertia();
+    const Vector2 velocityA = getContactVelocity(bodyA, contactPoint);
 
     float inverseMassB = 0.0f;
     float inverseInertiaB = 0.0f;
+    float crossB = 0.0f;
 
-    Vector2 relativeVelocity;
-
-    Vector2 velocityA = getContactVelocity(bodyA, contactPoint);
+    Vector2 relativeVelocity = velocityA;
 
     if (contact.bodyB != nullptr)
     {
         RigidBody& bodyB = *contact.bodyB;
-
         const Vector2 radiusB = contactPoint - bodyB.getPosition();
 
         inverseMassB = bodyB.getInverseMass();
         inverseInertiaB = bodyB.getInverseMomentOfInertia();
+        crossB = radiusB.cross(normal);
 
         relativeVelocity =
             getContactVelocity(bodyB, contactPoint) - velocityA;
-
-        const float crossA = radiusA.cross(normal);
-        const float crossB = radiusB.cross(normal);
-
-        const float effectiveMass =
-            inverseMassA + inverseMassB +
-            crossA * crossA * inverseInertiaA +
-            crossB * crossB * inverseInertiaB;
-
-        if (effectiveMass <= 0.0f)
-        {
-            return;
-        }
-
-        const float velocityAlongNormal =
-            relativeVelocity.dot(normal);
-
-        const float impulseChange =
-            (contact.restitutionTargetVelocity - velocityAlongNormal) /
-            effectiveMass;
-
-        const float oldImpulse = contact.accumulatedNormalImpulse;
-
-        contact.accumulatedNormalImpulse = std::max(
-            oldImpulse + impulseChange,
-            0.0f
-        );
-
-        const float appliedImpulse =
-            contact.accumulatedNormalImpulse - oldImpulse;
-
-        applyImpulse(contact, normal * appliedImpulse);
     }
-    else if (contact.plane != nullptr)
+    else if (contact.plane == nullptr)
     {
-        relativeVelocity = velocityA;
-
-        const float crossA = radiusA.cross(normal);
-
-        const float effectiveMass =
-            inverseMassA +
-            crossA * crossA * inverseInertiaA;
-
-        if (effectiveMass <= 0.0f)
-        {
-            return;
-        }
-
-        const float velocityAlongNormal =
-            relativeVelocity.dot(normal);
-
-        const float impulseChange =
-            (contact.restitutionTargetVelocity - velocityAlongNormal) /
-            effectiveMass;
-
-        const float oldImpulse = contact.accumulatedNormalImpulse;
-
-        contact.accumulatedNormalImpulse = std::max(
-            oldImpulse + impulseChange,
-            0.0f
-        );
-
-        const float appliedImpulse =
-            contact.accumulatedNormalImpulse - oldImpulse;
-
-        applyImpulse(contact, normal * appliedImpulse);
+        return;
     }
+
+    const float crossA = radiusA.cross(normal);
+
+    const float effectiveMass =
+        bodyA.getInverseMass() + inverseMassB +
+        crossA * crossA * bodyA.getInverseMomentOfInertia() +
+        crossB * crossB * inverseInertiaB;
+
+    if (effectiveMass <= 0.0f)
+    {
+        return;
+    }
+
+    const float velocityAlongNormal = relativeVelocity.dot(normal);
+
+    const float impulseChange =
+        (contact.restitutionTargetVelocity - velocityAlongNormal) /
+        effectiveMass;
+
+    const float oldImpulse = contact.accumulatedNormalImpulse;
+
+    contact.accumulatedNormalImpulse = std::max(
+        oldImpulse + impulseChange,
+        0.0f
+    );
+
+    const float appliedImpulse =
+        contact.accumulatedNormalImpulse - oldImpulse;
+
+    applyImpulse(contact, normal * appliedImpulse);
 }
 
 void ContactSolver::solveFrictionImpulse(Contact& contact)
@@ -298,6 +248,7 @@ void ContactSolver::solveFrictionImpulse(Contact& contact)
     RigidBody& bodyA = *contact.bodyA;
 
     const Vector2 normal = contact.collision.normal;
+    const Vector2 direction = getPerpendicular(normal);
     const Vector2 contactPoint = contact.collision.contactPoint;
 
     const Vector2 radiusA = contactPoint - bodyA.getPosition();
@@ -307,14 +258,14 @@ void ContactSolver::solveFrictionImpulse(Contact& contact)
 
     float inverseMassB = 0.0f;
     float inverseInertiaB = 0.0f;
+    float crossB = 0.0f;
 
-    float staticFriction;
-    float dynamicFriction;
+    float staticFriction = 0.0f;
+    float dynamicFriction = 0.0f;
 
     if (contact.bodyB != nullptr)
     {
         RigidBody& bodyB = *contact.bodyB;
-
         const Vector2 radiusB = contactPoint - bodyB.getPosition();
 
         relativeVelocity =
@@ -322,6 +273,7 @@ void ContactSolver::solveFrictionImpulse(Contact& contact)
 
         inverseMassB = bodyB.getInverseMass();
         inverseInertiaB = bodyB.getInverseMomentOfInertia();
+        crossB = radiusB.cross(direction);
 
         staticFriction = std::sqrt(
             bodyA.getStaticFriction() *
@@ -332,48 +284,6 @@ void ContactSolver::solveFrictionImpulse(Contact& contact)
             bodyA.getDynamicFriction() *
             bodyB.getDynamicFriction()
         );
-
-        const Vector2 direction = getPerpendicular(normal);
-
-        const float crossA = radiusA.cross(direction);
-        const float crossB = radiusB.cross(direction);
-
-        const float effectiveMass =
-            bodyA.getInverseMass() + inverseMassB +
-            crossA * crossA * bodyA.getInverseMomentOfInertia() +
-            crossB * crossB * inverseInertiaB;
-
-        if (effectiveMass <= 0.0f)
-        {
-            return;
-        }
-
-        const float impulseChange =
-            -relativeVelocity.dot(direction) / effectiveMass;
-
-        const float oldImpulse = contact.accumulatedTangentImpulse;
-
-        const float normalImpulse = contact.accumulatedNormalImpulse;
-
-        const float candidateImpulse = oldImpulse + impulseChange;
-
-        const float staticLimit = staticFriction * normalImpulse;
-        const float dynamicLimit = dynamicFriction * normalImpulse;
-
-        if (std::fabs(candidateImpulse) <= staticLimit)
-        {
-            contact.accumulatedTangentImpulse = candidateImpulse;
-        }
-        else
-        {
-            contact.accumulatedTangentImpulse =
-                std::clamp(candidateImpulse, -dynamicLimit, dynamicLimit);
-        }
-
-        const float appliedImpulse =
-            contact.accumulatedTangentImpulse - oldImpulse;
-
-        applyImpulse(contact, direction * appliedImpulse);
     }
     else if (contact.plane != nullptr)
     {
@@ -386,50 +296,48 @@ void ContactSolver::solveFrictionImpulse(Contact& contact)
             bodyA.getDynamicFriction() *
             contact.plane->getDynamicFriction()
         );
-
-        const Vector2 direction = getPerpendicular(normal);
-
-        const float crossA = radiusA.cross(direction);
-
-        const float effectiveMass =
-            bodyA.getInverseMass() +
-            crossA * crossA * bodyA.getInverseMomentOfInertia();
-
-        if (effectiveMass <= 0.0f)
-        {
-            return;
-        }
-
-        const float impulseChange =
-            -relativeVelocity.dot(direction) / effectiveMass;
-
-        const float oldImpulse = contact.accumulatedTangentImpulse;
-
-        const float normalImpulse = std::max(
-            contact.accumulatedNormalImpulse,
-            contact.supportImpulse
-        );
-
-        const float candidateImpulse = oldImpulse + impulseChange;
-
-        const float staticLimit = staticFriction * normalImpulse;
-        const float dynamicLimit = dynamicFriction * normalImpulse;
-
-        if (std::fabs(candidateImpulse) <= staticLimit)
-        {
-            contact.accumulatedTangentImpulse = candidateImpulse;
-        }
-        else
-        {
-            contact.accumulatedTangentImpulse =
-                std::clamp(candidateImpulse, -dynamicLimit, dynamicLimit);
-        }
-
-        const float appliedImpulse =
-            contact.accumulatedTangentImpulse - oldImpulse;
-
-        applyImpulse(contact, direction * appliedImpulse);
     }
+    else
+    {
+        return;
+    }
+
+    const float crossA = radiusA.cross(direction);
+
+    const float effectiveMass =
+        bodyA.getInverseMass() + inverseMassB +
+        crossA * crossA * bodyA.getInverseMomentOfInertia() +
+        crossB * crossB * inverseInertiaB;
+
+    if (effectiveMass <= 0.0f)
+    {
+        return;
+    }
+
+    const float impulseChange =
+        -relativeVelocity.dot(direction) / effectiveMass;
+
+    const float oldImpulse = contact.accumulatedTangentImpulse;
+    const float normalImpulse = contact.accumulatedNormalImpulse;
+    const float candidateImpulse = oldImpulse + impulseChange;
+
+    const float staticLimit = staticFriction * normalImpulse;
+    const float dynamicLimit = dynamicFriction * normalImpulse;
+
+    if (std::fabs(candidateImpulse) <= staticLimit)
+    {
+        contact.accumulatedTangentImpulse = candidateImpulse;
+    }
+    else
+    {
+        contact.accumulatedTangentImpulse =
+            std::clamp(candidateImpulse, -dynamicLimit, dynamicLimit);
+    }
+
+    const float appliedImpulse =
+        contact.accumulatedTangentImpulse - oldImpulse;
+
+    applyImpulse(contact, direction * appliedImpulse);
 }
 
 void ContactSolver::correctPosition(Contact& contact)

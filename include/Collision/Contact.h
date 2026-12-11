@@ -16,5 +16,4 @@ struct Contact
     float accumulatedTangentImpulse = 0.0f;
 
     float restitutionTargetVelocity = 0.0f;
-    float supportImpulse = 0.0f;
 };

@@ -63,7 +63,7 @@ void testCirclePlaneNormalImpulse()
 void testCirclePlaneFriction()
 {
     RigidBody body(1.0f, Vector2(0.0f, 0.5f), 1.0f, 0.0f);
-    body.setVelocity(Vector2(5.0f, 0.0f));
+    body.setVelocity(Vector2(5.0f, 9.8f));
 
     body.getMaterial().setStaticFriction(0.8f);
     body.getMaterial().setDynamicFriction(0.6f);
@@ -81,10 +81,46 @@ void testCirclePlaneFriction()
     };
 
     ContactSolver::prepareContact(contact, Vector2(0.0f, 9.8f), 1.0f);
+    ContactSolver::solveNormalImpulse(contact);
     ContactSolver::solveFrictionImpulse(contact);
 
+    assert(contact.accumulatedNormalImpulse > 0.0f);
     assert(body.getVelocity().x < 5.0f);
     assert(contact.accumulatedTangentImpulse != 0.0f);
+    assert(
+        std::fabs(contact.accumulatedTangentImpulse) <=
+        0.8f * contact.accumulatedNormalImpulse + 0.0001f
+    );
+}
+
+void testCirclePlaneNoFrictionWhenSeparating()
+{
+    RigidBody body(1.0f, Vector2(0.0f, -0.995f), 1.0f, 0.0f);
+    body.setVelocity(Vector2(5.0f, -2.0f));
+
+    body.getMaterial().setStaticFriction(0.8f);
+    body.getMaterial().setDynamicFriction(0.6f);
+
+    PlaneCollider floor(Vector2(0.0f, -1.0f), 0.0f, 0.0f, 0.8f, 0.6f);
+
+    Contact contact;
+    contact.bodyA = &body;
+    contact.plane = &floor;
+    contact.collision = {
+        true,
+        Vector2(0.0f, -1.0f),
+        0.005f,
+        Vector2(0.0f, 0.0f)
+    };
+
+    ContactSolver::prepareContact(contact, Vector2(0.0f, 9.8f), 1.0f / 60.0f);
+    ContactSolver::solveNormalImpulse(contact);
+    ContactSolver::solveFrictionImpulse(contact);
+
+    assert(nearlyEqual(contact.accumulatedNormalImpulse, 0.0f));
+    assert(nearlyEqual(contact.accumulatedTangentImpulse, 0.0f));
+    assert(nearlyEqual(body.getVelocity().x, 5.0f));
+    assert(nearlyEqual(body.getAngularVelocity(), 0.0f));
 }
 
 void testCircleCirclePositionCorrection()
@@ -194,6 +230,7 @@ int main()
     testCircleCircleNormalImpulse();
     testCirclePlaneNormalImpulse();
     testCirclePlaneFriction();
+    testCirclePlaneNoFrictionWhenSeparating();
     testCircleCirclePositionCorrection();
     testCirclePlanePositionCorrection();
     testCircleCircleWarmStart();
