@@ -1,10 +1,10 @@
-Start testing: Dec 12 00:12 India Standard Time
+Start testing: Dec 12 00:15 India Standard Time
 ----------------------------------------------------------
-1/7 Testing: Vector2Tests
-1/7 Test: Vector2Tests
+1/8 Testing: Vector2Tests
+1/8 Test: Vector2Tests
 Command: "E:/CustomPhysicsEngine/build/Vector2Tests.exe"
 Directory: E:/CustomPhysicsEngine/build
-"Vector2Tests" start time: Dec 12 00:12 India Standard Time
+"Vector2Tests" start time: Dec 12 00:15 India Standard Time
 Output:
 ----------------------------------------------------------
 All Vector2 tests passed!
@@ -12,15 +12,15 @@ All Vector2 tests passed!
 Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"Vector2Tests" end time: Dec 12 00:12 India Standard Time
+"Vector2Tests" end time: Dec 12 00:15 India Standard Time
 "Vector2Tests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-2/7 Testing: RigidBodyTests
-2/7 Test: RigidBodyTests
+2/8 Testing: RigidBodyTests
+2/8 Test: RigidBodyTests
 Command: "E:/CustomPhysicsEngine/build/RigidBodyTests.exe"
 Directory: E:/CustomPhysicsEngine/build
-"RigidBodyTests" start time: Dec 12 00:12 India Standard Time
+"RigidBodyTests" start time: Dec 12 00:15 India Standard Time
 Output:
 ----------------------------------------------------------
 All RigidBody tests passed!
@@ -28,88 +28,104 @@ All RigidBody tests passed!
 Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"RigidBodyTests" end time: Dec 12 00:12 India Standard Time
+"RigidBodyTests" end time: Dec 12 00:15 India Standard Time
 "RigidBodyTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-3/7 Testing: PhysicsWorldTests
-3/7 Test: PhysicsWorldTests
+3/8 Testing: PhysicsWorldTests
+3/8 Test: PhysicsWorldTests
 Command: "E:/CustomPhysicsEngine/build/PhysicsWorldTests.exe"
 Directory: E:/CustomPhysicsEngine/build
-"PhysicsWorldTests" start time: Dec 12 00:12 India Standard Time
+"PhysicsWorldTests" start time: Dec 12 00:15 India Standard Time
 Output:
 ----------------------------------------------------------
 All PhysicsWorld tests passed!
 All extended PhysicsWorld tests passed!
 <end of output>
-Test time =   0.14 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"PhysicsWorldTests" end time: Dec 12 00:12 India Standard Time
+"PhysicsWorldTests" end time: Dec 12 00:15 India Standard Time
 "PhysicsWorldTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-4/7 Testing: CollisionTests
-4/7 Test: CollisionTests
+4/8 Testing: CollisionTests
+4/8 Test: CollisionTests
 Command: "E:/CustomPhysicsEngine/build/CollisionTests.exe"
 Directory: E:/CustomPhysicsEngine/build
-"CollisionTests" start time: Dec 12 00:12 India Standard Time
+"CollisionTests" start time: Dec 12 00:15 India Standard Time
 Output:
 ----------------------------------------------------------
 <end of output>
-Test time =   0.03 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"CollisionTests" end time: Dec 12 00:12 India Standard Time
+"CollisionTests" end time: Dec 12 00:15 India Standard Time
 "CollisionTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-5/7 Testing: MaterialTests
-5/7 Test: MaterialTests
+5/8 Testing: MaterialTests
+5/8 Test: MaterialTests
 Command: "E:/CustomPhysicsEngine/build/MaterialTests.exe"
 Directory: E:/CustomPhysicsEngine/build
-"MaterialTests" start time: Dec 12 00:12 India Standard Time
+"MaterialTests" start time: Dec 12 00:15 India Standard Time
 Output:
 ----------------------------------------------------------
 All material tests passed!
 <end of output>
-Test time =   0.04 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"MaterialTests" end time: Dec 12 00:12 India Standard Time
+"MaterialTests" end time: Dec 12 00:15 India Standard Time
 "MaterialTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-6/7 Testing: RotationalPhysicsTests
-6/7 Test: RotationalPhysicsTests
+6/8 Testing: RotationalPhysicsTests
+6/8 Test: RotationalPhysicsTests
 Command: "E:/CustomPhysicsEngine/build/RotationalPhysicsTests.exe"
 Directory: E:/CustomPhysicsEngine/build
-"RotationalPhysicsTests" start time: Dec 12 00:12 India Standard Time
+"RotationalPhysicsTests" start time: Dec 12 00:15 India Standard Time
 Output:
 ----------------------------------------------------------
 All rotational physics tests passed!
 <end of output>
-Test time =   0.03 sec
+Test time =   0.02 sec
 ----------------------------------------------------------
 Test Passed.
-"RotationalPhysicsTests" end time: Dec 12 00:12 India Standard Time
+"RotationalPhysicsTests" end time: Dec 12 00:15 India Standard Time
 "RotationalPhysicsTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-7/7 Testing: ContactSolverTests
-7/7 Test: ContactSolverTests
+7/8 Testing: ContactSolverTests
+7/8 Test: ContactSolverTests
 Command: "E:/CustomPhysicsEngine/build/ContactSolverTests.exe"
 Directory: E:/CustomPhysicsEngine/build
-"ContactSolverTests" start time: Dec 12 00:12 India Standard Time
+"ContactSolverTests" start time: Dec 12 00:15 India Standard Time
 Output:
 ----------------------------------------------------------
 All ContactSolver tests passed!
 <end of output>
-Test time =   0.14 sec
+Test time =   0.03 sec
 ----------------------------------------------------------
 Test Passed.
-"ContactSolverTests" end time: Dec 12 00:12 India Standard Time
+"ContactSolverTests" end time: Dec 12 00:15 India Standard Time
 "ContactSolverTests" time elapsed: 00:00:00
 ----------------------------------------------------------
 
-End testing: Dec 12 00:12 India Standard Time
+8/8 Testing: PhysicsDiagnosticsTests
+8/8 Test: PhysicsDiagnosticsTests
+Command: "E:/CustomPhysicsEngine/build/PhysicsDiagnosticsTests.exe"
+Directory: E:/CustomPhysicsEngine/build
+"PhysicsDiagnosticsTests" start time: Dec 12 00:15 India Standard Time
+Output:
+----------------------------------------------------------
+All PhysicsDiagnostics tests passed!
+<end of output>
+Test time =   0.13 sec
+----------------------------------------------------------
+Test Passed.
+"PhysicsDiagnosticsTests" end time: Dec 12 00:15 India Standard Time
+"PhysicsDiagnosticsTests" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Dec 12 00:15 India Standard Time

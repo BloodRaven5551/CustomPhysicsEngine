@@ -18,3 +18,5 @@ add_test("RotationalPhysicsTests" "E:/CustomPhysicsEngine/build/RotationalPhysic
 set_tests_properties("RotationalPhysicsTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/RotationalPhysicsTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;134;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
 add_test("ContactSolverTests" "E:/CustomPhysicsEngine/build/ContactSolverTests.exe")
 set_tests_properties("ContactSolverTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/ContactSolverTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;156;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")
+add_test("PhysicsDiagnosticsTests" "E:/CustomPhysicsEngine/build/PhysicsDiagnosticsTests.exe")
+set_tests_properties("PhysicsDiagnosticsTests" PROPERTIES  _CMAKE_TEST_BUILD_DEPENDS "E:/CustomPhysicsEngine/build/PhysicsDiagnosticsTests.exe" _BACKTRACE_TRIPLES "E:/CustomPhysicsEngine/CMakeLists.txt;181;add_test;E:/CustomPhysicsEngine/CMakeLists.txt;0;")

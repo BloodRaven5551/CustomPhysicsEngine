@@ -52,7 +52,8 @@
 						4,
 						5,
 						6,
-						7
+						7,
+						8
 					]
 				}
 			],
@@ -80,7 +81,8 @@
 						4,
 						5,
 						6,
-						7
+						7,
+						8
 					]
 				}
 			],
@@ -112,6 +114,13 @@
 					"id" : "MaterialTests::@6890427a1f51a3e7e1df",
 					"jsonFile" : "target-MaterialTests-Debug-99e061c440197c12e0b8.json",
 					"name" : "MaterialTests",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "PhysicsDiagnosticsTests::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-PhysicsDiagnosticsTests-Debug-02d7d9941d3e3abf2ace.json",
+					"name" : "PhysicsDiagnosticsTests",
 					"projectIndex" : 0
 				},
 				{

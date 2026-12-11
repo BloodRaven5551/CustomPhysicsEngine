@@ -157,3 +157,28 @@ add_test(
     NAME ContactSolverTests
     COMMAND ContactSolverTests
 )
+
+# Physics Diagnostics Tests
+
+add_executable(
+    PhysicsDiagnosticsTests
+    tests/PhysicsDiagnosticsTests.cpp
+    src/Math/Vector2.cpp
+    src/Physics/Material.cpp
+    src/Physics/RigidBody.cpp
+    src/Physics/PhysicsWorld.cpp
+    src/Physics/PhysicsDiagnostics.cpp
+    src/Collision/PlaneCollider.cpp
+    src/Collision/CollisionDetector.cpp
+    src/Collision/ContactSolver.cpp
+)
+
+target_include_directories(
+    PhysicsDiagnosticsTests
+    PRIVATE include
+)
+
+add_test(
+    NAME PhysicsDiagnosticsTests
+    COMMAND PhysicsDiagnosticsTests
+)
