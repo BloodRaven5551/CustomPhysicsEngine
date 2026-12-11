@@ -199,8 +199,21 @@ void PhysicsWorld::update(float deltaTime)
             : 1.0f;
 
     // Prepare contacts and restore cached impulses for warm starting.
+    StepStats stepStats;
+    stepStats.activeContactCount = contacts.size();
+    stepStats.lastTimeStep = deltaTime;
+    stepStats.solverIterationsUsed = solverIterations;
+
+    float totalPenetration = 0.0f;
+
     for (Contact& contact : contacts)
     {
+        stepStats.maxPenetration = std::max(
+            stepStats.maxPenetration,
+            contact.collision.penetration
+        );
+        totalPenetration += contact.collision.penetration;
+
         ContactSolver::prepareContact(
             contact,
             gravity,
@@ -224,8 +237,16 @@ void PhysicsWorld::update(float deltaTime)
                     cached->second.tangentImpulse * dtScale;
 
                 ContactSolver::warmStart(contact);
+                stepStats.warmStartedContactCount++;
             }
         }
+    }
+
+    if (stepStats.activeContactCount > 0)
+    {
+        stepStats.averagePenetration =
+            totalPenetration /
+            static_cast<float>(stepStats.activeContactCount);
     }
 
     // Iteratively solve normal and friction impulses.
@@ -272,6 +293,7 @@ void PhysicsWorld::update(float deltaTime)
         contactCache.clear();
     }
 
+    lastStepStats = stepStats;
     previousDeltaTime = deltaTime;
 }
 
@@ -298,6 +320,11 @@ void PhysicsWorld::setWarmStarting(bool enabled)
 bool PhysicsWorld::isWarmStartingEnabled() const
 {
     return warmStartingEnabled;
+}
+
+const PhysicsWorld::StepStats& PhysicsWorld::getLastStepStats() const
+{
+    return lastStepStats;
 }
 
 void PhysicsWorld::step(float frameTime)

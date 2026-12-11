@@ -167,7 +167,8 @@ void drawBallStack(
 
 void printDiagnostics(
     const char* laneName,
-    const std::vector<RigidBody>& balls
+    const std::vector<RigidBody>& balls,
+    const PhysicsWorld::StepStats& stats
 )
 {
     std::cout << "\n" << laneName << ":\n";
@@ -183,6 +184,14 @@ void printDiagnostics(
     std::cout << "Maximum Angular Speed: "
               << PhysicsDiagnostics::getMaximumAngularSpeed(balls)
               << " rad/s\n";
+
+    std::cout << "Active Contacts: "
+              << stats.activeContactCount
+              << " (Warm-Started: " << stats.warmStartedContactCount << ")\n";
+
+    std::cout << "Max Penetration: "
+              << stats.maxPenetration
+              << " m (Avg: " << stats.averagePenetration << " m)\n";
 
     std::cout << "Individual Angular Velocities:\n";
 
@@ -393,9 +402,21 @@ int main()
 
             std::cout << "\n========== PHYSICS DIAGNOSTICS ==========\n";
 
-            printDiagnostics("1 Iteration", oneIterationBalls);
-            printDiagnostics("5 Iterations", fiveIterationBalls);
-            printDiagnostics("10 Iterations", tenIterationBalls);
+            printDiagnostics(
+                "1 Iteration",
+                oneIterationBalls,
+                oneIterationWorld.getLastStepStats()
+            );
+            printDiagnostics(
+                "5 Iterations",
+                fiveIterationBalls,
+                fiveIterationWorld.getLastStepStats()
+            );
+            printDiagnostics(
+                "10 Iterations",
+                tenIterationBalls,
+                tenIterationWorld.getLastStepStats()
+            );
 
             std::cout << "\n=========================================\n";
         }

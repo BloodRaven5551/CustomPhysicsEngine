@@ -46,6 +46,20 @@ private:
     int solverIterations;
     bool warmStartingEnabled;
 
+public:
+    struct StepStats
+    {
+        std::size_t activeContactCount = 0;
+        std::size_t warmStartedContactCount = 0;
+        float maxPenetration = 0.0f;
+        float averagePenetration = 0.0f;
+        float lastTimeStep = 0.0f;
+        int solverIterationsUsed = 0;
+    };
+
+private:
+    StepStats lastStepStats;
+
     void applyRollingResistance(
         RigidBody& body,
         const PlaneCollider& plane,
@@ -64,6 +78,7 @@ public:
     void setSolverIterations(int iterations);
     void setWarmStarting(bool enabled);
     bool isWarmStartingEnabled() const;
+    const StepStats& getLastStepStats() const;
 
     void step(float frameTime);
 };

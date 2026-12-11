@@ -514,6 +514,52 @@ int main()
         assert(std::fabs(right.getVelocity().x - 2.0f) < 0.01f);
     }
 
+    // Test 14: StepStats tracks contacts, warm-started count, and penetration
+    {
+        PhysicsWorld statsWorld;
+        statsWorld.setGravity(Vector2(0.0f, 0.0f));
+        statsWorld.setSolverIterations(7);
+
+        RigidBody bodyA(1.0f, Vector2(0.0f, 0.0f), 0.5f, 0.0f);
+        RigidBody bodyB(1.0f, Vector2(0.9f, 0.0f), 0.5f, 0.0f);
+        RigidBody bodyC(1.0f, Vector2(1.7f, 0.0f), 0.5f, 0.0f);
+
+        statsWorld.addBody(&bodyA);
+        statsWorld.addBody(&bodyB);
+        statsWorld.addBody(&bodyC);
+
+        // Step 1: penetrations are 0.1 (A-B) and 0.2 (B-C), no cached contacts yet.
+        statsWorld.update(1.0f / 60.0f);
+        const PhysicsWorld::StepStats& firstStats = statsWorld.getLastStepStats();
+
+        assert(firstStats.activeContactCount == 2);
+        assert(firstStats.warmStartedContactCount == 0);
+        assert(nearlyEqual(firstStats.maxPenetration, 0.2f));
+        assert(nearlyEqual(firstStats.averagePenetration, 0.15f));
+        assert(nearlyEqual(firstStats.lastTimeStep, 1.0f / 60.0f));
+        assert(firstStats.solverIterationsUsed == 7);
+
+        // Step 2: both contacts persist and should be warm-started.
+        statsWorld.update(1.0f / 60.0f);
+        const PhysicsWorld::StepStats& secondStats = statsWorld.getLastStepStats();
+
+        assert(secondStats.activeContactCount == 2);
+        assert(secondStats.warmStartedContactCount == 2);
+
+        // Separate all bodies -> contact metrics reset to zero.
+        bodyA.setPosition(Vector2(-10.0f, 0.0f));
+        bodyB.setPosition(Vector2(0.0f, 0.0f));
+        bodyC.setPosition(Vector2(10.0f, 0.0f));
+
+        statsWorld.update(1.0f / 60.0f);
+        const PhysicsWorld::StepStats& emptyStats = statsWorld.getLastStepStats();
+
+        assert(emptyStats.activeContactCount == 0);
+        assert(emptyStats.warmStartedContactCount == 0);
+        assert(nearlyEqual(emptyStats.maxPenetration, 0.0f));
+        assert(nearlyEqual(emptyStats.averagePenetration, 0.0f));
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;
