@@ -12,6 +12,8 @@ public:
         float deltaTime
     );
 
+    static void warmStart(Contact& contact);
+
     static void solveNormalImpulse(Contact& contact);
     static void solveFrictionImpulse(Contact& contact);
     static void correctPosition(Contact& contact);

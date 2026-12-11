@@ -1,17 +1,33 @@
 
 #include "Physics/PhysicsWorld.h"
 
-#include <cmath>
 #include <algorithm>
+#include <cmath>
+#include <functional>
+#include <utility>
 
 #include "Collision/CollisionDetector.h"
 #include "Collision/ContactSolver.h"
+
+std::size_t PhysicsWorld::ContactKeyHash::operator()(
+    const ContactKey& key
+) const noexcept
+{
+    std::size_t seed = std::hash<const RigidBody*>{}(key.bodyA);
+    seed ^= std::hash<const RigidBody*>{}(key.bodyB) +
+        0x9e3779b9U + (seed << 6U) + (seed >> 2U);
+    seed ^= std::hash<const PlaneCollider*>{}(key.plane) +
+        0x9e3779b9U + (seed << 6U) + (seed >> 2U);
+    return seed;
+}
 
 PhysicsWorld::PhysicsWorld()
     : gravity(0.0f, 9.8f),
       accumulator(0.0f),
       fixedTimeStep(1.0f / 60.0f),
-      solverIterations(10)
+      previousDeltaTime(0.0f),
+      solverIterations(10),
+      warmStartingEnabled(true)
 {
 }
 
@@ -129,6 +145,11 @@ void PhysicsWorld::update(float deltaTime)
             RigidBody* bodyA = bodies[i];
             RigidBody* bodyB = bodies[j];
 
+            if (std::less<RigidBody*>{}(bodyB, bodyA))
+            {
+                std::swap(bodyA, bodyB);
+            }
+
             CollisionInfo collision =
                 CollisionDetector::getCircleCollisionInfo(
                     *bodyA,
@@ -170,7 +191,14 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
 
-    // Prepare contacts before starting the solver iterations.
+    const float dtScale =
+        (previousDeltaTime > 0.0f &&
+         deltaTime > 0.0f &&
+         deltaTime != previousDeltaTime)
+            ? (deltaTime / previousDeltaTime)
+            : 1.0f;
+
+    // Prepare contacts and restore cached impulses for warm starting.
     for (Contact& contact : contacts)
     {
         ContactSolver::prepareContact(
@@ -178,6 +206,26 @@ void PhysicsWorld::update(float deltaTime)
             gravity,
             deltaTime
         );
+
+        if (warmStartingEnabled)
+        {
+            const ContactKey key{
+                contact.bodyA,
+                contact.bodyB,
+                contact.plane
+            };
+
+            const auto cached = contactCache.find(key);
+            if (cached != contactCache.end())
+            {
+                contact.accumulatedNormalImpulse =
+                    cached->second.normalImpulse * dtScale;
+                contact.accumulatedTangentImpulse =
+                    cached->second.tangentImpulse * dtScale;
+
+                ContactSolver::warmStart(contact);
+            }
+        }
     }
 
     // Iteratively solve normal and friction impulses.
@@ -195,6 +243,36 @@ void PhysicsWorld::update(float deltaTime)
     {
         ContactSolver::correctPosition(contact);
     }
+
+    // Store active contact impulses and prune separated contacts.
+    if (warmStartingEnabled)
+    {
+        std::unordered_map<ContactKey, CachedContactImpulse, ContactKeyHash>
+            nextCache;
+        nextCache.reserve(contacts.size());
+
+        for (const Contact& contact : contacts)
+        {
+            const ContactKey key{
+                contact.bodyA,
+                contact.bodyB,
+                contact.plane
+            };
+
+            nextCache[key] = CachedContactImpulse{
+                contact.accumulatedNormalImpulse,
+                contact.accumulatedTangentImpulse
+            };
+        }
+
+        contactCache = std::move(nextCache);
+    }
+    else
+    {
+        contactCache.clear();
+    }
+
+    previousDeltaTime = deltaTime;
 }
 
 void PhysicsWorld::setGravity(const Vector2& newGravity)
@@ -205,6 +283,21 @@ void PhysicsWorld::setGravity(const Vector2& newGravity)
 void PhysicsWorld::setSolverIterations(int iterations)
 {
     solverIterations = std::max(iterations, 1);
+}
+
+void PhysicsWorld::setWarmStarting(bool enabled)
+{
+    warmStartingEnabled = enabled;
+
+    if (!warmStartingEnabled)
+    {
+        contactCache.clear();
+    }
+}
+
+bool PhysicsWorld::isWarmStartingEnabled() const
+{
+    return warmStartingEnabled;
 }
 
 void PhysicsWorld::step(float frameTime)

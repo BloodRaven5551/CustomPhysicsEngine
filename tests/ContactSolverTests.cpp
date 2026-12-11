@@ -129,6 +129,66 @@ void testCirclePlanePositionCorrection()
     assert(body.getPosition().y < 0.5f);
 }
 
+void testCircleCircleWarmStart()
+{
+    RigidBody bodyA(1.0f, Vector2(0.0f, 0.0f), 1.0f, 0.0f);
+    RigidBody bodyB(1.0f, Vector2(1.5f, 0.0f), 1.0f, 0.0f);
+
+    Contact contact;
+    contact.bodyA = &bodyA;
+    contact.bodyB = &bodyB;
+    contact.collision = {
+        true,
+        Vector2(1.0f, 0.0f),
+        0.5f,
+        Vector2(0.75f, 0.0f)
+    };
+    contact.accumulatedNormalImpulse = 2.0f;
+    contact.accumulatedTangentImpulse = 1.0f;
+
+    ContactSolver::warmStart(contact);
+
+    // normal = (1, 0), tangent = (0, 1), impulse = (2, 1)
+    assert(nearlyEqual(bodyA.getVelocity().x, -2.0f));
+    assert(nearlyEqual(bodyA.getVelocity().y, -1.0f));
+    assert(nearlyEqual(bodyB.getVelocity().x, 2.0f));
+    assert(nearlyEqual(bodyB.getVelocity().y, 1.0f));
+
+    // I = 0.5 * 1 * 1^2 = 0.5 -> invI = 2.0
+    // radiusA = (0.75, 0), radiusA x (2, 1) = 0.75 -> dwA = -0.75 * 2.0 = -1.5
+    // radiusB = (-0.75, 0), radiusB x (2, 1) = -0.75 -> dwB = -0.75 * 2.0 = -1.5
+    assert(nearlyEqual(bodyA.getAngularVelocity(), -1.5f));
+    assert(nearlyEqual(bodyB.getAngularVelocity(), -1.5f));
+}
+
+void testCirclePlaneWarmStart()
+{
+    RigidBody body(1.0f, Vector2(0.0f, 0.5f), 1.0f, 0.0f);
+    PlaneCollider floor(Vector2(0.0f, -1.0f), 0.0f);
+
+    Contact contact;
+    contact.bodyA = &body;
+    contact.plane = &floor;
+    contact.collision = {
+        true,
+        Vector2(0.0f, -1.0f),
+        0.5f,
+        Vector2(0.0f, 0.0f)
+    };
+    contact.accumulatedNormalImpulse = 3.0f;
+    contact.accumulatedTangentImpulse = 0.5f;
+
+    ContactSolver::warmStart(contact);
+
+    // normal = (0, -1), tangent = (1, 0), impulse = (0.5, -3.0)
+    assert(nearlyEqual(body.getVelocity().x, 0.5f));
+    assert(nearlyEqual(body.getVelocity().y, -3.0f));
+
+    // radius = (0, -0.5), radius x (0.5, -3.0) = 0 - (-0.5 * 0.5) = 0.25
+    // invI = 2.0 -> dw = 0.25 * 2.0 = 0.5
+    assert(nearlyEqual(body.getAngularVelocity(), 0.5f));
+}
+
 int main()
 {
     testCircleCircleNormalImpulse();
@@ -136,6 +196,8 @@ int main()
     testCirclePlaneFriction();
     testCircleCirclePositionCorrection();
     testCirclePlanePositionCorrection();
+    testCircleCircleWarmStart();
+    testCirclePlaneWarmStart();
 
     std::cout << "All ContactSolver tests passed!\n";
 

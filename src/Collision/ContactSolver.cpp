@@ -151,6 +151,39 @@ void ContactSolver::prepareContact(
     }
 }
 
+void ContactSolver::warmStart(Contact& contact)
+{
+    if (!contact.collision.isColliding || contact.bodyA == nullptr)
+    {
+        return;
+    }
+
+    if (contact.bodyB == nullptr && contact.plane == nullptr)
+    {
+        return;
+    }
+
+    contact.accumulatedNormalImpulse = std::max(
+        contact.accumulatedNormalImpulse,
+        0.0f
+    );
+
+    if (contact.accumulatedNormalImpulse == 0.0f &&
+        contact.accumulatedTangentImpulse == 0.0f)
+    {
+        return;
+    }
+
+    const Vector2 normal = contact.collision.normal;
+    const Vector2 tangent = getPerpendicular(normal);
+
+    const Vector2 impulse =
+        normal * contact.accumulatedNormalImpulse +
+        tangent * contact.accumulatedTangentImpulse;
+
+    applyImpulse(contact, impulse);
+}
+
 void ContactSolver::solveNormalImpulse(Contact& contact)
 {
     if (!contact.collision.isColliding || contact.bodyA == nullptr)

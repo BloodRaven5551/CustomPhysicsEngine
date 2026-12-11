@@ -1,4 +1,5 @@
 
+#include <algorithm>
 #include <iostream>
 #include <cassert>
 #include <cmath>
@@ -278,6 +279,83 @@ int main()
     stoppingWorld.update(0.1f);
 
     assert(stoppingBody.getVelocity().x >= -0.0001f);
+
+    // Test 6: Warm starting improves convergence for a vertical stack
+    auto runStack = [](bool warmStarting) -> float
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 9.8f));
+        world.setSolverIterations(2);
+        world.setWarmStarting(warmStarting);
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.0f, 0.8f, 0.6f);
+        world.addPlane(&floor);
+
+        std::vector<RigidBody> stack;
+        stack.reserve(4);
+        for (int i = 0; i < 4; ++i)
+        {
+            stack.emplace_back(
+                1.0f,
+                Vector2(0.0f, 9.5f - static_cast<float>(i)),
+                0.5f,
+                0.0f
+            );
+            world.addBody(&stack.back());
+        }
+
+        for (int step = 0; step < 120; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        float maxSpeed = 0.0f;
+        for (const RigidBody& body : stack)
+        {
+            maxSpeed = std::max(maxSpeed, body.getVelocity().magnitude());
+        }
+        return maxSpeed;
+    };
+
+    const float warmMaxSpeed = runStack(true);
+    const float coldMaxSpeed = runStack(false);
+
+    assert(warmMaxSpeed < coldMaxSpeed);
+    assert(warmMaxSpeed < 0.05f);
+
+    // Test 7: Separated contacts are pruned from the cache
+    PhysicsWorld pruneWorld;
+    pruneWorld.setGravity(Vector2(0.0f, 9.8f));
+
+    RigidBody pruneBody(1.0f, Vector2(0.0f, 4.5f), 0.5f, 0.0f);
+    PlaneCollider pruneFloor(Vector2(0.0f, -1.0f), -5.0f, 0.0f);
+
+    pruneWorld.addBody(&pruneBody);
+    pruneWorld.addPlane(&pruneFloor);
+
+    for (int step = 0; step < 10; ++step)
+    {
+        pruneWorld.update(1.0f / 60.0f);
+    }
+
+    // Separate the body so the contact breaks and must be pruned.
+    pruneBody.setPosition(Vector2(0.0f, 0.0f));
+    pruneBody.setVelocity(Vector2(0.0f, 0.0f));
+    pruneWorld.update(1.0f / 60.0f);
+
+    // Re-place on the floor with zero gravity and zero velocity:
+    // no stale cached upward impulse should be applied.
+    pruneWorld.setGravity(Vector2(0.0f, 0.0f));
+    pruneBody.setPosition(Vector2(0.0f, 4.5f));
+    pruneBody.setVelocity(Vector2(0.0f, 0.0f));
+    pruneWorld.update(1.0f / 60.0f);
+
+    assert(nearlyEqual(pruneBody.getVelocity().y, 0.0f));
+
+    // Test 8: Warm starting toggle state
+    assert(pruneWorld.isWarmStartingEnabled());
+    pruneWorld.setWarmStarting(false);
+    assert(!pruneWorld.isWarmStartingEnabled());
 
     return 0;
 }

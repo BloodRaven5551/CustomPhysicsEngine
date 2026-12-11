@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <cstddef>
+#include <unordered_map>
 #include <vector>
 
 #include "Physics/RigidBody.h"
@@ -9,15 +11,40 @@
 class PhysicsWorld
 {
 private:
+    struct ContactKey
+    {
+        const RigidBody* bodyA = nullptr;
+        const RigidBody* bodyB = nullptr;
+        const PlaneCollider* plane = nullptr;
+
+        bool operator==(const ContactKey& other) const = default;
+    };
+
+    struct ContactKeyHash
+    {
+        std::size_t operator()(const ContactKey& key) const noexcept;
+    };
+
+    struct CachedContactImpulse
+    {
+        float normalImpulse = 0.0f;
+        float tangentImpulse = 0.0f;
+    };
+
     std::vector<RigidBody*> bodies;
     std::vector<PlaneCollider*> planes;
+
+    std::unordered_map<ContactKey, CachedContactImpulse, ContactKeyHash>
+        contactCache;
 
     Vector2 gravity;
 
     float accumulator;
     float fixedTimeStep;
+    float previousDeltaTime;
 
     int solverIterations;
+    bool warmStartingEnabled;
 
     void applyRollingResistance(
         RigidBody& body,
@@ -35,6 +62,8 @@ public:
 
     void setGravity(const Vector2& gravity);
     void setSolverIterations(int iterations);
+    void setWarmStarting(bool enabled);
+    bool isWarmStartingEnabled() const;
 
     void step(float frameTime);
 };
