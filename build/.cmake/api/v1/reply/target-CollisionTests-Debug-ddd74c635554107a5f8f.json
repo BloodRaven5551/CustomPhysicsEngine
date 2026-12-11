@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "PhysicsWorldTests.exe"
+			"path" : "CollisionTests.exe"
 		},
 		{
-			"path" : "PhysicsWorldTests.pdb"
+			"path" : "CollisionTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 67,
+				"line" : 89,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 78,
+				"line" : 99,
 				"parent" : 0
 			}
 		]
@@ -77,12 +77,11 @@
 				3,
 				4,
 				5,
-				6,
-				7
+				6
 			]
 		}
 	],
-	"id" : "PhysicsWorldTests::@6890427a1f51a3e7e1df",
+	"id" : "CollisionTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -98,8 +97,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "PhysicsWorldTests",
-	"nameOnDisk" : "PhysicsWorldTests.exe",
+	"name" : "CollisionTests",
+	"nameOnDisk" : "CollisionTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -117,8 +116,7 @@
 				3,
 				4,
 				5,
-				6,
-				7
+				6
 			]
 		}
 	],
@@ -131,7 +129,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/PhysicsWorldTests.cpp",
+			"path" : "tests/CollisionTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -162,16 +160,6 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Physics/RigidBody.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Physics/PhysicsWorld.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{

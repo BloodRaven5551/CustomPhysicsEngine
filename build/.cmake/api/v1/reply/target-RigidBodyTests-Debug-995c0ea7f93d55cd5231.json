@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "MaterialTests.exe"
+			"path" : "RigidBodyTests.exe"
 		},
 		{
-			"path" : "MaterialTests.pdb"
+			"path" : "RigidBodyTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 102,
+				"line" : 54,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 107,
+				"line" : 61,
 				"parent" : 0
 			}
 		]
@@ -72,11 +72,13 @@
 			"sourceIndexes" : 
 			[
 				0,
-				1
+				1,
+				2,
+				3
 			]
 		}
 	],
-	"id" : "MaterialTests::@6890427a1f51a3e7e1df",
+	"id" : "RigidBodyTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -92,8 +94,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "MaterialTests",
-	"nameOnDisk" : "MaterialTests.exe",
+	"name" : "RigidBodyTests",
+	"nameOnDisk" : "RigidBodyTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -106,7 +108,9 @@
 			"sourceIndexes" : 
 			[
 				0,
-				1
+				1,
+				2,
+				3
 			]
 		}
 	],
@@ -119,7 +123,17 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/MaterialTests.cpp",
+			"path" : "tests/RigidBodyTests.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Math/Vector2.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -130,6 +144,16 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Physics/Material.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/RigidBody.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

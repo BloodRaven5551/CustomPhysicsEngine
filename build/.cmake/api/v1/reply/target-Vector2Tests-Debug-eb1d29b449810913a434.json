@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "CollisionTests.exe"
+			"path" : "Vector2Tests.exe"
 		},
 		{
-			"path" : "CollisionTests.pdb"
+			"path" : "Vector2Tests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 86,
+				"line" : 41,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 96,
+				"line" : 46,
 				"parent" : 0
 			}
 		]
@@ -72,16 +72,11 @@
 			"sourceIndexes" : 
 			[
 				0,
-				1,
-				2,
-				3,
-				4,
-				5,
-				6
+				1
 			]
 		}
 	],
-	"id" : "CollisionTests::@6890427a1f51a3e7e1df",
+	"id" : "Vector2Tests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -97,8 +92,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "CollisionTests",
-	"nameOnDisk" : "CollisionTests.exe",
+	"name" : "Vector2Tests",
+	"nameOnDisk" : "Vector2Tests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -111,12 +106,7 @@
 			"sourceIndexes" : 
 			[
 				0,
-				1,
-				2,
-				3,
-				4,
-				5,
-				6
+				1
 			]
 		}
 	],
@@ -129,7 +119,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/CollisionTests.cpp",
+			"path" : "tests/Vector2Tests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -140,56 +130,6 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Math/Vector2.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Physics/Material.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Physics/RigidBody.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/CollisionDetector.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/CollisionResolver.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/PlaneCollider.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

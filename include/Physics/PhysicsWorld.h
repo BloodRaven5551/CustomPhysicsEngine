@@ -1,3 +1,4 @@
+
 #pragma once
 
 #include <vector>
@@ -16,6 +17,8 @@ private:
     float accumulator;
     float fixedTimeStep;
 
+    int solverIterations;
+
     void applyRollingResistance(
         RigidBody& body,
         const PlaneCollider& plane,
@@ -31,6 +34,7 @@ public:
     void update(float deltaTime);
 
     void setGravity(const Vector2& gravity);
+    void setSolverIterations(int iterations);
 
     void step(float frameTime);
 };

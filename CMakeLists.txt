@@ -19,7 +19,9 @@ add_executable(CustomPhysicsEngine
     src/Physics/PhysicsWorld.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
+    src/Collision/ContactSolver.cpp
     src/Collision/PlaneCollider.cpp
+    src/Physics/PhysicsDiagnostics.cpp
 )
 
 target_include_directories(CustomPhysicsEngine
@@ -73,6 +75,7 @@ add_executable(PhysicsWorldTests
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
     src/Collision/PlaneCollider.cpp
+    src/Collision/ContactSolver.cpp
 )
 
 target_include_directories(PhysicsWorldTests
@@ -110,6 +113,8 @@ target_include_directories(MaterialTests
 
 add_test(NAME MaterialTests COMMAND MaterialTests)
 
+# Rotational Physics Tests
+
 add_executable(
     RotationalPhysicsTests
     tests/RotationalPhysicsTests.cpp
@@ -129,4 +134,26 @@ target_include_directories(
 add_test(
     NAME RotationalPhysicsTests
     COMMAND RotationalPhysicsTests
+)
+
+# Contact Solver Tests
+
+add_executable(
+    ContactSolverTests
+    tests/ContactSolverTests.cpp
+    src/Math/Vector2.cpp
+    src/Physics/Material.cpp
+    src/Physics/RigidBody.cpp
+    src/Collision/PlaneCollider.cpp
+    src/Collision/ContactSolver.cpp
+)
+
+target_include_directories(
+    ContactSolverTests
+    PRIVATE include
+)
+
+add_test(
+    NAME ContactSolverTests
+    COMMAND ContactSolverTests
 )

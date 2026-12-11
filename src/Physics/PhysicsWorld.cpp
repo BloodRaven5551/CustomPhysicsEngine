@@ -1,15 +1,17 @@
+
 #include "Physics/PhysicsWorld.h"
 
 #include <cmath>
 #include <algorithm>
 
 #include "Collision/CollisionDetector.h"
-#include "Collision/CollisionResolver.h"
+#include "Collision/ContactSolver.h"
 
 PhysicsWorld::PhysicsWorld()
     : gravity(0.0f, 9.8f),
       accumulator(0.0f),
-      fixedTimeStep(1.0f / 60.0f)
+      fixedTimeStep(1.0f / 60.0f),
+      solverIterations(10)
 {
 }
 
@@ -116,7 +118,10 @@ void PhysicsWorld::update(float deltaTime)
         body->update(deltaTime);
     }
 
-    // Check collisions between every pair of bodies.
+    // Collect all contacts for this physics step.
+    std::vector<Contact> contacts;
+
+    // Circle-circle contacts.
     for (size_t i = 0; i < bodies.size(); i++)
     {
         for (size_t j = i + 1; j < bodies.size(); j++)
@@ -132,16 +137,17 @@ void PhysicsWorld::update(float deltaTime)
 
             if (collision.isColliding)
             {
-                CollisionResolver::resolveCollision(
-                    *bodyA,
-                    *bodyB,
-                    collision
-                );
+                Contact contact;
+                contact.bodyA = bodyA;
+                contact.bodyB = bodyB;
+                contact.collision = collision;
+
+                contacts.push_back(contact);
             }
         }
     }
 
-    // Check collisions between bodies and static planes.
+    // Circle-plane contacts.
     for (RigidBody* body : bodies)
     {
         for (PlaneCollider* plane : planes)
@@ -154,21 +160,51 @@ void PhysicsWorld::update(float deltaTime)
 
             if (collision.isColliding)
             {
-                CollisionResolver::resolveCirclePlaneCollision(
-                    *body,
-                    *plane,
-                    collision,
-                    gravity,
-                    deltaTime
-                );
+                Contact contact;
+                contact.bodyA = body;
+                contact.plane = plane;
+                contact.collision = collision;
+
+                contacts.push_back(contact);
             }
         }
+    }
+
+    // Prepare contacts before starting the solver iterations.
+    for (Contact& contact : contacts)
+    {
+        ContactSolver::prepareContact(
+            contact,
+            gravity,
+            deltaTime
+        );
+    }
+
+    // Iteratively solve normal and friction impulses.
+    for (int iteration = 0; iteration < solverIterations; iteration++)
+    {
+        for (Contact& contact : contacts)
+        {
+            ContactSolver::solveNormalImpulse(contact);
+            ContactSolver::solveFrictionImpulse(contact);
+        }
+    }
+
+    // Correct positions once after velocity resolution.
+    for (Contact& contact : contacts)
+    {
+        ContactSolver::correctPosition(contact);
     }
 }
 
 void PhysicsWorld::setGravity(const Vector2& newGravity)
 {
     gravity = newGravity;
+}
+
+void PhysicsWorld::setSolverIterations(int iterations)
+{
+    solverIterations = std::max(iterations, 1);
 }
 
 void PhysicsWorld::step(float frameTime)

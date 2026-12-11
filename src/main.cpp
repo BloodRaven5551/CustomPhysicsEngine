@@ -3,9 +3,11 @@
 
 #include <iostream>
 #include <cmath>
+#include <vector>
 #include <SDL.h>
 
 #include "Physics/PhysicsWorld.h"
+#include "Physics/PhysicsDiagnostics.h"
 
 void drawCircle(
     SDL_Renderer* renderer,
@@ -61,6 +63,144 @@ void drawRotatingCircle(
     );
 }
 
+void createBallStack(
+    PhysicsWorld& world,
+    std::vector<RigidBody>& balls,
+    float centerX
+)
+{
+    constexpr float radius = 0.6f;
+    constexpr float horizontalSpacing = 1.2f;
+
+    const float verticalSpacing = std::sqrt(3.0f) * radius;
+
+    // Bottom row.
+    balls.emplace_back(
+        1.0f,
+        Vector2(centerX - horizontalSpacing, 11.4f),
+        radius,
+        0.2f
+    );
+
+    balls.emplace_back(
+        1.0f,
+        Vector2(centerX, 11.4f),
+        radius,
+        0.2f
+    );
+
+    balls.emplace_back(
+        1.0f,
+        Vector2(centerX + horizontalSpacing, 11.4f),
+        radius,
+        0.2f
+    );
+
+    // Middle row.
+    balls.emplace_back(
+        1.0f,
+        Vector2(centerX - radius, 11.4f - verticalSpacing),
+        radius,
+        0.2f
+    );
+
+    balls.emplace_back(
+        1.0f,
+        Vector2(centerX + radius, 11.4f - verticalSpacing),
+        radius,
+        0.2f
+    );
+
+    // Top row.
+    balls.emplace_back(
+        1.0f,
+        Vector2(centerX, 11.4f - 2.0f * verticalSpacing),
+        radius,
+        0.2f
+    );
+
+    for (RigidBody& ball : balls)
+    {
+        ball.getMaterial().setStaticFriction(0.8f);
+        ball.getMaterial().setDynamicFriction(0.6f);
+
+        ball.setVelocity(Vector2(1.0f, 0.0f));
+        ball.setAngularVelocity(0.0f);
+
+        ball.setLinearDamping(0.1f);
+        ball.setAngularDamping(0.5f);
+
+        world.addBody(&ball);
+    }
+}
+
+void drawBallStack(
+    SDL_Renderer* renderer,
+    const std::vector<RigidBody>& balls,
+    float pixelsPerUnit,
+    Uint8 red,
+    Uint8 green,
+    Uint8 blue
+)
+{
+    for (const RigidBody& ball : balls)
+    {
+        Vector2 position = ball.getPosition();
+
+        SDL_SetRenderDrawColor(
+            renderer,
+            red,
+            green,
+            blue,
+            255
+        );
+
+        drawRotatingCircle(
+            renderer,
+            static_cast<int>(position.x * pixelsPerUnit),
+            static_cast<int>(position.y * pixelsPerUnit),
+            30,
+            ball.getRotation()
+        );
+    }
+}
+
+void printDiagnostics(
+    const char* laneName,
+    const std::vector<RigidBody>& balls
+)
+{
+    std::cout << "\n" << laneName << ":\n";
+
+    std::cout << "Kinetic Energy: "
+              << PhysicsDiagnostics::getTotalKineticEnergy(balls)
+              << " J\n";
+
+    std::cout << "Maximum Linear Speed: "
+              << PhysicsDiagnostics::getMaximumLinearSpeed(balls)
+              << " m/s\n";
+
+    std::cout << "Maximum Angular Speed: "
+              << PhysicsDiagnostics::getMaximumAngularSpeed(balls)
+              << " rad/s\n";
+
+    std::cout << "Individual Angular Velocities:\n";
+
+    for (size_t i = 0; i < balls.size(); i++)
+    {
+        std::cout << "Ball " << i;
+
+        if (i == 5)
+        {
+            std::cout << " (TOP)";
+        }
+
+        std::cout << ": "
+                  << balls[i].getAngularVelocity()
+                  << " rad/s\n";
+    }
+}
+
 int main()
 {
     SDL_SetMainReady();
@@ -72,7 +212,7 @@ int main()
     }
 
     SDL_Window* window = SDL_CreateWindow(
-        "Custom Physics Engine - Rotational Friction Test",
+        "Custom Physics Engine - Solver Iteration Comparison",
         SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,
         1000,
@@ -101,136 +241,113 @@ int main()
         return 1;
     }
 
-    // Create independent physics worlds.
+    // Create three independent physics worlds.
 
-    PhysicsWorld concreteWorld;
-    PhysicsWorld woodWorld;
-    PhysicsWorld iceWorld;
+    PhysicsWorld oneIterationWorld;
+    PhysicsWorld fiveIterationWorld;
+    PhysicsWorld tenIterationWorld;
 
-    concreteWorld.setGravity(Vector2(0.0f, 9.8f));
-    woodWorld.setGravity(Vector2(0.0f, 9.8f));
-    iceWorld.setGravity(Vector2(0.0f, 9.8f));
+    oneIterationWorld.setGravity(Vector2(0.0f, 9.8f));
+    fiveIterationWorld.setGravity(Vector2(0.0f, 9.8f));
+    tenIterationWorld.setGravity(Vector2(0.0f, 9.8f));
 
-    // Create floors with different friction coefficients.
+    // Only the solver iteration count differs.
 
-    PlaneCollider concreteFloor(
+    oneIterationWorld.setSolverIterations(1);
+    fiveIterationWorld.setSolverIterations(5);
+    tenIterationWorld.setSolverIterations(10);
+
+    // Identical floors.
+
+    PlaneCollider leftFloor(
         Vector2(0.0f, -1.0f), -12.0f,
         0.2f, 0.9f, 0.7f
     );
 
-    PlaneCollider woodFloor(
+    PlaneCollider middleFloor(
         Vector2(0.0f, -1.0f), -12.0f,
-        0.2f, 0.5f, 0.3f
+        0.2f, 0.9f, 0.7f
     );
 
-    PlaneCollider iceFloor(
+    PlaneCollider rightFloor(
         Vector2(0.0f, -1.0f), -12.0f,
-        0.2f, 0.05f, 0.02f
+        0.2f, 0.9f, 0.7f
     );
 
-    // Create left and right walls for each panel.
-    // The normals point inward, toward the permitted region.
+    // Identical walls.
 
-    PlaneCollider concreteLeftWall(
+    PlaneCollider leftWall1(
         Vector2(1.0f, 0.0f), 1.0f,
         0.2f, 0.9f, 0.7f
     );
 
-    PlaneCollider concreteRightWall(
+    PlaneCollider rightWall1(
         Vector2(-1.0f, 0.0f), -7.0f,
         0.2f, 0.9f, 0.7f
     );
 
-    PlaneCollider woodLeftWall(
+    PlaneCollider leftWall2(
         Vector2(1.0f, 0.0f), 7.0f,
-        0.2f, 0.5f, 0.3f
+        0.2f, 0.9f, 0.7f
     );
 
-    PlaneCollider woodRightWall(
+    PlaneCollider rightWall2(
         Vector2(-1.0f, 0.0f), -13.0f,
-        0.2f, 0.5f, 0.3f
+        0.2f, 0.9f, 0.7f
     );
 
-    PlaneCollider iceLeftWall(
+    PlaneCollider leftWall3(
         Vector2(1.0f, 0.0f), 13.0f,
-        0.2f, 0.05f, 0.02f
+        0.2f, 0.9f, 0.7f
     );
 
-    PlaneCollider iceRightWall(
+    PlaneCollider rightWall3(
         Vector2(-1.0f, 0.0f), -19.0f,
-        0.2f, 0.05f, 0.02f
+        0.2f, 0.9f, 0.7f
     );
 
-    // Register all planes with their respective worlds.
+    // Register planes.
 
-    concreteWorld.addPlane(&concreteFloor);
-    concreteWorld.addPlane(&concreteLeftWall);
-    concreteWorld.addPlane(&concreteRightWall);
+    oneIterationWorld.addPlane(&leftFloor);
+    oneIterationWorld.addPlane(&leftWall1);
+    oneIterationWorld.addPlane(&rightWall1);
 
-    woodWorld.addPlane(&woodFloor);
-    woodWorld.addPlane(&woodLeftWall);
-    woodWorld.addPlane(&woodRightWall);
+    fiveIterationWorld.addPlane(&middleFloor);
+    fiveIterationWorld.addPlane(&leftWall2);
+    fiveIterationWorld.addPlane(&rightWall2);
 
-    iceWorld.addPlane(&iceFloor);
-    iceWorld.addPlane(&iceLeftWall);
-    iceWorld.addPlane(&iceRightWall);
+    tenIterationWorld.addPlane(&rightFloor);
+    tenIterationWorld.addPlane(&leftWall3);
+    tenIterationWorld.addPlane(&rightWall3);
 
-    // Create identical balls.
+    // Create identical ball pyramids.
+    // Reserve memory so registered body pointers remain valid.
 
-    RigidBody concreteBall(
-        1.0f,
-        Vector2(4.0f, 10.5f),
-        0.6f,
-        0.2f
+    std::vector<RigidBody> oneIterationBalls;
+    std::vector<RigidBody> fiveIterationBalls;
+    std::vector<RigidBody> tenIterationBalls;
+
+    oneIterationBalls.reserve(6);
+    fiveIterationBalls.reserve(6);
+    tenIterationBalls.reserve(6);
+
+    createBallStack(
+        oneIterationWorld,
+        oneIterationBalls,
+        4.0f
     );
 
-    RigidBody woodBall(
-        1.0f,
-        Vector2(10.0f, 10.5f),
-        0.6f,
-        0.2f
+    createBallStack(
+        fiveIterationWorld,
+        fiveIterationBalls,
+        10.0f
     );
 
-    RigidBody iceBall(
-        1.0f,
-        Vector2(16.0f, 10.5f),
-        0.6f,
-        0.2f
+    createBallStack(
+        tenIterationWorld,
+        tenIterationBalls,
+        16.0f
     );
-
-    // Give all balls identical material properties.
-
-    concreteBall.getMaterial().setStaticFriction(0.8f);
-    concreteBall.getMaterial().setDynamicFriction(0.6f);
-
-    woodBall.getMaterial().setStaticFriction(0.8f);
-    woodBall.getMaterial().setDynamicFriction(0.6f);
-
-    iceBall.getMaterial().setStaticFriction(0.8f);
-    iceBall.getMaterial().setDynamicFriction(0.6f);
-
-    // Give all balls identical initial angular velocity and different angular damping.
-    concreteBall.setAngularVelocity(8.0f);
-    woodBall.setAngularVelocity(8.0f);
-    iceBall.setAngularVelocity(8.0f);
-
-    concreteBall.setAngularDamping(0.5f);
-    woodBall.setAngularDamping(2.0f);
-    iceBall.setAngularDamping(0.05f);
-
-    // Give all balls identical initial horizontal velocity.
-
-    concreteBall.setVelocity(Vector2(4.0f, 0.0f));
-    woodBall.setVelocity(Vector2(4.0f, 0.0f));
-    iceBall.setVelocity(Vector2(4.0f, 0.0f));
-
-    concreteBall.setLinearDamping(0.1f);
-    woodBall.setLinearDamping(0.5f);
-    iceBall.setLinearDamping(0.02f);
-
-    concreteWorld.addBody(&concreteBall);
-    woodWorld.addBody(&woodBall);
-    iceWorld.addBody(&iceBall);
 
     const float pixelsPerUnit = 50.0f;
 
@@ -262,9 +379,26 @@ int main()
             deltaTime = 0.05f;
         }
 
-        concreteWorld.step(deltaTime);
-        woodWorld.step(deltaTime);
-        iceWorld.step(deltaTime);
+        oneIterationWorld.step(deltaTime);
+        fiveIterationWorld.step(deltaTime);
+        tenIterationWorld.step(deltaTime);
+
+        static float diagnosticTimer = 0.0f;
+
+        diagnosticTimer += deltaTime;
+
+        if (diagnosticTimer >= 1.0f)
+        {
+            diagnosticTimer = 0.0f;
+
+            std::cout << "\n========== PHYSICS DIAGNOSTICS ==========\n";
+
+            printDiagnostics("1 Iteration", oneIterationBalls);
+            printDiagnostics("5 Iterations", fiveIterationBalls);
+            printDiagnostics("10 Iterations", tenIterationBalls);
+
+            std::cout << "\n=========================================\n";
+        }
 
         SDL_SetRenderDrawColor(renderer, 25, 25, 25, 255);
         SDL_RenderClear(renderer);
@@ -276,57 +410,34 @@ int main()
         SDL_RenderDrawLine(renderer, 350, 50, 350, 600);
         SDL_RenderDrawLine(renderer, 650, 50, 650, 600);
 
-        // Draw floors.
+        // Draw identical floors.
 
         SDL_SetRenderDrawColor(renderer, 150, 150, 150, 255);
         SDL_RenderDrawLine(renderer, 50, 600, 350, 600);
-
-        SDL_SetRenderDrawColor(renderer, 180, 120, 60, 255);
         SDL_RenderDrawLine(renderer, 350, 600, 650, 600);
-
-        SDL_SetRenderDrawColor(renderer, 100, 200, 220, 255);
         SDL_RenderDrawLine(renderer, 650, 600, 950, 600);
 
-        // Draw concrete ball.
+        // Draw ball pyramids.
 
-        Vector2 concretePosition = concreteBall.getPosition();
-
-        SDL_SetRenderDrawColor(renderer, 255, 100, 100, 255);
-
-        drawRotatingCircle(
+        drawBallStack(
             renderer,
-            static_cast<int>(concretePosition.x * pixelsPerUnit),
-            static_cast<int>(concretePosition.y * pixelsPerUnit),
-            30,
-            concreteBall.getRotation()
+            oneIterationBalls,
+            pixelsPerUnit,
+            255, 100, 100
         );
 
-        // Draw wood ball.
-
-        Vector2 woodPosition = woodBall.getPosition();
-
-        SDL_SetRenderDrawColor(renderer, 100, 200, 255, 255);
-
-        drawRotatingCircle(
+        drawBallStack(
             renderer,
-            static_cast<int>(woodPosition.x * pixelsPerUnit),
-            static_cast<int>(woodPosition.y * pixelsPerUnit),
-            30,
-            woodBall.getRotation()
+            fiveIterationBalls,
+            pixelsPerUnit,
+            100, 200, 255
         );
 
-        // Draw ice ball.
-
-        Vector2 icePosition = iceBall.getPosition();
-
-        SDL_SetRenderDrawColor(renderer, 120, 255, 120, 255);
-
-        drawRotatingCircle(
+        drawBallStack(
             renderer,
-            static_cast<int>(icePosition.x * pixelsPerUnit),
-            static_cast<int>(icePosition.y * pixelsPerUnit),
-            30,
-            iceBall.getRotation()
+            tenIterationBalls,
+            pixelsPerUnit,
+            120, 255, 120
         );
 
         SDL_RenderPresent(renderer);
