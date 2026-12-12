@@ -53,6 +53,11 @@ void PhysicsWorld::applyRollingResistance(
     float deltaTime
 )
 {
+    if (body.getColliderType() != ColliderType::Circle)
+    {
+        return;
+    }
+
     const Vector2 normal = plane.getNormal();
 
     // Only apply rolling resistance on approximately horizontal surfaces.
@@ -67,7 +72,7 @@ void PhysicsWorld::applyRollingResistance(
     }
 
     const CollisionInfo collision =
-        CollisionDetector::getCirclePlaneCollisionInfo(
+        CollisionDetector::getPlaneCollisionInfo(
             body,
             plane
         );
@@ -137,7 +142,7 @@ void PhysicsWorld::update(float deltaTime)
     // Collect all contacts for this physics step.
     std::vector<Contact> contacts;
 
-    // Circle-circle contacts.
+    // Body-body contacts.
     for (size_t i = 0; i < bodies.size(); i++)
     {
         for (size_t j = i + 1; j < bodies.size(); j++)
@@ -145,13 +150,19 @@ void PhysicsWorld::update(float deltaTime)
             RigidBody* bodyA = bodies[i];
             RigidBody* bodyB = bodies[j];
 
+            if (bodyA->getInverseMass() == 0.0f &&
+                bodyB->getInverseMass() == 0.0f)
+            {
+                continue;
+            }
+
             if (std::less<RigidBody*>{}(bodyB, bodyA))
             {
                 std::swap(bodyA, bodyB);
             }
 
             CollisionInfo collision =
-                CollisionDetector::getCircleCollisionInfo(
+                CollisionDetector::getCollisionInfo(
                     *bodyA,
                     *bodyB
                 );
@@ -168,13 +179,18 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
 
-    // Circle-plane contacts.
+    // Body-plane contacts.
     for (RigidBody* body : bodies)
     {
+        if (body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+
         for (PlaneCollider* plane : planes)
         {
             CollisionInfo collision =
-                CollisionDetector::getCirclePlaneCollisionInfo(
+                CollisionDetector::getPlaneCollisionInfo(
                     *body,
                     *plane
                 );

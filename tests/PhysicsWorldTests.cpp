@@ -560,6 +560,140 @@ int main()
         assert(nearlyEqual(emptyStats.averagePenetration, 0.0f));
     }
 
+    // Test 15: Vertical stack of AABB boxes settles without drifting
+    {
+        PhysicsWorld boxStackWorld;
+        boxStackWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.0f, 0.8f, 0.6f);
+        boxStackWorld.addPlane(&floor);
+
+        std::vector<RigidBody> boxes;
+        boxes.reserve(3);
+        const AABBCollider boxShape(0.5f, 0.5f);
+        for (int i = 0; i < 3; ++i)
+        {
+            boxes.emplace_back(
+                1.0f,
+                Vector2(0.0f, 9.5f - static_cast<float>(i)),
+                boxShape,
+                0.0f
+            );
+            boxStackWorld.addBody(&boxes.back());
+        }
+
+        for (int step = 0; step < 180; ++step)
+        {
+            boxStackWorld.update(1.0f / 60.0f);
+        }
+
+        for (const RigidBody& box : boxes)
+        {
+            assert(box.getVelocity().magnitude() < 0.005f);
+            assert(std::fabs(box.getPosition().x) < 0.001f);
+        }
+        assert(boxes[2].getPosition().y < boxes[1].getPosition().y);
+        assert(boxes[1].getPosition().y < boxes[0].getPosition().y);
+        assert(boxStackWorld.getLastStepStats().maxPenetration < 0.03f);
+    }
+
+    // Test 16: AABB stays motionless on a 30-degree incline when mu_s > tan(30)
+    // and slides with a = g*(sin(30) - mu_d*cos(30)) when mu_s < tan(30)
+    {
+        const Vector2 normal(0.5f, -std::sqrt(3.0f) * 0.5f);
+        const Vector2 downSlope(-normal.y, normal.x);
+        const AABBCollider boxShape(0.5f, 0.5f);
+        const float effectiveRadius =
+            boxShape.getHalfWidth() * std::fabs(normal.x) +
+            boxShape.getHalfHeight() * std::fabs(normal.y);
+
+        // Static hold: mu_s = 0.8 > tan(30) ~ 0.577
+        PhysicsWorld holdWorld;
+        holdWorld.setGravity(Vector2(0.0f, 9.8f));
+        PlaneCollider roughIncline(normal, 0.0f, 0.0f, 0.8f, 0.6f);
+        RigidBody holdBox(1.0f, normal * effectiveRadius, boxShape, 0.0f);
+        holdBox.getMaterial().setStaticFriction(0.8f);
+        holdBox.getMaterial().setDynamicFriction(0.6f);
+        holdWorld.addPlane(&roughIncline);
+        holdWorld.addBody(&holdBox);
+
+        for (int step = 0; step < 120; ++step)
+        {
+            holdWorld.update(1.0f / 60.0f);
+        }
+        assert(holdBox.getVelocity().magnitude() < 0.01f);
+
+        // Sliding: mu_s = mu_d = 0.2 < tan(30)
+        PhysicsWorld slideWorld;
+        slideWorld.setGravity(Vector2(0.0f, 9.8f));
+        PlaneCollider slickIncline(normal, 0.0f, 0.0f, 0.2f, 0.2f);
+        RigidBody slideBox(1.0f, normal * effectiveRadius, boxShape, 0.0f);
+        slideBox.getMaterial().setDynamicFriction(0.2f);
+        slideBox.getMaterial().setStaticFriction(0.2f);
+        slideWorld.addPlane(&slickIncline);
+        slideWorld.addBody(&slideBox);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            slideWorld.update(1.0f / 60.0f);
+        }
+
+        const float slopeSpeed = slideBox.getVelocity().dot(downSlope);
+        const float expectedSpeed =
+            9.8f * (0.5f - 0.2f * std::sqrt(3.0f) * 0.5f) * 1.0f;
+        assert(std::fabs(slopeSpeed - expectedSpeed) < 0.1f);
+    }
+
+    // Test 17: Circle collides with static AABB platform and dynamic AABB
+    {
+        PhysicsWorld mixedWorld;
+        mixedWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        RigidBody platform(
+            0.0f,
+            Vector2(0.0f, 5.0f),
+            AABBCollider(2.0f, 0.5f),
+            0.5f
+        );
+        RigidBody ball(1.0f, Vector2(0.0f, 4.1f), 0.5f, 0.5f);
+        ball.setVelocity(Vector2(0.0f, 4.0f));
+
+        mixedWorld.addBody(&platform);
+        mixedWorld.addBody(&ball);
+
+        mixedWorld.update(1.0f / 60.0f);
+
+        assert(ball.getVelocity().y < 0.0f);
+        assert(nearlyEqual(platform.getPosition().y, 5.0f));
+        assert(nearlyEqual(platform.getVelocity().y, 0.0f));
+
+        // Dynamic Circle-AABB momentum conservation
+        PhysicsWorld dynamicMixedWorld;
+        dynamicMixedWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        RigidBody dynBall(1.0f, Vector2(0.0f, 0.0f), 0.5f, 0.4f);
+        RigidBody dynBox(2.0f, Vector2(1.2f, 0.3f), AABBCollider(0.8f, 0.8f), 0.4f);
+        dynBall.setVelocity(Vector2(3.0f, 0.0f));
+        dynBox.setVelocity(Vector2(-1.0f, 0.0f));
+
+        dynamicMixedWorld.addBody(&dynBall);
+        dynamicMixedWorld.addBody(&dynBox);
+
+        const float initialPx =
+            dynBall.getMass() * dynBall.getVelocity().x +
+            dynBox.getMass() * dynBox.getVelocity().x;
+
+        dynamicMixedWorld.update(1.0f / 60.0f);
+
+        const float finalPx =
+            dynBall.getMass() * dynBall.getVelocity().x +
+            dynBox.getMass() * dynBox.getVelocity().x;
+
+        assert(nearlyEqual(finalPx, initialPx));
+        assert(dynBall.getVelocity().x < 3.0f);
+        assert(dynBox.getVelocity().x > -1.0f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

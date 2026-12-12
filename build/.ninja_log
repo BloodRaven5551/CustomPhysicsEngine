@@ -164,3 +164,14 @@
 165	3255	8187553665510792	CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PhysicsWorld.cpp.obj	26caa0ccaffb2cfc
 2102	3370	8187553684873710	CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/ContactSolver.cpp.obj	c50ae37cca6cf887
 3370	3910	8187553697549886	PhysicsDiagnosticsTests.exe	9cb28f5df026dd79
+188	6207	8187559292943179	CMakeFiles/PhysicsWorldTests.dir/tests/PhysicsWorldTests.cpp.obj	3bb9afd56fb68b3
+202	6293	8187559293083239	CMakeFiles/PhysicsWorldTests.dir/src/Physics/PhysicsWorld.cpp.obj	7e91257471eecd65
+119	6307	8187559292247637	CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj	257cdf5a4e855b38
+221	6320	8187559293273162	CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PhysicsWorld.cpp.obj	26caa0ccaffb2cfc
+6321	7109	8187559354266726	PhysicsDiagnosticsTests.exe	9cb28f5df026dd79
+6293	7110	8187559353991905	PhysicsWorldTests.exe	5323882718a93c79
+6307	7110	8187559354133562	CustomPhysicsEngine.exe	ef426e33b86e9c8
+57	1616	8187559519135922	CMakeFiles/PhysicsWorldTests.dir/tests/PhysicsWorldTests.cpp.obj	3bb9afd56fb68b3
+1616	2018	8187559534710522	PhysicsWorldTests.exe	5323882718a93c79
+78	1555	8187559715250384	CMakeFiles/PhysicsWorldTests.dir/tests/PhysicsWorldTests.cpp.obj	3bb9afd56fb68b3
+1555	1885	8187559730022649	PhysicsWorldTests.exe	5323882718a93c79
