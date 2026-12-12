@@ -694,6 +694,49 @@ int main()
         assert(dynBox.getVelocity().x > -1.0f);
     }
 
+    // Test 18: Iterative position correction reduces stack penetration vs 1 pass
+    {
+        auto runTallBoxStack = [](int posIterations) -> float
+        {
+            PhysicsWorld world;
+            world.setGravity(Vector2(0.0f, 9.8f));
+            world.setPositionIterations(posIterations);
+
+            PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.0f, 0.8f, 0.6f);
+            world.addPlane(&floor);
+
+            std::vector<RigidBody> boxes;
+            boxes.reserve(6);
+            const AABBCollider boxShape(0.5f, 0.5f);
+            for (int i = 0; i < 6; ++i)
+            {
+                boxes.emplace_back(
+                    1.0f,
+                    Vector2(0.0f, 9.5f - static_cast<float>(i)),
+                    boxShape,
+                    0.0f
+                );
+                world.addBody(&boxes.back());
+            }
+
+            for (int step = 0; step < 180; ++step)
+            {
+                world.update(1.0f / 60.0f);
+            }
+
+            return world.getLastStepStats().maxPenetration;
+        };
+
+        const float singlePassPen = runTallBoxStack(1);
+        const float multiPassPen = runTallBoxStack(4);
+        const float eightPassPen = runTallBoxStack(8);
+
+        assert(multiPassPen < singlePassPen);
+        assert(eightPassPen < multiPassPen);
+        assert(multiPassPen < 0.02f);
+        assert(eightPassPen < 0.015f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

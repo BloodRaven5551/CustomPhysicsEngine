@@ -27,6 +27,7 @@ PhysicsWorld::PhysicsWorld()
       fixedTimeStep(1.0f / 60.0f),
       previousDeltaTime(0.0f),
       solverIterations(10),
+      positionIterations(4),
       warmStartingEnabled(true)
 {
 }
@@ -275,10 +276,31 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
 
-    // Correct positions once after velocity resolution.
-    for (Contact& contact : contacts)
+    // Iteratively correct positions while recomputing current overlaps.
+    for (int posIteration = 0; posIteration < positionIterations; posIteration++)
     {
-        ContactSolver::correctPosition(contact);
+        for (Contact& contact : contacts)
+        {
+            if (contact.bodyB != nullptr)
+            {
+                contact.collision = CollisionDetector::getCollisionInfo(
+                    *contact.bodyA,
+                    *contact.bodyB
+                );
+            }
+            else if (contact.plane != nullptr)
+            {
+                contact.collision = CollisionDetector::getPlaneCollisionInfo(
+                    *contact.bodyA,
+                    *contact.plane
+                );
+            }
+
+            if (contact.collision.isColliding)
+            {
+                ContactSolver::correctPosition(contact);
+            }
+        }
     }
 
     // Store active contact impulses and prune separated contacts.
@@ -321,6 +343,16 @@ void PhysicsWorld::setGravity(const Vector2& newGravity)
 void PhysicsWorld::setSolverIterations(int iterations)
 {
     solverIterations = std::max(iterations, 1);
+}
+
+void PhysicsWorld::setPositionIterations(int iterations)
+{
+    positionIterations = std::max(iterations, 1);
+}
+
+int PhysicsWorld::getPositionIterations() const
+{
+    return positionIterations;
 }
 
 void PhysicsWorld::setWarmStarting(bool enabled)

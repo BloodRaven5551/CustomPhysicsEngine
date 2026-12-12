@@ -44,6 +44,7 @@ private:
     float previousDeltaTime;
 
     int solverIterations;
+    int positionIterations;
     bool warmStartingEnabled;
 
 public:
@@ -76,6 +77,8 @@ public:
 
     void setGravity(const Vector2& gravity);
     void setSolverIterations(int iterations);
+    void setPositionIterations(int iterations);
+    int getPositionIterations() const;
     void setWarmStarting(bool enabled);
     bool isWarmStartingEnabled() const;
     const StepStats& getLastStepStats() const;
