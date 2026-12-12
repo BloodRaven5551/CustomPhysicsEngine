@@ -524,5 +524,78 @@ int main()
         assert(std::fabs(ball.getAngularVelocity()) > 0.001f);
     }
 
+    // Test AABB-AABB collision detection (overlap on X, overlap on Y, separated)
+    {
+        RigidBody boxA(1.0f, Vector2(0.0f, 0.0f), AABBCollider(1.0f, 1.0f));
+        RigidBody boxB(1.0f, Vector2(1.5f, 0.2f), AABBCollider(1.0f, 1.0f));
+
+        CollisionInfo hitX = CollisionDetector::getCollisionInfo(boxA, boxB);
+        assert(hitX.isColliding);
+        assert(nearlyEqual(hitX.normal.x, 1.0f));
+        assert(nearlyEqual(hitX.normal.y, 0.0f));
+        assert(nearlyEqual(hitX.penetration, 0.5f));
+        assert(nearlyEqual(hitX.contactPoint.x, 0.75f));
+
+        RigidBody boxC(1.0f, Vector2(0.2f, -1.6f), AABBCollider(1.0f, 1.0f));
+        CollisionInfo hitY = CollisionDetector::getCollisionInfo(boxA, boxC);
+        assert(hitY.isColliding);
+        assert(nearlyEqual(hitY.normal.x, 0.0f));
+        assert(nearlyEqual(hitY.normal.y, -1.0f));
+        assert(nearlyEqual(hitY.penetration, 0.4f));
+
+        RigidBody boxFar(1.0f, Vector2(3.0f, 0.0f), AABBCollider(1.0f, 1.0f));
+        CollisionInfo miss = CollisionDetector::getCollisionInfo(boxA, boxFar);
+        assert(!miss.isColliding);
+    }
+
+    // Test Circle-AABB and AABB-Circle symmetry, corner hit, and deep center overlap
+    {
+        RigidBody circle(1.0f, Vector2(0.0f, 0.0f), 1.0f);
+        RigidBody box(1.0f, Vector2(1.5f, 0.0f), AABBCollider(1.0f, 1.0f));
+
+        CollisionInfo circleFirst = CollisionDetector::getCollisionInfo(circle, box);
+        assert(circleFirst.isColliding);
+        assert(nearlyEqual(circleFirst.normal.x, 1.0f));
+        assert(nearlyEqual(circleFirst.normal.y, 0.0f));
+        assert(nearlyEqual(circleFirst.penetration, 0.5f));
+        assert(nearlyEqual(circleFirst.contactPoint.x, 0.5f));
+
+        CollisionInfo boxFirst = CollisionDetector::getCollisionInfo(box, circle);
+        assert(boxFirst.isColliding);
+        assert(nearlyEqual(boxFirst.normal.x, -1.0f));
+        assert(nearlyEqual(boxFirst.normal.y, 0.0f));
+        assert(nearlyEqual(boxFirst.penetration, 0.5f));
+
+        // Circle center inside AABB
+        RigidBody insideCircle(1.0f, Vector2(1.8f, 0.0f), 1.0f);
+        CollisionInfo insideHit = CollisionDetector::getCollisionInfo(insideCircle, box);
+        assert(insideHit.isColliding);
+        assert(nearlyEqual(insideHit.normal.x, -1.0f));
+        assert(nearlyEqual(insideHit.normal.y, 0.0f));
+        assert(nearlyEqual(insideHit.penetration, 1.7f));
+    }
+
+    // Test AABB-Plane collision detection (flat floor and 45-degree slope)
+    {
+        RigidBody box(1.0f, Vector2(0.0f, 4.2f), AABBCollider(1.0f, 1.0f));
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f);
+
+        CollisionInfo floorHit = CollisionDetector::getPlaneCollisionInfo(box, floor);
+        assert(floorHit.isColliding);
+        assert(nearlyEqual(floorHit.normal.x, 0.0f));
+        assert(nearlyEqual(floorHit.normal.y, -1.0f));
+        assert(nearlyEqual(floorHit.penetration, 0.2f));
+        assert(nearlyEqual(floorHit.contactPoint.x, 0.0f));
+        assert(nearlyEqual(floorHit.contactPoint.y, 5.0f));
+
+        const float invSqrt2 = 1.0f / std::sqrt(2.0f);
+        PlaneCollider slope(Vector2(invSqrt2, -invSqrt2), 0.0f);
+        RigidBody slopeBox(1.0f, Vector2(0.5f, -0.5f), AABBCollider(1.0f, 1.0f));
+        // signedDistance = (0.5 - (-0.5))/sqrt(2) = 1/sqrt(2); r_eff = 2/sqrt(2)
+        CollisionInfo slopeHit = CollisionDetector::getPlaneCollisionInfo(slopeBox, slope);
+        assert(slopeHit.isColliding);
+        assert(nearlyEqual(slopeHit.penetration, invSqrt2));
+    }
+
     return 0;
 }

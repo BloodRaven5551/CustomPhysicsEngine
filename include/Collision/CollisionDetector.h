@@ -25,7 +25,32 @@ public:
         const RigidBody& bodyB
     );
 
+    static CollisionInfo getAABBCollisionInfo(
+        const RigidBody& bodyA,
+        const RigidBody& bodyB
+    );
+
+    static CollisionInfo getCircleAABBCollisionInfo(
+        const RigidBody& circleBody,
+        const RigidBody& aabbBody
+    );
+
+    static CollisionInfo getCollisionInfo(
+        const RigidBody& bodyA,
+        const RigidBody& bodyB
+    );
+
     static CollisionInfo getCirclePlaneCollisionInfo(
+        const RigidBody& body,
+        const PlaneCollider& plane
+    );
+
+    static CollisionInfo getAABBPlaneCollisionInfo(
+        const RigidBody& body,
+        const PlaneCollider& plane
+    );
+
+    static CollisionInfo getPlaneCollisionInfo(
         const RigidBody& body,
         const PlaneCollider& plane
     );
