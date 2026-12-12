@@ -737,6 +737,29 @@ int main()
         assert(eightPassPen < 0.015f);
     }
 
+    // Test 19: Broad-phase culls distant pairs in PhysicsWorld
+    {
+        PhysicsWorld spreadWorld;
+        spreadWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        std::vector<RigidBody> bodies;
+        bodies.reserve(10);
+        for (int i = 0; i < 10; ++i)
+        {
+            bodies.emplace_back(
+                1.0f,
+                Vector2(static_cast<float>(i) * 5.0f, 0.0f),
+                0.5f
+            );
+            spreadWorld.addBody(&bodies.back());
+        }
+
+        spreadWorld.update(1.0f / 60.0f);
+        // 10*9/2 = 45 brute-force pairs; spaced 5 m apart -> 0 candidate pairs
+        assert(spreadWorld.getLastStepStats().broadPhasePairCount == 0);
+        assert(spreadWorld.getLastStepStats().activeContactCount == 0);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

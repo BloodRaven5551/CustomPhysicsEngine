@@ -1,0 +1,110 @@
+#include "Collision/BroadPhase.h"
+
+#include <algorithm>
+#include <functional>
+#include <utility>
+
+namespace
+{
+    struct SweepEntry
+    {
+        RigidBody* body = nullptr;
+        WorldAABB aabb{};
+    };
+}
+
+WorldAABB BroadPhase::computeBodyAABB(const RigidBody& body)
+{
+    const Vector2 pos = body.getPosition();
+
+    if (body.getColliderType() == ColliderType::AABB)
+    {
+        const AABBCollider& box = body.getAABBCollider();
+        return WorldAABB{
+            box.getMin(pos),
+            box.getMax(pos)
+        };
+    }
+
+    const float radius = body.getCollider().getRadius();
+    const Vector2 extent(radius, radius);
+
+    return WorldAABB{
+        pos - extent,
+        pos + extent
+    };
+}
+
+std::vector<BroadPhasePair> BroadPhase::findCandidatePairs(
+    const std::vector<RigidBody*>& bodies
+)
+{
+    std::vector<SweepEntry> entries;
+    entries.reserve(bodies.size());
+
+    for (RigidBody* body : bodies)
+    {
+        if (body != nullptr)
+        {
+            entries.push_back(SweepEntry{
+                body,
+                computeBodyAABB(*body)
+            });
+        }
+    }
+
+    std::sort(
+        entries.begin(),
+        entries.end(),
+        [](const SweepEntry& a, const SweepEntry& b)
+        {
+            if (a.aabb.min.x != b.aabb.min.x)
+            {
+                return a.aabb.min.x < b.aabb.min.x;
+            }
+            return std::less<const RigidBody*>{}(a.body, b.body);
+        }
+    );
+
+    std::vector<BroadPhasePair> pairs;
+
+    for (size_t i = 0; i < entries.size(); ++i)
+    {
+        const SweepEntry& entryA = entries[i];
+
+        for (size_t j = i + 1; j < entries.size(); ++j)
+        {
+            const SweepEntry& entryB = entries[j];
+
+            // Sorted by min.x: no remaining body can overlap entryA on X.
+            if (entryB.aabb.min.x > entryA.aabb.max.x)
+            {
+                break;
+            }
+
+            if (entryA.body->getInverseMass() == 0.0f &&
+                entryB.body->getInverseMass() == 0.0f)
+            {
+                continue;
+            }
+
+            if (entryA.aabb.max.y < entryB.aabb.min.y ||
+                entryB.aabb.max.y < entryA.aabb.min.y)
+            {
+                continue;
+            }
+
+            RigidBody* bodyA = entryA.body;
+            RigidBody* bodyB = entryB.body;
+
+            if (std::less<RigidBody*>{}(bodyB, bodyA))
+            {
+                std::swap(bodyA, bodyB);
+            }
+
+            pairs.push_back(BroadPhasePair{ bodyA, bodyB });
+        }
+    }
+
+    return pairs;
+}

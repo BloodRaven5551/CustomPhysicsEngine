@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "RotationalPhysicsTests.exe"
+			"path" : "PhysicsWorldTests.exe"
 		},
 		{
-			"path" : "RotationalPhysicsTests.pdb"
+			"path" : "PhysicsWorldTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 118,
+				"line" : 70,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 129,
+				"line" : 83,
 				"parent" : 0
 			}
 		]
@@ -77,11 +77,14 @@
 				3,
 				4,
 				5,
-				6
+				6,
+				7,
+				8,
+				9
 			]
 		}
 	],
-	"id" : "RotationalPhysicsTests::@6890427a1f51a3e7e1df",
+	"id" : "PhysicsWorldTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -97,8 +100,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "RotationalPhysicsTests",
-	"nameOnDisk" : "RotationalPhysicsTests.exe",
+	"name" : "PhysicsWorldTests",
+	"nameOnDisk" : "PhysicsWorldTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -116,7 +119,10 @@
 				3,
 				4,
 				5,
-				6
+				6,
+				7,
+				8,
+				9
 			]
 		}
 	],
@@ -129,27 +135,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/RotationalPhysicsTests.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Physics/RigidBody.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Physics/Material.cpp",
+			"path" : "tests/PhysicsWorldTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -169,7 +155,37 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Collision/PlaneCollider.cpp",
+			"path" : "src/Physics/Material.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/RigidBody.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/PhysicsWorld.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/BroadPhase.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -190,6 +206,26 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Collision/CollisionResolver.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/PlaneCollider.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/ContactSolver.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

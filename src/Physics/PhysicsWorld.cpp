@@ -6,6 +6,7 @@
 #include <functional>
 #include <utility>
 
+#include "Collision/BroadPhase.h"
 #include "Collision/CollisionDetector.h"
 #include "Collision/ContactSolver.h"
 
@@ -143,40 +144,26 @@ void PhysicsWorld::update(float deltaTime)
     // Collect all contacts for this physics step.
     std::vector<Contact> contacts;
 
-    // Body-body contacts.
-    for (size_t i = 0; i < bodies.size(); i++)
+    // Broad-phase sweep-and-prune followed by narrow-phase body-body checks.
+    const std::vector<BroadPhasePair> candidatePairs =
+        BroadPhase::findCandidatePairs(bodies);
+
+    for (const BroadPhasePair& pair : candidatePairs)
     {
-        for (size_t j = i + 1; j < bodies.size(); j++)
+        CollisionInfo collision =
+            CollisionDetector::getCollisionInfo(
+                *pair.bodyA,
+                *pair.bodyB
+            );
+
+        if (collision.isColliding)
         {
-            RigidBody* bodyA = bodies[i];
-            RigidBody* bodyB = bodies[j];
+            Contact contact;
+            contact.bodyA = pair.bodyA;
+            contact.bodyB = pair.bodyB;
+            contact.collision = collision;
 
-            if (bodyA->getInverseMass() == 0.0f &&
-                bodyB->getInverseMass() == 0.0f)
-            {
-                continue;
-            }
-
-            if (std::less<RigidBody*>{}(bodyB, bodyA))
-            {
-                std::swap(bodyA, bodyB);
-            }
-
-            CollisionInfo collision =
-                CollisionDetector::getCollisionInfo(
-                    *bodyA,
-                    *bodyB
-                );
-
-            if (collision.isColliding)
-            {
-                Contact contact;
-                contact.bodyA = bodyA;
-                contact.bodyB = bodyB;
-                contact.collision = collision;
-
-                contacts.push_back(contact);
-            }
+            contacts.push_back(contact);
         }
     }
 
@@ -217,6 +204,7 @@ void PhysicsWorld::update(float deltaTime)
 
     // Prepare contacts and restore cached impulses for warm starting.
     StepStats stepStats;
+    stepStats.broadPhasePairCount = candidatePairs.size();
     stepStats.activeContactCount = contacts.size();
     stepStats.lastTimeStep = deltaTime;
     stepStats.solverIterationsUsed = solverIterations;

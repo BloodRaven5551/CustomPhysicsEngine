@@ -138,6 +138,8 @@ void printDiagnostics(
     std::cout << "Maximum Angular Speed: "
               << PhysicsDiagnostics::getMaximumAngularSpeed(bodies)
               << " rad/s\n";
+    std::cout << "Broad-Phase Candidate Pairs: "
+              << stats.broadPhasePairCount << "\n";
     std::cout << "Active Contacts: "
               << stats.activeContactCount
               << " (Warm-Started: " << stats.warmStartedContactCount << ")\n";

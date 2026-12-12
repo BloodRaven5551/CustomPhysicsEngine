@@ -2,6 +2,7 @@
 #include <cassert>
 #include <cmath>
 
+#include "Collision/BroadPhase.h"
 #include "Collision/CollisionDetector.h"
 #include "Collision/CollisionResolver.h"
 
@@ -595,6 +596,54 @@ int main()
         CollisionInfo slopeHit = CollisionDetector::getPlaneCollisionInfo(slopeBox, slope);
         assert(slopeHit.isColliding);
         assert(nearlyEqual(slopeHit.penetration, invSqrt2));
+    }
+
+    // Test BroadPhase Sweep-and-Prune pruning, touching pairs, and brute-force equivalence
+    {
+        RigidBody b0(1.0f, Vector2(0.0f, 0.0f), 0.5f);
+        RigidBody b1(1.0f, Vector2(0.8f, 0.0f), 0.5f);
+        RigidBody b2(1.0f, Vector2(5.0f, 0.0f), AABBCollider(0.5f, 0.5f));
+        RigidBody b3(1.0f, Vector2(5.4f, 0.6f), 0.5f);
+        RigidBody b4(1.0f, Vector2(0.2f, 4.0f), 0.5f); // Shares X with b0/b1, separated in Y
+        RigidBody s0(0.0f, Vector2(20.0f, 0.0f), AABBCollider(1.0f, 1.0f));
+        RigidBody s1(0.0f, Vector2(20.5f, 0.0f), AABBCollider(1.0f, 1.0f)); // Static-static skipped
+
+        std::vector<RigidBody*> bodies{ &b4, &s1, &b2, &b0, &b3, &b1, &s0 };
+
+        const std::vector<BroadPhasePair> pairs =
+            BroadPhase::findCandidatePairs(bodies);
+
+        // Out of 21 unordered pairs, only (b0, b1) and (b2, b3) overlap in both X and Y.
+        assert(pairs.size() == 2);
+
+        // Brute-force equivalence check on all dynamic/mixed pairs:
+        std::size_t bruteForceColliding = 0;
+        for (size_t i = 0; i < bodies.size(); ++i)
+        {
+            for (size_t j = i + 1; j < bodies.size(); ++j)
+            {
+                if (bodies[i]->getInverseMass() == 0.0f &&
+                    bodies[j]->getInverseMass() == 0.0f)
+                {
+                    continue;
+                }
+                if (CollisionDetector::getCollisionInfo(*bodies[i], *bodies[j]).isColliding)
+                {
+                    bruteForceColliding++;
+                }
+            }
+        }
+
+        std::size_t broadPhaseColliding = 0;
+        for (const BroadPhasePair& pair : pairs)
+        {
+            if (CollisionDetector::getCollisionInfo(*pair.bodyA, *pair.bodyB).isColliding)
+            {
+                broadPhaseColliding++;
+            }
+        }
+
+        assert(broadPhaseColliding == bruteForceColliding);
     }
 
     return 0;

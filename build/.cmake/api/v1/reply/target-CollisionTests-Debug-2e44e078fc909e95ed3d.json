@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "PhysicsDiagnosticsTests.exe"
+			"path" : "CollisionTests.exe"
 		},
 		{
-			"path" : "PhysicsDiagnosticsTests.pdb"
+			"path" : "CollisionTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 163,
+				"line" : 91,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 176,
+				"line" : 102,
 				"parent" : 0
 			}
 		]
@@ -78,12 +78,11 @@
 				4,
 				5,
 				6,
-				7,
-				8
+				7
 			]
 		}
 	],
-	"id" : "PhysicsDiagnosticsTests::@6890427a1f51a3e7e1df",
+	"id" : "CollisionTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -99,8 +98,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "PhysicsDiagnosticsTests",
-	"nameOnDisk" : "PhysicsDiagnosticsTests.exe",
+	"name" : "CollisionTests",
+	"nameOnDisk" : "CollisionTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -119,8 +118,7 @@
 				4,
 				5,
 				6,
-				7,
-				8
+				7
 			]
 		}
 	],
@@ -133,7 +131,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/PhysicsDiagnosticsTests.cpp",
+			"path" : "tests/CollisionTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -173,27 +171,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Physics/PhysicsWorld.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Physics/PhysicsDiagnostics.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/PlaneCollider.cpp",
+			"path" : "src/Collision/BroadPhase.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -213,7 +191,17 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Collision/ContactSolver.cpp",
+			"path" : "src/Collision/CollisionResolver.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/PlaneCollider.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

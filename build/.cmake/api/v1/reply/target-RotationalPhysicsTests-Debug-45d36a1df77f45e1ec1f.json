@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "PhysicsWorldTests.exe"
+			"path" : "RotationalPhysicsTests.exe"
 		},
 		{
-			"path" : "PhysicsWorldTests.pdb"
+			"path" : "RotationalPhysicsTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 69,
+				"line" : 121,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 81,
+				"line" : 132,
 				"parent" : 0
 			}
 		]
@@ -77,13 +77,11 @@
 				3,
 				4,
 				5,
-				6,
-				7,
-				8
+				6
 			]
 		}
 	],
-	"id" : "PhysicsWorldTests::@6890427a1f51a3e7e1df",
+	"id" : "RotationalPhysicsTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -99,8 +97,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "PhysicsWorldTests",
-	"nameOnDisk" : "PhysicsWorldTests.exe",
+	"name" : "RotationalPhysicsTests",
+	"nameOnDisk" : "RotationalPhysicsTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -118,9 +116,7 @@
 				3,
 				4,
 				5,
-				6,
-				7,
-				8
+				6
 			]
 		}
 	],
@@ -133,27 +129,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/PhysicsWorldTests.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Math/Vector2.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Physics/Material.cpp",
+			"path" : "tests/RotationalPhysicsTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -173,7 +149,27 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Physics/PhysicsWorld.cpp",
+			"path" : "src/Physics/Material.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Math/Vector2.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/PlaneCollider.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -194,26 +190,6 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Collision/CollisionResolver.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/PlaneCollider.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/ContactSolver.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

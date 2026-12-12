@@ -50,6 +50,7 @@ private:
 public:
     struct StepStats
     {
+        std::size_t broadPhasePairCount = 0;
         std::size_t activeContactCount = 0;
         std::size_t warmStartedContactCount = 0;
         float maxPenetration = 0.0f;
