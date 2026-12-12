@@ -675,5 +675,93 @@ int main()
         assert(nearlyEqual(rectBounds.max.y, 2.0f));
     }
 
+    // Test Circle-OBB and OBB-Circle detection (45-deg rotated box)
+    {
+        const float pi = std::acos(-1.0f);
+        const float invSqrt2 = 1.0f / std::sqrt(2.0f);
+        RigidBody diamond(
+            1.0f,
+            Vector2(0.0f, 0.0f),
+            OBBCollider(1.0f, 1.0f),
+            pi * 0.25f
+        );
+        // Flat face at 45 deg is distance 1.0 from origin along (invSqrt2, invSqrt2)
+        RigidBody ball(1.0f, Vector2(1.4f * invSqrt2, 1.4f * invSqrt2), 0.5f);
+
+        CollisionInfo hit = CollisionDetector::getCollisionInfo(ball, diamond);
+        assert(hit.isColliding);
+        assert(nearlyEqual(hit.normal.x, -invSqrt2));
+        assert(nearlyEqual(hit.normal.y, -invSqrt2));
+        assert(nearlyEqual(hit.penetration, 0.1f));
+
+        CollisionInfo revHit = CollisionDetector::getCollisionInfo(diamond, ball);
+        assert(revHit.isColliding);
+        assert(nearlyEqual(revHit.normal.x, invSqrt2));
+        assert(nearlyEqual(revHit.normal.y, invSqrt2));
+    }
+
+    // Test OBB-Plane detection (45-deg tilted square on horizontal floor)
+    {
+        const float pi = std::acos(-1.0f);
+        const float sqrt2 = std::sqrt(2.0f);
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f);
+        // Deepest corner reaches y = center.y + sqrt2 -> at y = 3.7, deepest = 5.1142 -> pen ~ 0.1142
+        RigidBody tiltedBox(
+            1.0f,
+            Vector2(2.0f, 3.7f),
+            OBBCollider(1.0f, 1.0f),
+            pi * 0.25f
+        );
+
+        CollisionInfo hit = CollisionDetector::getPlaneCollisionInfo(tiltedBox, floor);
+        assert(hit.isColliding);
+        assert(nearlyEqual(hit.normal.x, 0.0f));
+        assert(nearlyEqual(hit.normal.y, -1.0f));
+        assert(nearlyEqual(hit.penetration, sqrt2 - 1.3f));
+        assert(nearlyEqual(hit.contactPoint.x, 2.0f));
+        assert(nearlyEqual(hit.contactPoint.y, 5.0f));
+    }
+
+    // Test OBB-OBB SAT (separated, rotated diamond vs AABB, and tilted corner hit)
+    {
+        const float pi = std::acos(-1.0f);
+        const float invSqrt2 = 1.0f / std::sqrt(2.0f);
+        RigidBody diamond(
+            1.0f,
+            Vector2(0.0f, 0.0f),
+            OBBCollider(1.0f, 1.0f),
+            pi * 0.25f
+        );
+
+        // Two 45-deg squares aligned along 45 deg diagonal: center dist = 1.8 -> pen = 2.0 - 1.8 = 0.2
+        RigidBody diamond2(
+            1.0f,
+            Vector2(1.8f * invSqrt2, 1.8f * invSqrt2),
+            OBBCollider(1.0f, 1.0f),
+            pi * 0.25f
+        );
+        CollisionInfo obbHit = CollisionDetector::getCollisionInfo(diamond, diamond2);
+        assert(obbHit.isColliding);
+        assert(nearlyEqual(obbHit.normal.x, invSqrt2));
+        assert(nearlyEqual(obbHit.normal.y, invSqrt2));
+        assert(nearlyEqual(obbHit.penetration, 0.2f));
+
+        // Separated only on rotated axis: at (1.5, 1.5), AABB would overlap (1.5 < 1.414+1),
+        // but diamond face distance is 1.0 along (invSqrt2, invSqrt2) and (1.5,1.5) projects to 2.121
+        RigidBody cornerBox(1.0f, Vector2(1.8f, 1.8f), AABBCollider(0.5f, 0.5f));
+        // On 45-deg axis: proj(center) = 3.6*invSqrt2 = 2.5456; rA = 1.0, rB = 1.0*invSqrt2 = 0.7071 -> separated!
+        CollisionInfo satSeparated = CollisionDetector::getCollisionInfo(diamond, cornerBox);
+        assert(!satSeparated.isColliding);
+
+        // AABB-OBB touching corner hit
+        RigidBody hitBox(1.0f, Vector2(2.0f, 0.0f), AABBCollider(0.8f, 0.8f));
+        // Along X: diamond extent is sqrt(2) ~ 1.4142, hitBox extent is 0.8 -> sum 2.2142 > 2.0
+        CollisionInfo aabbObbHit = CollisionDetector::getCollisionInfo(diamond, hitBox);
+        assert(aabbObbHit.isColliding);
+        assert(nearlyEqual(aabbObbHit.normal.x, 1.0f));
+        assert(nearlyEqual(aabbObbHit.normal.y, 0.0f));
+        assert(nearlyEqual(aabbObbHit.penetration, std::sqrt(2.0f) + 0.8f - 2.0f));
+    }
+
     return 0;
 }
