@@ -1,9 +1,9 @@
-Vector2Tests 83 0.000367118
-RigidBodyTests 80 0.000329471
-PhysicsWorldTests 74 0.00140203
-CollisionTests 66 0.000401026
-MaterialTests 47 0.000666632
-RotationalPhysicsTests 38 0.000712818
-ContactSolverTests 15 0.00168819
-PhysicsDiagnosticsTests 2 0.0520409
+Vector2Tests 84 0.000402199
+RigidBodyTests 81 0.00145585
+PhysicsWorldTests 75 0.00181263
+CollisionTests 67 0.00157648
+MaterialTests 48 0.000837565
+RotationalPhysicsTests 39 0.00294087
+ContactSolverTests 16 0.00996874
+PhysicsDiagnosticsTests 3 0.0508815
 ---

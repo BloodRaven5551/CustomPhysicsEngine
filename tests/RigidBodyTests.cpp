@@ -133,6 +133,50 @@ int main()
 
     assert(negativeDampingRejected);
 
+    // Test 11: AABB collider dimensions and bounds.
+    AABBCollider box(1.5f, 0.75f);
+    assert(nearlyEqual(box.getHalfWidth(), 1.5f));
+    assert(nearlyEqual(box.getHalfHeight(), 0.75f));
+    assert(nearlyEqual(box.getWidth(), 3.0f));
+    assert(nearlyEqual(box.getHeight(), 1.5f));
+
+    const Vector2 boxMin = box.getMin(Vector2(2.0f, 4.0f));
+    const Vector2 boxMax = box.getMax(Vector2(2.0f, 4.0f));
+    assert(nearlyEqual(boxMin.x, 0.5f));
+    assert(nearlyEqual(boxMin.y, 3.25f));
+    assert(nearlyEqual(boxMax.x, 3.5f));
+    assert(nearlyEqual(boxMax.y, 4.75f));
+
+    // Test 12: Non-positive AABB half-extents throw std::invalid_argument.
+    bool invalidAABBRejected = false;
+    try
+    {
+        AABBCollider invalidBox(0.0f, 1.0f);
+    }
+    catch (const std::invalid_argument&)
+    {
+        invalidAABBRejected = true;
+    }
+    assert(invalidAABBRejected);
+
+    // Test 13: RigidBody with AABB collider defaults to locked rotation.
+    RigidBody circleBody(1.0f, Vector2(0.0f, 0.0f), 0.5f);
+    assert(circleBody.getColliderType() == ColliderType::Circle);
+
+    RigidBody aabbBody(2.0f, Vector2(1.0f, 2.0f), box, 0.3f);
+    assert(aabbBody.getColliderType() == ColliderType::AABB);
+    assert(nearlyEqual(aabbBody.getAABBCollider().getHalfWidth(), 1.5f));
+    assert(nearlyEqual(aabbBody.getAABBCollider().getHalfHeight(), 0.75f));
+    assert(nearlyEqual(aabbBody.getInverseMass(), 0.5f));
+    assert(nearlyEqual(aabbBody.getInverseMomentOfInertia(), 0.0f));
+    assert(nearlyEqual(aabbBody.getRestitution(), 0.3f));
+
+    aabbBody.applyForceAtPoint(Vector2(0.0f, 10.0f), Vector2(2.5f, 2.0f));
+    aabbBody.update(1.0f);
+    assert(nearlyEqual(aabbBody.getVelocity().y, 5.0f));
+    assert(nearlyEqual(aabbBody.getAngularVelocity(), 0.0f));
+    assert(nearlyEqual(aabbBody.getRotation(), 0.0f));
+
     std::cout << "All RigidBody tests passed!" << std::endl;
 
     return 0;

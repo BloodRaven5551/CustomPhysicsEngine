@@ -2,8 +2,15 @@
 #pragma once
 
 #include "Math/Vector2.h"
+#include "Collision/AABBCollider.h"
 #include "Collision/CircleCollider.h"
 #include "Physics/Material.h"
+
+enum class ColliderType
+{
+    Circle,
+    AABB
+};
 
 class RigidBody
 {
@@ -31,13 +38,22 @@ private:
 
     Material material;
 
+    ColliderType colliderType;
     CircleCollider collider;
+    AABBCollider aabbCollider;
 
 public:
     RigidBody(
         float mass,
         Vector2 position,
         float radius = 0.4f,
+        float restitution = 0.2f
+    );
+
+    RigidBody(
+        float mass,
+        Vector2 position,
+        const AABBCollider& aabb,
         float restitution = 0.2f
     );
 
@@ -87,6 +103,11 @@ public:
 
     void setRestitution(float restitution);
 
+    ColliderType getColliderType() const;
+
     CircleCollider& getCollider();
     const CircleCollider& getCollider() const;
+
+    AABBCollider& getAABBCollider();
+    const AABBCollider& getAABBCollider() const;
 };

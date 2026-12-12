@@ -33,7 +33,42 @@ RigidBody::RigidBody(
       linearDamping(0.0f),
       angularDamping(0.0f),
       material(restitution),
-      collider(radius)
+      colliderType(ColliderType::Circle),
+      collider(radius),
+      aabbCollider(0.5f, 0.5f)
+{
+    if (mass < 0.0f)
+    {
+        throw std::invalid_argument(
+            "Mass cannot be negative"
+        );
+    }
+}
+
+RigidBody::RigidBody(
+    float mass,
+    Vector2 position,
+    const AABBCollider& aabb,
+    float restitution
+)
+    : position(position),
+      velocity(0.0f, 0.0f),
+      acceleration(0.0f, 0.0f),
+      force(0.0f, 0.0f),
+      mass(mass),
+      inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      rotation(0.0f),
+      angularVelocity(0.0f),
+      angularAcceleration(0.0f),
+      torque(0.0f),
+      momentOfInertia(0.0f),
+      inverseMomentOfInertia(0.0f),
+      linearDamping(0.0f),
+      angularDamping(0.0f),
+      material(restitution),
+      colliderType(ColliderType::AABB),
+      collider(0.5f),
+      aabbCollider(aabb)
 {
     if (mass < 0.0f)
     {
@@ -196,6 +231,11 @@ void RigidBody::setRestitution(float restitution)
     material.setRestitution(restitution);
 }
 
+ColliderType RigidBody::getColliderType() const
+{
+    return colliderType;
+}
+
 CircleCollider& RigidBody::getCollider()
 {
     return collider;
@@ -204,6 +244,16 @@ CircleCollider& RigidBody::getCollider()
 const CircleCollider& RigidBody::getCollider() const
 {
     return collider;
+}
+
+AABBCollider& RigidBody::getAABBCollider()
+{
+    return aabbCollider;
+}
+
+const AABBCollider& RigidBody::getAABBCollider() const
+{
+    return aabbCollider;
 }
 
 void RigidBody::applyForceAtPoint(
