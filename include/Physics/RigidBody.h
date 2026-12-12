@@ -4,12 +4,14 @@
 #include "Math/Vector2.h"
 #include "Collision/AABBCollider.h"
 #include "Collision/CircleCollider.h"
+#include "Collision/OBBCollider.h"
 #include "Physics/Material.h"
 
 enum class ColliderType
 {
     Circle,
-    AABB
+    AABB,
+    OBB
 };
 
 class RigidBody
@@ -41,6 +43,7 @@ private:
     ColliderType colliderType;
     CircleCollider collider;
     AABBCollider aabbCollider;
+    OBBCollider obbCollider;
 
 public:
     RigidBody(
@@ -54,6 +57,14 @@ public:
         float mass,
         Vector2 position,
         const AABBCollider& aabb,
+        float restitution = 0.2f
+    );
+
+    RigidBody(
+        float mass,
+        Vector2 position,
+        const OBBCollider& obb,
+        float rotation = 0.0f,
         float restitution = 0.2f
     );
 
@@ -110,4 +121,7 @@ public:
 
     AABBCollider& getAABBCollider();
     const AABBCollider& getAABBCollider() const;
+
+    OBBCollider& getOBBCollider();
+    const OBBCollider& getOBBCollider() const;
 };

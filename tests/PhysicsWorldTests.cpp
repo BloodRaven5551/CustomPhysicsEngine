@@ -1,5 +1,6 @@
 
 #include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <cassert>
 #include <cmath>
@@ -758,6 +759,127 @@ int main()
         // 10*9/2 = 45 brute-force pairs; spaced 5 m apart -> 0 candidate pairs
         assert(spreadWorld.getLastStepStats().broadPhasePairCount == 0);
         assert(spreadWorld.getLastStepStats().activeContactCount == 0);
+    }
+
+    // Test 20: 100-body mixed Circle + AABB multi-cluster stress test
+    {
+        PhysicsWorld stressWorld;
+        stressWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -20.0f, 0.1f, 0.8f, 0.6f);
+        PlaneCollider leftWall(Vector2(1.0f, 0.0f), -5.0f, 0.1f, 0.8f, 0.6f);
+        PlaneCollider rightWall(Vector2(-1.0f, 0.0f), -105.0f, 0.1f, 0.8f, 0.6f);
+
+        stressWorld.addPlane(&floor);
+        stressWorld.addPlane(&leftWall);
+        stressWorld.addPlane(&rightWall);
+
+        std::vector<RigidBody> bodies;
+        bodies.reserve(100);
+
+        const AABBCollider shelfShape(2.5f, 0.3f);
+        const AABBCollider crateShape(0.4f, 0.4f);
+
+        for (int cluster = 0; cluster < 10; ++cluster)
+        {
+            const float cx = 5.0f + static_cast<float>(cluster) * 10.0f;
+
+            // 1 static shelf
+            bodies.emplace_back(0.0f, Vector2(cx, 15.0f), shelfShape, 0.2f);
+
+            // 4 stacked crates on the shelf
+            for (int box = 0; box < 4; ++box)
+            {
+                bodies.emplace_back(
+                    1.0f,
+                    Vector2(cx - 0.8f, 14.3f - static_cast<float>(box) * 0.85f),
+                    crateShape,
+                    0.1f
+                );
+                bodies.back().getMaterial().setStaticFriction(0.8f);
+                bodies.back().getMaterial().setDynamicFriction(0.6f);
+            }
+
+            // 5 circles dropping onto the shelf and floor
+            for (int ball = 0; ball < 5; ++ball)
+            {
+                const float offsetX = (ball < 3)
+                    ? (0.6f + 0.75f * static_cast<float>(ball))
+                    : (3.2f + 0.8f * static_cast<float>(ball - 3));
+                const float startY = (ball < 3) ? 13.5f : 18.0f;
+                bodies.emplace_back(1.0f, Vector2(cx + offsetX, startY), 0.35f, 0.2f);
+                bodies.back().getMaterial().setStaticFriction(0.7f);
+                bodies.back().getMaterial().setDynamicFriction(0.5f);
+                bodies.back().getMaterial().setRollingResistance(0.05f);
+            }
+        }
+
+        for (RigidBody& body : bodies)
+        {
+            stressWorld.addBody(&body);
+        }
+
+        const auto start = std::chrono::steady_clock::now();
+        for (int step = 0; step < 180; ++step)
+        {
+            stressWorld.update(1.0f / 60.0f);
+        }
+        const auto end = std::chrono::steady_clock::now();
+        const double elapsedMs =
+            std::chrono::duration<double, std::milli>(end - start).count();
+
+        const PhysicsWorld::StepStats& stats = stressWorld.getLastStepStats();
+
+        std::cout << "[100-body stress test] 180 steps in " << elapsedMs << " ms | "
+                  << "BroadPhase pairs: " << stats.broadPhasePairCount << "/4950 | "
+                  << "Active contacts: " << stats.activeContactCount
+                  << " (Warm-started: " << stats.warmStartedContactCount << ") | "
+                  << "Max pen: " << stats.maxPenetration << " m\n";
+
+        for (const RigidBody& body : bodies)
+        {
+            assert(std::isfinite(body.getPosition().x));
+            assert(std::isfinite(body.getPosition().y));
+            assert(std::isfinite(body.getVelocity().x));
+            assert(std::isfinite(body.getVelocity().y));
+        }
+
+        assert(stats.broadPhasePairCount < 250);
+        assert(stats.activeContactCount > 50);
+        assert(stats.maxPenetration < 0.025f);
+    }
+
+    // Test 21: Elastic/restitution stack does not trigger spurious warm-start bounce
+    {
+        PhysicsWorld stackWorld;
+        stackWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody shelf(0.0f, Vector2(5.5f, 7.8f), AABBCollider(2.4f, 0.35f), 0.3f);
+        stackWorld.addBody(&shelf);
+
+        std::vector<RigidBody> crates;
+        crates.reserve(3);
+        const AABBCollider crateShape(0.6f, 0.5f);
+        for (int i = 0; i < 3; ++i)
+        {
+            crates.emplace_back(
+                1.5f,
+                Vector2(5.0f, 6.95f - static_cast<float>(i) * 1.0f),
+                crateShape,
+                0.2f
+            );
+            stackWorld.addBody(&crates.back());
+        }
+
+        for (int step = 0; step < 180; ++step)
+        {
+            stackWorld.update(1.0f / 60.0f);
+        }
+
+        for (const RigidBody& crate : crates)
+        {
+            assert(crate.getVelocity().magnitude() < 0.001f);
+        }
     }
 
     std::cout << "All extended PhysicsWorld tests passed!\n";

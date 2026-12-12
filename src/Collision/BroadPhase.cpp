@@ -1,6 +1,7 @@
 #include "Collision/BroadPhase.h"
 
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <utility>
 
@@ -23,6 +24,23 @@ WorldAABB BroadPhase::computeBodyAABB(const RigidBody& body)
         return WorldAABB{
             box.getMin(pos),
             box.getMax(pos)
+        };
+    }
+
+    if (body.getColliderType() == ColliderType::OBB)
+    {
+        const OBBCollider& box = body.getOBBCollider();
+        const float cosTheta = std::fabs(std::cos(body.getRotation()));
+        const float sinTheta = std::fabs(std::sin(body.getRotation()));
+
+        const Vector2 extent(
+            box.getHalfWidth() * cosTheta + box.getHalfHeight() * sinTheta,
+            box.getHalfWidth() * sinTheta + box.getHalfHeight() * cosTheta
+        );
+
+        return WorldAABB{
+            pos - extent,
+            pos + extent
         };
     }
 

@@ -177,6 +177,46 @@ int main()
     assert(nearlyEqual(aabbBody.getAngularVelocity(), 0.0f));
     assert(nearlyEqual(aabbBody.getRotation(), 0.0f));
 
+    // Test 14: OBBCollider dimensions, validation, and rotated vertices.
+    OBBCollider obb(2.0f, 1.0f);
+    assert(nearlyEqual(obb.getWidth(), 4.0f));
+    assert(nearlyEqual(obb.getHeight(), 2.0f));
+
+    bool invalidOBBRejected = false;
+    try
+    {
+        OBBCollider invalidOBB(1.0f, -0.5f);
+    }
+    catch (const std::invalid_argument&)
+    {
+        invalidOBBRejected = true;
+    }
+    assert(invalidOBBRejected);
+
+    const float halfPi = std::acos(-1.0f) * 0.5f;
+    const auto rotVerts = obb.getVertices(Vector2(0.0f, 0.0f), halfPi);
+    // At +90 deg, local +X (halfWidth=2) points along +Y, local +Y (halfHeight=1) points along -X
+    assert(nearlyEqual(rotVerts[0].x, 1.0f));
+    assert(nearlyEqual(rotVerts[0].y, -2.0f));
+
+    // Test 15: OBB RigidBody uses rectangle inertia I = (1/12)*m*(w^2 + h^2) and rotates.
+    // m = 6, w = 4 (hx = 2), h = 2 (hy = 1) -> I = (1/12)*6*(16 + 4) = 10
+    RigidBody obbBody(6.0f, Vector2(0.0f, 0.0f), obb, 0.0f, 0.4f);
+    assert(obbBody.getColliderType() == ColliderType::OBB);
+    assert(nearlyEqual(obbBody.getMomentOfInertia(), 10.0f));
+    assert(nearlyEqual(obbBody.getInverseMomentOfInertia(), 0.1f));
+
+    obbBody.applyForceAtPoint(Vector2(0.0f, 5.0f), Vector2(2.0f, 0.0f));
+    obbBody.update(1.0f);
+    // torque = 2 * 5 = 10 -> alpha = 1.0 rad/s^2 -> omega = 1.0 rad/s
+    assert(nearlyEqual(obbBody.getAngularVelocity(), 1.0f));
+    assert(nearlyEqual(obbBody.getRotation(), 1.0f));
+
+    RigidBody staticOBB(0.0f, Vector2(0.0f, 0.0f), obb, 0.25f);
+    assert(nearlyEqual(staticOBB.getMomentOfInertia(), 0.0f));
+    assert(nearlyEqual(staticOBB.getInverseMomentOfInertia(), 0.0f));
+    assert(nearlyEqual(staticOBB.getRotation(), 0.25f));
+
     std::cout << "All RigidBody tests passed!" << std::endl;
 
     return 0;

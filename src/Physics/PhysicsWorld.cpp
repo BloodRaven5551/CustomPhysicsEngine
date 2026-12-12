@@ -202,7 +202,8 @@ void PhysicsWorld::update(float deltaTime)
             ? (deltaTime / previousDeltaTime)
             : 1.0f;
 
-    // Prepare contacts and restore cached impulses for warm starting.
+    // Prepare all contacts before warm-starting so cached impulses applied to
+    // earlier contacts do not trigger spurious restitution on later contacts.
     StepStats stepStats;
     stepStats.broadPhasePairCount = candidatePairs.size();
     stepStats.activeContactCount = contacts.size();
@@ -224,8 +225,11 @@ void PhysicsWorld::update(float deltaTime)
             gravity,
             deltaTime
         );
+    }
 
-        if (warmStartingEnabled)
+    if (warmStartingEnabled)
+    {
+        for (Contact& contact : contacts)
         {
             const ContactKey key{
                 contact.bodyA,

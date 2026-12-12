@@ -646,5 +646,34 @@ int main()
         assert(broadPhaseColliding == bruteForceColliding);
     }
 
+    // Test BroadPhase rotated OBB world bounds
+    {
+        const float pi = std::acos(-1.0f);
+        RigidBody rotatedSquare(
+            1.0f,
+            Vector2(2.0f, 3.0f),
+            OBBCollider(1.0f, 1.0f),
+            pi * 0.25f
+        );
+        const WorldAABB squareBounds =
+            BroadPhase::computeBodyAABB(rotatedSquare);
+        const float diag = std::sqrt(2.0f);
+        assert(nearlyEqual(squareBounds.min.x, 2.0f - diag));
+        assert(nearlyEqual(squareBounds.max.x, 2.0f + diag));
+        assert(nearlyEqual(squareBounds.min.y, 3.0f - diag));
+        assert(nearlyEqual(squareBounds.max.y, 3.0f + diag));
+
+        RigidBody rotatedRect(
+            1.0f,
+            Vector2(0.0f, 0.0f),
+            OBBCollider(2.0f, 0.5f),
+            pi * 0.5f
+        );
+        const WorldAABB rectBounds =
+            BroadPhase::computeBodyAABB(rotatedRect);
+        assert(nearlyEqual(rectBounds.max.x, 0.5f));
+        assert(nearlyEqual(rectBounds.max.y, 2.0f));
+    }
+
     return 0;
 }

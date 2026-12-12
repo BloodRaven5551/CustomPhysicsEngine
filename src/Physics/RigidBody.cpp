@@ -35,7 +35,8 @@ RigidBody::RigidBody(
       material(restitution),
       colliderType(ColliderType::Circle),
       collider(radius),
-      aabbCollider(0.5f, 0.5f)
+      aabbCollider(0.5f, 0.5f),
+      obbCollider(0.5f, 0.5f)
 {
     if (mass < 0.0f)
     {
@@ -68,7 +69,56 @@ RigidBody::RigidBody(
       material(restitution),
       colliderType(ColliderType::AABB),
       collider(0.5f),
-      aabbCollider(aabb)
+      aabbCollider(aabb),
+      obbCollider(0.5f, 0.5f)
+{
+    if (mass < 0.0f)
+    {
+        throw std::invalid_argument(
+            "Mass cannot be negative"
+        );
+    }
+}
+
+RigidBody::RigidBody(
+    float mass,
+    Vector2 position,
+    const OBBCollider& obb,
+    float rotation,
+    float restitution
+)
+    : position(position),
+      velocity(0.0f, 0.0f),
+      acceleration(0.0f, 0.0f),
+      force(0.0f, 0.0f),
+      mass(mass),
+      inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      rotation(rotation),
+      angularVelocity(0.0f),
+      angularAcceleration(0.0f),
+      torque(0.0f),
+      momentOfInertia(
+          mass > 0.0f
+              ? (1.0f / 3.0f) * mass *
+                    (obb.getHalfWidth() * obb.getHalfWidth() +
+                     obb.getHalfHeight() * obb.getHalfHeight())
+              : 0.0f
+      ),
+      inverseMomentOfInertia(
+          mass > 0.0f
+              ? 1.0f /
+                    ((1.0f / 3.0f) * mass *
+                     (obb.getHalfWidth() * obb.getHalfWidth() +
+                      obb.getHalfHeight() * obb.getHalfHeight()))
+              : 0.0f
+      ),
+      linearDamping(0.0f),
+      angularDamping(0.0f),
+      material(restitution),
+      colliderType(ColliderType::OBB),
+      collider(0.5f),
+      aabbCollider(0.5f, 0.5f),
+      obbCollider(obb)
 {
     if (mass < 0.0f)
     {
@@ -254,6 +304,16 @@ AABBCollider& RigidBody::getAABBCollider()
 const AABBCollider& RigidBody::getAABBCollider() const
 {
     return aabbCollider;
+}
+
+OBBCollider& RigidBody::getOBBCollider()
+{
+    return obbCollider;
+}
+
+const OBBCollider& RigidBody::getOBBCollider() const
+{
+    return obbCollider;
 }
 
 void RigidBody::applyForceAtPoint(
