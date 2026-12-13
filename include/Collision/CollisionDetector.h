@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <array>
+
 #include "Physics/RigidBody.h"
 #include "Collision/PlaneCollider.h"
 
@@ -10,6 +12,12 @@ struct CollisionInfo
     Vector2 normal;
     float penetration;
     Vector2 contactPoint;
+};
+
+struct ContactManifold
+{
+    std::array<CollisionInfo, 2> points{};
+    int count = 0;
 };
 
 class CollisionDetector
@@ -50,6 +58,11 @@ public:
         const RigidBody& bodyB
     );
 
+    static ContactManifold getCollisionManifold(
+        const RigidBody& bodyA,
+        const RigidBody& bodyB
+    );
+
     static CollisionInfo getCirclePlaneCollisionInfo(
         const RigidBody& body,
         const PlaneCollider& plane
@@ -66,6 +79,11 @@ public:
     );
 
     static CollisionInfo getPlaneCollisionInfo(
+        const RigidBody& body,
+        const PlaneCollider& plane
+    );
+
+    static ContactManifold getPlaneCollisionManifold(
         const RigidBody& body,
         const PlaneCollider& plane
     );

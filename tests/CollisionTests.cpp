@@ -763,5 +763,26 @@ int main()
         assert(nearlyEqual(aabbObbHit.penetration, std::sqrt(2.0f) + 0.8f - 2.0f));
     }
 
+    // Test 2-point ContactManifold for flat OBB-Plane and OBB-AABB contacts
+    {
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f);
+        RigidBody flatOBB(1.0f, Vector2(0.0f, 4.61f), OBBCollider(0.65f, 0.4f), 0.0f);
+        const ContactManifold planeManifold =
+            CollisionDetector::getPlaneCollisionManifold(flatOBB, floor);
+
+        assert(planeManifold.count == 2);
+        assert(nearlyEqual(planeManifold.points[0].contactPoint.x, -0.65f));
+        assert(nearlyEqual(planeManifold.points[1].contactPoint.x, 0.65f));
+
+        RigidBody crate(1.0f, Vector2(0.0f, 5.5f), AABBCollider(0.6f, 0.5f));
+        const ContactManifold boxManifold =
+            CollisionDetector::getCollisionManifold(flatOBB, crate);
+
+        assert(boxManifold.count == 2);
+        // normal = (0, 1) -> tangent = (-1, 0), so points are ordered +0.6 then -0.6
+        assert(nearlyEqual(boxManifold.points[0].contactPoint.x, 0.6f));
+        assert(nearlyEqual(boxManifold.points[1].contactPoint.x, -0.6f));
+    }
+
     return 0;
 }

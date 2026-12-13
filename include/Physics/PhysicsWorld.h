@@ -16,6 +16,7 @@ private:
         const RigidBody* bodyA = nullptr;
         const RigidBody* bodyB = nullptr;
         const PlaneCollider* plane = nullptr;
+        int manifoldIndex = 0;
 
         bool operator==(const ContactKey& other) const = default;
     };

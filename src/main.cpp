@@ -1,5 +1,6 @@
 #define SDL_MAIN_HANDLED
 
+#include <array>
 #include <cmath>
 #include <iostream>
 #include <vector>
@@ -89,6 +90,47 @@ void drawAABB(
     SDL_RenderDrawRect(renderer, &rect);
 }
 
+void drawOBB(
+    SDL_Renderer* renderer,
+    const RigidBody& body,
+    float pixelsPerUnit,
+    Uint8 red,
+    Uint8 green,
+    Uint8 blue
+)
+{
+    const auto corners = body.getOBBCollider().getVertices(
+        body.getPosition(),
+        body.getRotation()
+    );
+
+    const SDL_Color fill{ red, green, blue, 255 };
+    std::array<SDL_Vertex, 4> verts{};
+    std::array<SDL_Point, 5> outline{};
+
+    for (size_t i = 0; i < 4; ++i)
+    {
+        const float px = corners[i].x * pixelsPerUnit;
+        const float py = corners[i].y * pixelsPerUnit;
+
+        verts[i].position = SDL_FPoint{ px, py };
+        verts[i].color = fill;
+        verts[i].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+
+        outline[i] = SDL_Point{
+            static_cast<int>(px),
+            static_cast<int>(py)
+        };
+    }
+    outline[4] = outline[0];
+
+    const int indices[6] = { 0, 1, 2, 0, 2, 3 };
+    SDL_RenderGeometry(renderer, nullptr, verts.data(), 4, indices, 6);
+
+    SDL_SetRenderDrawColor(renderer, 230, 235, 245, 255);
+    SDL_RenderDrawLines(renderer, outline.data(), 5);
+}
+
 void drawBody(
     SDL_Renderer* renderer,
     const RigidBody& body,
@@ -104,6 +146,19 @@ void drawBody(
         else
         {
             drawAABB(renderer, body, pixelsPerUnit, 240, 165, 80);
+        }
+        return;
+    }
+
+    if (body.getColliderType() == ColliderType::OBB)
+    {
+        if (body.getInverseMass() == 0.0f)
+        {
+            drawOBB(renderer, body, pixelsPerUnit, 110, 125, 145);
+        }
+        else
+        {
+            drawOBB(renderer, body, pixelsPerUnit, 90, 210, 140);
         }
         return;
     }
@@ -160,7 +215,7 @@ int main()
     }
 
     SDL_Window* window = SDL_CreateWindow(
-        "Custom Physics Engine - Circle & AABB Simulation",
+        "Custom Physics Engine - Circle, AABB & OBB Simulation",
         SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,
         1000,
@@ -201,9 +256,9 @@ int main()
     world.addPlane(&rightWall);
 
     std::vector<RigidBody> bodies;
-    bodies.reserve(12);
+    bodies.reserve(15);
 
-    // Static AABB platforms.
+    // Static AABB platform (left) and static tilted OBB ramp (right).
     bodies.emplace_back(
         0.0f,
         Vector2(5.5f, 7.8f),
@@ -212,10 +267,13 @@ int main()
     );
     bodies.emplace_back(
         0.0f,
-        Vector2(14.5f, 9.2f),
-        AABBCollider(2.2f, 0.35f),
+        Vector2(14.5f, 8.6f),
+        OBBCollider(2.8f, 0.3f),
+        -0.25f,
         0.3f
     );
+    bodies.back().getMaterial().setStaticFriction(0.7f);
+    bodies.back().getMaterial().setDynamicFriction(0.5f);
 
     // Vertical stack of 3 dynamic AABB crates on the left platform.
     const AABBCollider crateShape(0.6f, 0.5f);
@@ -231,7 +289,7 @@ int main()
         bodies.back().getMaterial().setDynamicFriction(0.6f);
     }
 
-    // Sliding crate on the floor.
+    // Sliding AABB crate on the floor.
     bodies.emplace_back(
         2.0f,
         Vector2(11.0f, 11.4f),
@@ -242,13 +300,34 @@ int main()
     bodies.back().getMaterial().setStaticFriction(0.5f);
     bodies.back().getMaterial().setDynamicFriction(0.3f);
 
-    // Circles dropping onto platform corners, crates, and floor.
+    // Dynamic rotating OBB boxes dropping onto the ramp, floor, and stack.
+    const OBBCollider obbBox(0.65f, 0.35f);
+    const float obbStartX[] = { 15.2f, 13.6f, 7.2f };
+    const float obbStartY[] = { 4.0f, 5.2f, 2.2f };
+    const float obbAngles[] = { 0.35f, -0.45f, 0.55f };
+
+    for (int i = 0; i < 3; ++i)
+    {
+        bodies.emplace_back(
+            1.2f,
+            Vector2(obbStartX[i], obbStartY[i]),
+            obbBox,
+            obbAngles[i],
+            0.2f
+        );
+        bodies.back().getMaterial().setStaticFriction(0.7f);
+        bodies.back().getMaterial().setDynamicFriction(0.5f);
+        bodies.back().setLinearDamping(0.05f);
+        bodies.back().setAngularDamping(0.3f);
+    }
+
+    // Circles dropping onto platform corners, ramp, crates, and floor.
     const Vector2 circlePositions[] = {
-        Vector2(7.6f, 2.5f),
+        Vector2(7.6f, 3.8f),
         Vector2(5.7f, 2.0f),
-        Vector2(12.6f, 3.0f),
-        Vector2(14.3f, 3.5f),
-        Vector2(15.8f, 5.0f),
+        Vector2(12.2f, 3.0f),
+        Vector2(14.8f, 2.5f),
+        Vector2(16.4f, 4.8f),
         Vector2(9.2f, 1.5f)
     };
 
@@ -262,8 +341,8 @@ int main()
         bodies.back().setAngularDamping(0.2f);
     }
 
-    bodies[6].setVelocity(Vector2(-1.2f, 0.0f));
-    bodies[8].setVelocity(Vector2(1.0f, 0.0f));
+    bodies[9].setVelocity(Vector2(-1.2f, 0.0f));
+    bodies[11].setVelocity(Vector2(1.0f, 0.0f));
 
     for (RigidBody& body : bodies)
     {

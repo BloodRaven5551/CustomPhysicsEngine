@@ -176,6 +176,34 @@ namespace
         };
     }
 
+    void sortManifoldByTangent(ContactManifold& manifold)
+    {
+        if (manifold.count != 2)
+        {
+            return;
+        }
+
+        const Vector2 n = manifold.points[0].normal;
+        const Vector2 tangent(-n.y, n.x);
+
+        if (manifold.points[1].contactPoint.dot(tangent) <
+            manifold.points[0].contactPoint.dot(tangent))
+        {
+            std::swap(manifold.points[0], manifold.points[1]);
+        }
+    }
+
+    ContactManifold makeSingleManifold(const CollisionInfo& info)
+    {
+        ContactManifold manifold;
+        if (info.isColliding)
+        {
+            manifold.points[0] = info;
+            manifold.count = 1;
+        }
+        return manifold;
+    }
+
     void buildFaceEdge(
         const BoxProxy& box,
         const Vector2& outwardNormal,
@@ -202,6 +230,69 @@ namespace
             outA = faceCenter - halfEdge;
             outB = faceCenter + halfEdge;
         }
+    }
+
+    ContactManifold detectBoxVsPlaneManifold(
+        const BoxProxy& box,
+        const PlaneCollider& plane
+    )
+    {
+        const Vector2 normal = plane.getNormal();
+        const float projX = box.axisX.dot(normal);
+        const float projY = box.axisY.dot(normal);
+
+        const float effectiveRadius =
+            box.halfExtents.x * std::fabs(projX) +
+            box.halfExtents.y * std::fabs(projY);
+
+        const float signedDistance =
+            box.center.dot(normal) - plane.getDistance();
+
+        if (signedDistance > effectiveRadius)
+        {
+            return {};
+        }
+
+        // Choose the box face most facing into the plane.
+        Vector2 incidentNormal;
+        if (std::fabs(projX) > std::fabs(projY))
+        {
+            incidentNormal = projX > 0.0f ? box.axisX * -1.0f : box.axisX;
+        }
+        else
+        {
+            incidentNormal = projY > 0.0f ? box.axisY * -1.0f : box.axisY;
+        }
+
+        Vector2 v0;
+        Vector2 v1;
+        buildFaceEdge(box, incidentNormal, v0, v1);
+
+        ContactManifold manifold;
+        const std::array<Vector2, 2> endpoints{ v0, v1 };
+
+        for (const Vector2& vertex : endpoints)
+        {
+            const float sd = vertex.dot(normal) - plane.getDistance();
+            if (sd <= 1e-5f)
+            {
+                manifold.points[manifold.count++] = {
+                    true,
+                    normal,
+                    std::max(-sd, 0.0f),
+                    vertex - normal * sd
+                };
+            }
+        }
+
+        if (manifold.count == 0)
+        {
+            manifold.points[0] = detectBoxVsPlane(box, plane);
+            manifold.count = manifold.points[0].isColliding ? 1 : 0;
+        }
+
+        sortManifoldByTangent(manifold);
+        return manifold;
     }
 
     std::array<Vector2, 2> clipSegmentToHalfSpace(
@@ -236,7 +327,7 @@ namespace
         return clipped;
     }
 
-    CollisionInfo detectBoxVsBoxSAT(
+    ContactManifold detectBoxVsBoxSATManifold(
         const BoxProxy& boxA,
         const BoxProxy& boxB
     )
@@ -271,10 +362,11 @@ namespace
 
             if (overlap < 0.0f)
             {
-                return noCollision();
+                return {};
             }
 
-            if (bestAxisIndex < 0 || overlap < minOverlap)
+            // Small bias prevents rapid switching between near-parallel box faces.
+            if (bestAxisIndex < 0 || overlap < minOverlap * 0.999f - 1e-5f)
             {
                 minOverlap = overlap;
                 bestAxisIndex = i;
@@ -310,15 +402,18 @@ namespace
             count
         );
 
+        ContactManifold manifold;
+
         if (count < 2)
         {
-            const Vector2 fallback = count == 1 ? clipped[0] : refCenter;
-            return {
+            manifold.points[0] = {
                 true,
                 bestNormal,
                 minOverlap,
-                fallback
+                count == 1 ? clipped[0] : refCenter
             };
+            manifold.count = 1;
+            return manifold;
         }
 
         clipped = clipSegmentToHalfSpace(
@@ -329,8 +424,6 @@ namespace
             count
         );
 
-        Vector2 contactSum(0.0f, 0.0f);
-        int validPoints = 0;
         const float refFaceOffset = refCenter.dot(refNormal);
 
         for (int i = 0; i < count; ++i)
@@ -338,23 +431,53 @@ namespace
             const float separation = clipped[i].dot(refNormal) - refFaceOffset;
             if (separation <= 1e-4f)
             {
-                // Midpoint between reference face and incident point.
-                contactSum += clipped[i] - refNormal * (0.5f * separation);
-                validPoints++;
+                manifold.points[manifold.count++] = {
+                    true,
+                    bestNormal,
+                    std::max(-separation, 0.0f),
+                    clipped[i] - refNormal * (0.5f * separation)
+                };
             }
         }
 
-        const Vector2 contactPoint =
-            validPoints > 0
-                ? contactSum / static_cast<float>(validPoints)
-                : refCenter;
+        if (manifold.count == 0)
+        {
+            manifold.points[0] = {
+                true,
+                bestNormal,
+                minOverlap,
+                refCenter
+            };
+            manifold.count = 1;
+        }
 
-        return {
-            true,
-            bestNormal,
-            minOverlap,
-            contactPoint
-        };
+        sortManifoldByTangent(manifold);
+        return manifold;
+    }
+
+    CollisionInfo detectBoxVsBoxSAT(
+        const BoxProxy& boxA,
+        const BoxProxy& boxB
+    )
+    {
+        const ContactManifold manifold = detectBoxVsBoxSATManifold(boxA, boxB);
+        if (manifold.count == 0)
+        {
+            return noCollision();
+        }
+        if (manifold.count == 1)
+        {
+            return manifold.points[0];
+        }
+
+        CollisionInfo combined = manifold.points[0];
+        combined.penetration = std::max(
+            manifold.points[0].penetration,
+            manifold.points[1].penetration
+        );
+        combined.contactPoint =
+            (manifold.points[0].contactPoint + manifold.points[1].contactPoint) * 0.5f;
+        return combined;
     }
 }
 
@@ -546,6 +669,29 @@ CollisionInfo CollisionDetector::getCollisionInfo(
     return detectBoxVsBoxSAT(makeBoxProxy(bodyA), makeBoxProxy(bodyB));
 }
 
+ContactManifold CollisionDetector::getCollisionManifold(
+    const RigidBody& bodyA,
+    const RigidBody& bodyB
+)
+{
+    const ColliderType typeA = bodyA.getColliderType();
+    const ColliderType typeB = bodyB.getColliderType();
+
+    if (typeA == ColliderType::Circle || typeB == ColliderType::Circle)
+    {
+        return makeSingleManifold(getCollisionInfo(bodyA, bodyB));
+    }
+
+    // Use 2-point SAT manifolds when either body is a rotating OBB;
+    // keep fast 1-point center contact for pure non-rotating AABB-AABB.
+    if (typeA == ColliderType::AABB && typeB == ColliderType::AABB)
+    {
+        return makeSingleManifold(getAABBCollisionInfo(bodyA, bodyB));
+    }
+
+    return detectBoxVsBoxSATManifold(makeBoxProxy(bodyA), makeBoxProxy(bodyB));
+}
+
 CollisionInfo CollisionDetector::getAABBPlaneCollisionInfo(
     const RigidBody& body,
     const PlaneCollider& plane
@@ -573,6 +719,19 @@ CollisionInfo CollisionDetector::getPlaneCollisionInfo(
     }
 
     return detectBoxVsPlane(makeBoxProxy(body), plane);
+}
+
+ContactManifold CollisionDetector::getPlaneCollisionManifold(
+    const RigidBody& body,
+    const PlaneCollider& plane
+)
+{
+    if (body.getColliderType() == ColliderType::OBB)
+    {
+        return detectBoxVsPlaneManifold(makeBoxProxy(body), plane);
+    }
+
+    return makeSingleManifold(getPlaneCollisionInfo(body, plane));
 }
 
 bool CollisionDetector::checkCircleCollision(

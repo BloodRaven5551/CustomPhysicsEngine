@@ -19,6 +19,8 @@ std::size_t PhysicsWorld::ContactKeyHash::operator()(
         0x9e3779b9U + (seed << 6U) + (seed >> 2U);
     seed ^= std::hash<const PlaneCollider*>{}(key.plane) +
         0x9e3779b9U + (seed << 6U) + (seed >> 2U);
+    seed ^= std::hash<int>{}(key.manifoldIndex) +
+        0x9e3779b9U + (seed << 6U) + (seed >> 2U);
     return seed;
 }
 
@@ -150,18 +152,19 @@ void PhysicsWorld::update(float deltaTime)
 
     for (const BroadPhasePair& pair : candidatePairs)
     {
-        CollisionInfo collision =
-            CollisionDetector::getCollisionInfo(
+        const ContactManifold manifold =
+            CollisionDetector::getCollisionManifold(
                 *pair.bodyA,
                 *pair.bodyB
             );
 
-        if (collision.isColliding)
+        for (int index = 0; index < manifold.count; ++index)
         {
             Contact contact;
             contact.bodyA = pair.bodyA;
             contact.bodyB = pair.bodyB;
-            contact.collision = collision;
+            contact.manifoldIndex = index;
+            contact.collision = manifold.points[index];
 
             contacts.push_back(contact);
         }
@@ -177,18 +180,19 @@ void PhysicsWorld::update(float deltaTime)
 
         for (PlaneCollider* plane : planes)
         {
-            CollisionInfo collision =
-                CollisionDetector::getPlaneCollisionInfo(
+            const ContactManifold manifold =
+                CollisionDetector::getPlaneCollisionManifold(
                     *body,
                     *plane
                 );
 
-            if (collision.isColliding)
+            for (int index = 0; index < manifold.count; ++index)
             {
                 Contact contact;
                 contact.bodyA = body;
                 contact.plane = plane;
-                contact.collision = collision;
+                contact.manifoldIndex = index;
+                contact.collision = manifold.points[index];
 
                 contacts.push_back(contact);
             }
@@ -234,7 +238,8 @@ void PhysicsWorld::update(float deltaTime)
             const ContactKey key{
                 contact.bodyA,
                 contact.bodyB,
-                contact.plane
+                contact.plane,
+                contact.manifoldIndex
             };
 
             const auto cached = contactCache.find(key);
@@ -273,24 +278,29 @@ void PhysicsWorld::update(float deltaTime)
     {
         for (Contact& contact : contacts)
         {
+            ContactManifold manifold;
             if (contact.bodyB != nullptr)
             {
-                contact.collision = CollisionDetector::getCollisionInfo(
+                manifold = CollisionDetector::getCollisionManifold(
                     *contact.bodyA,
                     *contact.bodyB
                 );
             }
             else if (contact.plane != nullptr)
             {
-                contact.collision = CollisionDetector::getPlaneCollisionInfo(
+                manifold = CollisionDetector::getPlaneCollisionManifold(
                     *contact.bodyA,
                     *contact.plane
                 );
             }
 
-            if (contact.collision.isColliding)
+            if (contact.manifoldIndex < manifold.count)
             {
-                ContactSolver::correctPosition(contact);
+                contact.collision = manifold.points[contact.manifoldIndex];
+                if (contact.collision.isColliding)
+                {
+                    ContactSolver::correctPosition(contact);
+                }
             }
         }
     }
@@ -307,7 +317,8 @@ void PhysicsWorld::update(float deltaTime)
             const ContactKey key{
                 contact.bodyA,
                 contact.bodyB,
-                contact.plane
+                contact.plane,
+                contact.manifoldIndex
             };
 
             nextCache[key] = CachedContactImpulse{

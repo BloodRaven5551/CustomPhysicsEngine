@@ -10,6 +10,8 @@ struct Contact
 
     const PlaneCollider* plane = nullptr;
 
+    int manifoldIndex = 0;
+
     CollisionInfo collision{};
 
     float accumulatedNormalImpulse = 0.0f;

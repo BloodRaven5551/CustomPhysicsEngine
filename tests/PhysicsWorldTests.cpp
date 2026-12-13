@@ -882,6 +882,156 @@ int main()
         }
     }
 
+    // Test 22: Tilted dynamic OBB tips back toward flat equilibrium on a floor
+    {
+        PhysicsWorld tipWorld;
+        tipWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.1f, 0.8f, 0.6f);
+        tipWorld.addPlane(&floor);
+
+        // Tilted +0.35 rad (~20 deg) above the floor; should rotate back toward 0 rad.
+        RigidBody box(
+            2.0f,
+            Vector2(0.0f, 9.2f),
+            OBBCollider(0.8f, 0.4f),
+            0.35f,
+            0.1f
+        );
+        box.getMaterial().setStaticFriction(0.8f);
+        box.getMaterial().setDynamicFriction(0.6f);
+        box.setAngularDamping(0.5f);
+        tipWorld.addBody(&box);
+
+        for (int step = 0; step < 240; ++step)
+        {
+            tipWorld.update(1.0f / 60.0f);
+        }
+
+        assert(std::fabs(box.getRotation()) < 0.08f);
+        assert(box.getPosition().y < 10.0f);
+    }
+
+    // Test 23: Off-center Circle-OBB collision imparts spin and conserves P & L
+    {
+        PhysicsWorld spinWorld;
+        spinWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        RigidBody box(
+            2.0f,
+            Vector2(0.0f, 0.0f),
+            OBBCollider(1.0f, 0.5f),
+            0.0f,
+            0.6f
+        );
+        // Place ball just above the right corner so penetration < slop
+        RigidBody ball(1.0f, Vector2(0.85f, -0.905f), 0.4f, 0.6f);
+        ball.setVelocity(Vector2(0.0f, 2.0f));
+
+        spinWorld.addBody(&box);
+        spinWorld.addBody(&ball);
+
+        const Vector2 initialP =
+            box.getVelocity() * box.getMass() +
+            ball.getVelocity() * ball.getMass();
+        const float initialL =
+            box.getPosition().cross(box.getVelocity() * box.getMass()) +
+            box.getMomentOfInertia() * box.getAngularVelocity() +
+            ball.getPosition().cross(ball.getVelocity() * ball.getMass()) +
+            ball.getMomentOfInertia() * ball.getAngularVelocity();
+
+        spinWorld.update(1.0f / 240.0f);
+
+        const Vector2 finalP =
+            box.getVelocity() * box.getMass() +
+            ball.getVelocity() * ball.getMass();
+        const float finalL =
+            box.getPosition().cross(box.getVelocity() * box.getMass()) +
+            box.getMomentOfInertia() * box.getAngularVelocity() +
+            ball.getPosition().cross(ball.getVelocity() * ball.getMass()) +
+            ball.getMomentOfInertia() * ball.getAngularVelocity();
+
+        assert(box.getAngularVelocity() > 0.1f);
+        assert(nearlyEqual(finalP.x, initialP.x));
+        assert(nearlyEqual(finalP.y, initialP.y));
+        assert(nearlyEqual(finalL, initialL));
+    }
+
+    // Test 24: Circle rolls down a static tilted OBB ramp
+    {
+        PhysicsWorld rampWorld;
+        rampWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        const float angle = 0.4f; // ~23 degrees
+        const Vector2 rampNormal = OBBCollider::getAxisY(angle) * -1.0f;
+        const Vector2 downRamp = OBBCollider::getAxisX(angle);
+
+        RigidBody ramp(
+            0.0f,
+            Vector2(0.0f, 5.0f),
+            OBBCollider(3.0f, 0.25f),
+            angle,
+            0.0f
+        );
+        ramp.getMaterial().setStaticFriction(0.8f);
+        ramp.getMaterial().setDynamicFriction(0.6f);
+
+        const float ballRadius = 0.4f;
+        const Vector2 startPos =
+            ramp.getPosition() - downRamp * 1.5f +
+            rampNormal * (0.25f + ballRadius);
+        RigidBody ball(1.0f, startPos, ballRadius, 0.0f);
+        ball.getMaterial().setStaticFriction(0.8f);
+        ball.getMaterial().setDynamicFriction(0.6f);
+
+        rampWorld.addBody(&ramp);
+        rampWorld.addBody(&ball);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            rampWorld.update(1.0f / 60.0f);
+        }
+
+        const float rampSpeed = ball.getVelocity().dot(downRamp);
+        const float expectedRollingSpeed =
+            (2.0f / 3.0f) * 9.8f * std::sin(angle) * 1.0f;
+
+        assert(rampSpeed > 1.5f);
+        assert(std::fabs(rampSpeed - expectedRollingSpeed) < 0.2f);
+        assert(ball.getAngularVelocity() > 3.0f);
+    }
+
+    // Test 25: Flat OBB resting on floor and on AABB settles with zero rocking
+    {
+        PhysicsWorld restOBBWorld;
+        restOBBWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.1f, 0.8f, 0.6f);
+        restOBBWorld.addPlane(&floor);
+
+        RigidBody baseCrate(1.5f, Vector2(0.0f, 9.5f), AABBCollider(0.6f, 0.5f), 0.1f);
+        baseCrate.getMaterial().setStaticFriction(0.8f);
+        baseCrate.getMaterial().setDynamicFriction(0.6f);
+
+        // Start slightly tilted (0.05 rad) on top of the AABB crate
+        RigidBody topOBB(1.2f, Vector2(0.0f, 8.6f), OBBCollider(0.65f, 0.35f), 0.05f, 0.1f);
+        topOBB.getMaterial().setStaticFriction(0.8f);
+        topOBB.getMaterial().setDynamicFriction(0.6f);
+        topOBB.setAngularDamping(0.3f);
+
+        restOBBWorld.addBody(&baseCrate);
+        restOBBWorld.addBody(&topOBB);
+
+        for (int step = 0; step < 240; ++step)
+        {
+            restOBBWorld.update(1.0f / 60.0f);
+        }
+
+        assert(topOBB.getVelocity().magnitude() < 0.001f);
+        assert(std::fabs(topOBB.getAngularVelocity()) < 0.001f);
+        assert(std::fabs(topOBB.getRotation()) < 0.02f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;
