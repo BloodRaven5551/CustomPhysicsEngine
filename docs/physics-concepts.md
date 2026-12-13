@@ -1,679 +1,159 @@
-
 # Physics Concepts
 
-This document explains the physics and mathematical concepts currently implemented in the engine.
+This document explains the physics and mathematical principles implemented in the engine, along with advanced concepts planned for upcoming phases.
 
-## 1. Vector Mathematics
+---
 
-Vectors represent quantities that have both magnitude and direction.
+## 1. Vector Mathematics & Coordinate Convention
 
-The engine uses a custom Vector2 class to represent 2D quantities such as:
+The engine uses a custom `Vector2` class representing $\mathbf{v} = (x, y)$.
 
-- Position
-- Velocity
-- Acceleration
-- Force
-- Collision normals
+In the SDL visualization, $+x$ points right and $+y$ points downward (`gravity = (0, 9.8)`), which forms a right-handed 2D basis where positive rotation advances clockwise on screen.
 
-A vector is represented as:
+- **Magnitude:** $|\mathbf{v}| = \sqrt{x^2 + y^2}$ (squared magnitude $|\mathbf{v}|^2$ avoids `sqrt` in distance and threshold comparisons).
+- **Normalization:** $\hat{\mathbf{v}} = \mathbf{v} / |\mathbf{v}|$, returning $(0, 0)$ if $|\mathbf{v}| = 0$.
+- **Dot Product:** $\mathbf{a} \cdot \mathbf{b} = a_x b_x + a_y b_y$ (used for projections, half-space tests, and relative velocity along normals).
+- **2D Scalar Cross Product:** $\mathbf{a} \times \mathbf{b} = a_x b_y - a_y b_x$ (used for torque $\tau = \mathbf{r} \times \mathbf{F}$, tangential velocity $\boldsymbol{\omega} \times \mathbf{r} = (-\omega r_y, \omega r_x)$, angular momentum, and polygon winding/area).
 
-```text
-V = (x, y)
-```
+---
 
-### Magnitude
+## 2. Rigid Body Dynamics & Numerical Integration
 
-```text
-|V| = sqrt(x² + y²)
-```
+Using Newton's second law for translation and rotation:
 
-### Normalization
+$$\mathbf{a} = \mathbf{F}_{\text{net}} \, m^{-1}, \qquad \alpha = \tau_{\text{net}} \, I^{-1}$$
 
-Normalization converts a vector into a unit vector while preserving its direction.
+- Static/immovable bodies use $m = 0 \implies m^{-1} = 0$ and $I^{-1} = 0$, eliminating special cases in the solver.
+- Forces and torques are accumulated over the frame and cleared immediately after integration.
 
-```text
-V_normalized = V / |V|
-```
+The engine integrates motion with **Semi-Implicit (Symplectic) Euler** at a fixed timestep $\Delta t = \frac{1}{60}\text{ s}$ driven by a time accumulator:
 
-A zero vector returns a zero vector when normalized.
+$$\mathbf{v}_{n+1} = \mathbf{v}_n + \mathbf{a}_n \Delta t, \qquad \mathbf{x}_{n+1} = \mathbf{x}_n + \mathbf{v}_{n+1} \Delta t$$
+$$\omega_{n+1} = \omega_n + \alpha_n \Delta t, \qquad \theta_{n+1} = \theta_n + \omega_{n+1} \Delta t$$
 
-### Dot Product
+Updating velocity before position makes semi-implicit Euler dramatically more stable than explicit Euler under oscillatory contacts.
 
-For two vectors A and B:
+### Linear & Angular Damping
 
-```text
-A . B = Ax * Bx + Ay * By
-```
+To prevent exponential blowup or dependence on timestep size, damping is applied analytically over $\Delta t$:
 
-The dot product is used to determine the relationship between velocity and collision direction.
+$$\mathbf{v}_{\text{damped}} = \mathbf{v}\,e^{-c_{\text{lin}} \Delta t}, \qquad \omega_{\text{damped}} = \omega\,e^{-c_{\text{ang}} \Delta t}$$
 
-### Cross Product
+---
 
-The 2D cross product returns a scalar:
+## 3. Shape-Specific Moments of Inertia
 
-```text
-A x B = Ax * By - Ay * Bx
-```
+Each collider computes an exact uniform-density moment of inertia about its **center of mass**:
 
-It is useful for calculating torque and rotational collision response.
+| Shape | Unit Inertia $I/m$ | Physical Basis |
+|---|---|---|
+| **Circle** (radius $r$) | $\frac{1}{2}r^2$ | Solid uniform disk |
+| **AABB** | $0$ ($I^{-1} = 0$) | Non-rotating axis-aligned box |
+| **OBB** (half-extents $h_x, h_y$) | $\frac{1}{3}(h_x^2 + h_y^2)$ | Equivalent to $\frac{1}{12}(w^2 + h^2)$ for a rectangle |
+| **Convex Polygon** | $\frac{\sum_i |\mathbf{a}_i \times \mathbf{b}_i|(\mathbf{a}_i\cdot\mathbf{a}_i + \mathbf{a}_i\cdot\mathbf{b}_i + \mathbf{b}_i\cdot\mathbf{b}_i)}{6 \sum_i |\mathbf{a}_i \times \mathbf{b}_i|}$ | Fan-triangulation around the centroid $\mathbf{C}$ |
+| **Capsule** ($r$, half-length $h$) | $\frac{A_{\text{rect}}\frac{r^2 + h^2}{3} + A_{\text{caps}}\left(\frac{r^2}{2} + h^2 + \frac{8rh}{3\pi}\right)}{A_{\text{rect}} + A_{\text{caps}}}$ | Center rectangle + two semicircles ($d_{cm} = \frac{4r}{3\pi}$) via parallel-axis theorem |
 
-## 2. Newton's Laws of Motion
+For arbitrary `PolygonCollider` inputs, the constructor automatically computes area and centroid, shifts vertices so `(0, 0)` equals the center of mass, normalizes winding to positive signed area (so edge outward normals are $(e_y, -e_x).\text{normalized}()$), and rejects concave or degenerate polygons.
 
-The physics engine uses Newton's second law:
+---
 
-```text
-F = m * a
-```
+## 4. Broad-Phase Collision Detection (Sweep-and-Prune)
 
-Rearranging:
+Testing all pairs naively takes $\mathcal{O}(N^2)$ narrow-phase checks. Instead, `BroadPhase` encloses each body in a tight world-space AABB and sorts bodies along the $x$-axis (`min.x`). As soon as `entryB.aabb.min.x > entryA.aabb.max.x`, no later body can overlap `entryA` along $x$, terminating the inner loop early. Static-static pairs are skipped immediately.
 
-```text
-a = F / m
-```
+---
 
-Where:
+## 5. Narrow-Phase Collision Detection & Manifolds
 
-- F = Net force
-- m = Mass
-- a = Acceleration
+### 5.1 Circle & Plane Primitives
 
-The engine uses inverse mass:
+- **Circle-Circle:** Overlap when $|\mathbf{c}_B - \mathbf{c}_A| \le r_A + r_B$; normal points from $A \to B$.
+- **One-Sided Plane:** Defined by $\hat{\mathbf{n}} \cdot \mathbf{x} = d$ with $\hat{\mathbf{n}}$ pointing into the permitted half-space (e.g., floor $\hat{\mathbf{n}} = (0, -1),\, d = -\text{floorY}$).
 
-```text
-inverseMass = 1 / mass
-```
+### 5.2 Separating Axis Theorem (SAT) & Sutherland-Hodgman Clipping
 
-Therefore:
+Two convex shapes in 2D do not intersect if and only if there exists at least one axis onto which their projections do not overlap. For two convex polygons (covering `Polygon`, `OBB`, and `AABB`), all candidate separating axes are the **outward face normals** of both polygons.
 
-```text
-acceleration = force * inverseMass
-```
+1. **Axis of Minimum Penetration:** Evaluate the signed separation along each face normal of $A$ and $B$. If any face has positive separation ($s > 0$), the shapes are separated. Otherwise pick the axis with least overlap (largest negative $s$, using a `0.999` relative hysteresis bias to avoid reference-edge flickering on nearly tied faces).
+2. **Incident Face Selection:** On the non-reference polygon, choose the edge whose outward normal is most anti-parallel ($\min \hat{\mathbf{n}}_{\text{inc}} \cdot \hat{\mathbf{n}}_{\text{ref}}$) to the reference normal.
+3. **Half-Space Clipping:** Clip the incident segment against the two perpendicular side planes bounding the reference edge, keep points at or behind the reference face, and sort the resulting 1–2 contact points along the contact tangent to build a coherent `ContactManifold`.
 
-For a static body, inverse mass is zero.
+Why 2-point manifolds matter: resting boxes, wedges, and flat-sided polygons need impulses at **both support corners** so torque balances and stacks do not tip or vibrate.
 
-## 3. Force Accumulation
+### 5.3 Capsule & Circle-Polygon Closest-Point Queries
 
-Multiple forces can act on a rigid body during a simulation step.
+- **Circle vs Polygon:** Tests half-space separations first (fast early-out or interior push-out along the shallowest face), then projects onto all polygon edges when exterior to capture exact Voronoi edge and corner normals.
+- **Capsule vs Circle / Capsule / Polygon / Plane:** A capsule is the Minkowski sum of a line segment $[\mathbf{p}_0, \mathbf{p}_1]$ and a disk of radius $r$. Using exact 2D segment-segment closest points (`closestPointsBetweenSegments`) gives smooth endcap and side contacts without corner snagging, and clipping parallel capsule-edge / capsule-capsule segments yields 2-point manifolds for horizontal resting or stacked capsules.
 
-The engine accumulates these forces before integration.
+---
 
-For example:
+## 6. Sequential Impulse Constraint Solver (`ContactSolver`)
 
-```text
-Net Force = Gravity + Applied Forces
-```
+Single-pass resolution fails when three or more bodies stack because resolving one contact invalidates neighboring contacts. The engine therefore solves contacts iteratively using **Projected Gauss-Seidel (Sequential Impulses)**.
 
-After updating the body, accumulated force is reset.
+### 6.1 Contact Velocity & Effective Mass
 
-This prevents forces from being unintentionally applied again during the next simulation step.
+For contact point $\mathbf{p}$ with moment arms $\mathbf{r}_A = \mathbf{p} - \mathbf{x}_A$ and $\mathbf{r}_B = \mathbf{p} - \mathbf{x}_B$:
 
-## 4. Gravity
+$$\mathbf{v}_{c,A} = \mathbf{v}_A + \boldsymbol{\omega}_A \times \mathbf{r}_A, \qquad \mathbf{v}_{\text{rel}} = \mathbf{v}_{c,B} - \mathbf{v}_{c,A}$$
 
-Gravity is represented as an acceleration vector.
+The effective mass inverse along any unit constraint direction $\hat{\mathbf{u}}$ (normal $\hat{\mathbf{n}}$ or tangent $\hat{\mathbf{t}}$) combines linear and rotational compliance:
 
-The default gravity in PhysicsWorld is:
+$$K_{\hat{\mathbf{u}}} = m_A^{-1} + m_B^{-1} + (\mathbf{r}_A \times \hat{\mathbf{u}})^2 I_A^{-1} + (\mathbf{r}_B \times \hat{\mathbf{u}})^2 I_B^{-1}$$
 
-```text
-gravity = (0, 9.8)
-```
+### 6.2 Restitution Velocity Threshold & Clamped Accumulated Impulses
 
-The positive Y direction points downwards in the current SDL visualization.
+- **Pre-Warm-Start Restitution Target:** Before warm starting, `prepareContact` computes $v_n = \mathbf{v}_{\text{rel}} \cdot \hat{\mathbf{n}}$. Effective restitution $e = \min(e_A, e_B)$ is only enabled when $v_n < -0.5\text{ m/s}$ (`restitutionTargetVelocity = -e * v_n`), preventing resting contacts from micro-bouncing under gravity.
+- **Incremental Clamping on Total Accumulated Impulse:** Instead of clamping each iteration's $\Delta j_n$ independently, the solver updates the **total** accumulated normal impulse $J_n$:
 
-The gravitational force applied to a body is:
+  $$J_n^{\text{new}} = \max\!\left(J_n^{\text{old}} + \frac{v_{\text{target}} - v_n}{K_{\hat{\mathbf{n}}}},\; 0\right), \qquad \Delta j_n = J_n^{\text{new}} - J_n^{\text{old}}$$
 
-```text
-Fgravity = mass * gravity
-```
+  Because $\Delta j_n$ can be negative as long as $J_n^{\text{new}} \ge 0$, stacked contacts can redistribute load across iterations cleanly while remaining purely non-pulling ($J_n \ge 0$).
 
-Gravity also contributes to the support impulse calculation used for resting contact friction.
+### 6.3 Coulomb Friction & Warm Starting
 
-## 5. Numerical Integration
+- **Friction Cone:** Tangent impulses clamp against total accumulated normal impulse $J_n$ using effective friction $\mu_s = \sqrt{\mu_{s,A}\mu_{s,B}}$ and $\mu_d = \sqrt{\mu_{d,A}\mu_{d,B}}$: within $|\text{candidate}| \le \mu_s J_n$, static friction holds; otherwise it clamps to $[-\mu_d J_n, +\mu_d J_n]$.
+- **Warm Starting (`contactCache`):** At the end of each step, converged `(J_n, J_t)` pairs are cached by `(bodyA, bodyB, plane, manifoldIndex)`. On the next frame, cached impulses (scaled by $\Delta t / \Delta t_{\text{prev}}$) are re-applied immediately before the `solverIterations` loop, giving persistent stacks fast convergence and eliminating the need for artificial gravity "support impulse" hacks.
 
-The engine uses semi-implicit Euler integration.
+### 6.4 Iterative Positional Correction
 
-### Acceleration
+Velocity constraints alone do not fix existing overlap caused by finite timesteps. After velocity iterations, `PhysicsWorld` runs `positionIterations = 4` passes, recomputing current overlaps from updated transforms and separating penetration beyond `slop = 0.01 m` at `percent = 0.8` weighted by inverse mass.
 
-```text
-acceleration = force * inverseMass
-```
+---
 
-### Velocity
+## 7. Rolling Resistance
 
-```text
-velocity = velocity + acceleration * deltaTime
-```
+For circular bodies resting on approximately horizontal planes (`|normal.y| >= 0.9`), `PhysicsWorld` applies a simplified horizontal rolling resistance force $F_{\text{roll}} = \mu_{\text{roll}} \, m |\mathbf{g} \cdot \hat{\mathbf{n}}|$ capped at $m |v_x| / \Delta t$ so resistance cannot reverse horizontal motion within a step.
 
-### Position
+---
 
-```text
-position = position + velocity * deltaTime
-```
+## 8. Island-Based Sleeping & Wake Propagation
 
-Velocity is updated before position.
+Resting stacks subject to continuous gravity and floating-point drift benefit from sleeping:
 
-Semi-implicit Euler is generally more stable for basic physical simulations than explicit Euler with the same timestep.
+- **Rest Thresholds & Hysteresis:** A dynamic body advances `sleepTimer` while $|\mathbf{v}| \le 0.02\text{ m/s}$ and $|\omega| \le 0.04\text{ rad/s}$, and resets it otherwise. Requiring `sleepTimer >= 0.5 s` prevents projectiles from sleeping at zero-velocity trajectory apexes.
+- **Island Sleeping (Union-Find):** Putting bodies in a stack to sleep independently creates a wake/sleep ping-pong cycle (a still-awake top crate wakes an asleep bottom crate via `contactCache`, and vice versa). Grouping awake dynamic bodies connected by active contacts via Union-Find ensures an entire connected island transitions to `awake = false` together only when every body in the island is ready.
+- **Waking & Cache Preservation:** Applying non-zero force/torque, modifying velocity/position/rotation, losing a cached supporting neighbor (`contactCache` propagation), or receiving a narrow-phase impact cascades wakefulness instantaneously across touching islands while preserving cached impulses between sleeping pairs.
 
-## 6. Rigid Bodies
+---
 
-A rigid body is an object that does not deform during simulation.
+## 9. Physics Diagnostics & Conservation Metrics
 
-The current RigidBody implementation stores:
+`PhysicsDiagnostics` provides verification observables directly tied to physical laws:
 
-- Position
-- Velocity
-- Acceleration
-- Force
-- Mass and inverse mass
-- Rotation
-- Angular velocity
-- Angular acceleration
-- Torque
-- Moment of inertia
-- Material properties
-- Circle collider
-- Linear damping
-- Angular damping
-- Rolling resistance coefficient
+- **Kinetic Energy:** $K = \sum \left(\frac{1}{2} m |\mathbf{v}|^2 + \frac{1}{2} I \omega^2\right)$
+- **Potential Energy:** $U = \sum \left(-m \, \mathbf{g} \cdot (\mathbf{r} - \mathbf{r}_0)\right)$ (matching $mgh$ when $\mathbf{g}$ points downward in $+y$)
+- **Linear & Angular Momentum:** $\mathbf{P} = \sum m\mathbf{v}$ and $L = \sum \left((\mathbf{r} - \mathbf{r}_0) \times m\mathbf{v} + I\omega\right)$
 
-The engine currently models both translational and rotational motion.
+`PhysicsWorld::StepStats` tracks `broadPhasePairCount`, `activeContactCount`, `warmStartedContactCount`, `sleepingBodyCount`, `maxPenetration`, and `averagePenetration` per fixed step.
 
-## 7. Rotational Dynamics
+---
 
-Rotational dynamics describes how objects rotate under applied torque.
+## 10. Advanced Concepts Planned for Future Phases
 
-### Angular Velocity
-
-Angular velocity describes the rate at which an object rotates.
-
-```text
-angularVelocity = changeInRotation / deltaTime
-```
-
-The engine stores rotation in radians and angular velocity in radians per second.
-
-### Torque
-
-Torque is the rotational effect of a force applied away from an object's centre of mass.
-
-For a 2D rigid body:
-
-```text
-torque = r x F
-```
-
-Where:
-
-- r = Vector from the centre of mass to the application point
-- F = Applied force
-
-A force passing through the centre of mass produces no torque.
-
-### Moment of Inertia
-
-Moment of inertia describes resistance to angular acceleration.
-
-For a solid disk:
-
-```text
-I = 0.5 * mass * radius²
-```
-
-The engine uses inverse moment of inertia:
-
-```text
-inverseInertia = 1 / I
-```
-
-### Angular Acceleration
-
-Using the rotational equivalent of Newton's second law:
-
-```text
-torque = I * angularAcceleration
-```
-
-Therefore:
-
-```text
-angularAcceleration = torque * inverseInertia
-```
-
-### Angular Integration
-
-The engine uses semi-implicit Euler integration for rotational motion:
-
-```text
-angularVelocity += angularAcceleration * deltaTime
-rotation += angularVelocity * deltaTime
-```
-
-Accumulated torque is reset after the update.
-
-Static bodies have zero inverse moment of inertia and cannot rotate.
-
-## 8. Collision Detection
-
-Collision detection determines whether two objects overlap.
-
-### 8.1 Circle-Circle Collision
-
-Let:
-
-- A and B be the circle centres.
-- rA and rB be their radii.
-
-The distance between their centres is:
-
-```text
-distance = |B - A|
-```
-
-A collision occurs when:
-
-```text
-distance <= rA + rB
-```
-
-The collision normal is:
-
-```text
-normal = (B - A) / distance
-```
-
-If the centres are identical, the engine uses a fallback normal to avoid division by zero.
-
-Penetration depth:
-
-```text
-penetration = rA + rB - distance
-```
-
-### 8.2 Circle-Plane Collision
-
-A plane is represented by:
-
-```text
-n . x = d
-```
-
-Where:
-
-- n = Normalized plane normal
-- x = Position vector
-- d = Signed plane distance
-
-For a circle with centre position p and radius r:
-
-```text
-signedDistance = dot(p, n) - d
-```
-
-The current collision detector uses:
-
-```text
-signedDistance <= radius
-```
-
-When a collision is detected:
-
-```text
-penetration = radius - signedDistance
-```
-
-The plane normal determines the direction in which positional correction moves the body.
-
-The current implementation treats planes as one-sided boundaries.
-
-### 8.3 Plane Normals and Boundaries
-
-A plane normal points towards the permitted side of the boundary.
-
-For the current coordinate system, positive Y points downwards.
-
-Examples:
-
-Floor:
-
-```text
-normal = (0, -1)
-distance = -floorY
-```
-
-Left wall:
-
-```text
-normal = (1, 0)
-distance = leftWallX
-```
-
-Right wall:
-
-```text
-normal = (-1, 0)
-distance = -rightWallX
-```
-
-A PhysicsWorld can register multiple PlaneCollider objects.
-
-This allows several infinite planes to form a bounded simulation area.
-
-For example, a simulation panel can use:
-
-- One floor plane
-- One left wall plane
-- One right wall plane
-
-The planes remain independent static boundaries.
-
-## 9. Collision Resolution
-
-Detecting a collision is not enough.
-
-The engine must also calculate how the objects respond to the collision.
-
-The current resolver uses an impulse-based approach.
-
-### 9.1 Relative Contact Velocity
-
-For two bodies, the velocity at a contact point includes both linear and angular components.
-
-The velocity contribution from rotation is:
-
-```text
-contactVelocity = linearVelocity + angularVelocity x radiusVector
-```
-
-In 2D, the angular contribution is perpendicular to the radius vector.
-
-Relative contact velocity:
-
-```text
-relativeVelocity = contactVelocityB - contactVelocityA
-```
-
-Velocity along the collision normal:
-
-```text
-velocityAlongNormal = dot(relativeVelocity, normal)
-```
-
-If this value is negative, the bodies are approaching each other.
-
-An impact impulse is only applied in that case.
-
-### 9.2 Normal Collision Impulse
-
-The normal impulse changes the velocity along the collision normal.
-
-For two bodies without rotational effects, the simplified impulse magnitude is:
-
-```text
-j = -(1 + e) * velocityAlongNormal
-    --------------------------------
-       inverseMassA + inverseMassB
-```
-
-Where e is the effective restitution.
-
-The impulse vector is:
-
-```text
-impulse = normal * j
-```
-
-Velocity changes:
-
-```text
-velocityA -= impulse * inverseMassA
-velocityB += impulse * inverseMassB
-```
-
-The current rotational resolver also accounts for the contact point's rotational contribution when calculating the effective impulse response.
-
-### 9.3 Friction Impulse
-
-Friction opposes relative tangential motion at the contact point.
-
-The resolver calculates the tangent direction from the relative contact velocity after applying the normal impulse.
-
-The effective friction coefficients are calculated using the geometric mean:
-
-```text
-staticFriction = sqrt(staticA * staticB)
-dynamicFriction = sqrt(dynamicA * dynamicB)
-```
-
-The friction impulse is limited by the normal impulse and the relevant friction coefficient.
-
-Static friction is used when the required friction impulse is within the static friction limit.
-
-Otherwise, dynamic friction is applied.
-
-Friction impulses can also change angular velocity when applied away from the centre of mass.
-
-### 9.4 Angular Impulse
-
-An impulse applied at a contact point can produce a change in angular velocity.
-
-The rotational contribution is calculated using:
-
-```text
-angularChange = radiusVector x impulse * inverseInertia
-```
-
-The sign depends on the body and impulse direction.
-
-This allows off-centre collisions and friction to generate spin.
-
-### 9.5 Positional Correction
-
-An impulse alone does not remove existing overlap.
-
-The engine uses positional correction to reduce penetration.
-
-The current implementation uses:
-
-```text
-correctionMagnitude =
-    max(penetration - slop, 0) * percent / inverseMassSum
-```
-
-Current parameters:
-
-```text
-percent = 0.8
-slop = 0.01
-```
-
-The correction is distributed according to inverse mass.
-
-This helps prevent objects from remaining embedded in each other.
-
-## 10. Materials and Restitution
-
-### Coefficient of Restitution
-
-Restitution determines how much relative velocity is retained along the collision normal after an impact.
-
-Its value ranges from:
-
-```text
-0.0 to 1.0
-```
-
-Typical interpretations:
-
-| Restitution | Behaviour |
-|---|---|
-| 0.0 | Perfectly inelastic |
-| 0.2 | Low bounce |
-| 0.6 | Medium bounce |
-| 0.9 | High bounce |
-| 1.0 | Perfectly elastic |
-
-The current RigidBody class stores its own restitution value.
-
-The constructor accepts restitution as an optional parameter, with a default of 0.2.
-
-Values outside the range [0, 1] are rejected.
-
-For circle-circle collisions:
-
-```text
-effectiveRestitution = min(eA, eB)
-```
-
-For circle-plane collisions, the rigid body's restitution is used.
-
-PlaneCollider also stores material properties, including restitution and friction coefficients.
-
-### Friction
-
-Friction opposes relative tangential motion between contacting surfaces.
-
-#### Static Friction
-
-Static friction prevents relative sliding while surfaces remain in contact.
-
-The resolver calculates the friction impulse required to eliminate tangential relative velocity.
-
-If the required impulse is within the static friction limit, static friction is applied.
-
-#### Dynamic Friction
-
-Dynamic friction acts when surfaces slide against each other.
-
-If the required friction impulse exceeds the static friction limit, the resolver uses dynamic friction instead.
-
-Each Material stores:
-
-- Coefficient of static friction
-- Coefficient of dynamic friction
-- Rolling resistance coefficient
-
-The dynamic friction coefficient must not exceed the static friction coefficient.
-
-The current implementation applies friction impulses during collision resolution.
-
-## 11. Resting Contact and Support Impulses
-
-A collision does not always involve two objects moving towards each other.
-
-For example, a ball resting on the floor experiences gravity continuously, even when it is not bouncing.
-
-A normal impact impulse alone cannot properly represent the support provided by the floor in this situation.
-
-The engine therefore includes a gravity-based support impulse approximation for circle-plane contacts.
-
-### Support Impulse
-
-For a body resting against a plane, the approximate support impulse magnitude is:
-
-```text
-supportImpulse = mass * (-gravity . normal) * deltaTime
-```
-
-This calculation applies when gravity pushes the body into the plane and the contact is approximately resting.
-
-The support impulse represents the impulse needed to counteract gravity's effect during the simulation step.
-
-### Friction During Resting Contact
-
-The resolver uses the support impulse when determining the available friction impulse.
-
-Conceptually:
-
-```text
-frictionNormalImpulse =
-    max(impactImpulse, supportImpulse)
-```
-
-This allows friction to act even when there is little or no incoming collision velocity.
-
-As a result, a body can gradually lose horizontal sliding velocity while remaining in contact with a surface.
-
-This is an approximation rather than a complete persistent contact constraint solver.
-
-## 12. Fixed Timestep
-
-PhysicsWorld uses a fixed simulation timestep:
-
-```text
-fixedTimeStep = 1 / 60
-```
-
-The accumulator stores elapsed frame time.
-
-Whenever the accumulator reaches the fixed timestep, the physics world performs another simulation update.
-
-This separates the physics simulation frequency from the rendering frame rate.
-
-## 13. Linear Damping
-
-Linear damping models gradual velocity loss over time.
-
-The velocity update is:
-
-```text
-v_new = v_old * exp(-c * deltaTime)
-```
-
-Where:
-
-- v_old is velocity before damping.
-- c is the linear damping coefficient.
-- deltaTime is the simulation timestep.
-
-Exponential damping provides consistent velocity reduction across different timestep sizes.
-
-A coefficient of zero disables damping. Negative coefficients are rejected.
-
-## 14. Angular Damping
-
-Angular damping models gradual reduction in angular velocity.
-
-The angular velocity update is:
-
-```text
-angularVelocity_new =
-    angularVelocity_old * exp(-c * deltaTime)
-```
-
-Where:
-
-- angularVelocity_old is the angular velocity before damping.
-- c is the angular damping coefficient.
-- deltaTime is the simulation timestep.
-
-A higher coefficient causes rotational motion to decay faster.
-
-A coefficient of zero disables angular damping.
-
-Angular damping is separate from friction: damping reduces rotation over time, while friction acts through contact interactions.
-
-## 15. Rolling Resistance
-
-Rolling resistance models the resistance experienced by an object while rolling over a surface.
-
-Unlike sliding friction, rolling resistance opposes rolling motion.
-
-The engine currently implements a simplified rolling resistance model using a configurable coefficient.
-
-The resistance is applied as a horizontal force opposing the direction of motion.
-
-The implementation also prevents the resistance from reversing the body's horizontal velocity during a simulation step.
-
-This is an approximation intended for basic 2D rigid-body simulations, rather than a complete physical model of deformation and energy loss at the contact patch.
-
-## 16. Future Physics Concepts
-
-The following concepts are planned for future implementation:
-
-- Persistent contact constraints
-- Iterative collision solving
-- Polygon collision detection
-- Broad-phase collision detection
-- Continuous collision detection
-- Soft-body physics
-- More advanced rolling resistance models
-- Improved friction and contact constraint handling
+- **Dedicated Renderer & Debug Overlays:** Separating SDL visualization from simulation logic, adding world-to-screen camera transforms, broad-phase AABB visualization, contact point/normal gizmos, and sleep-state coloring.
+- **Continuous Collision Detection (CCD / Time of Impact):** Swept circle/convex conservative advancement so high-speed bodies cannot tunnel through thin obstacles.
+- **Constraints & Joints:** Distance constraints, revolute (hinge) joints, weld joints, prismatic sliders, and damped Hookean springs solved inside the sequential impulse loop.
+- **Spatial Queries & Collision Filtering:** Raycasting, point/shape overlap queries, layer bitmasks (`categoryBits` / `maskBits`), and non-resolving sensor triggers.
+- **Solver & Stability Refinements:** Split impulses / Baumgarte velocity bias vs NGS (Nonlinear Gauss-Seidel) position solving, and geometric feature-ID warm starting across rotating manifolds.
+- **Soft-Body Physics & 3D Expansion:** Verlet/position-based particle cloth and chains, followed by `Vector3`, quaternions, inertia tensors, and 3D GJK/EPA collision detection.

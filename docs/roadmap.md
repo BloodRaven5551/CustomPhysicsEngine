@@ -1,9 +1,6 @@
-
 # Custom Physics Engine — Roadmap
 
-This document tracks the development progress of the custom 2D physics engine.
-
-The engine is being developed incrementally, starting with fundamental mathematics and physics systems.
+This document tracks the development progress of the custom 2D physics engine from first principles.
 
 ---
 
@@ -19,7 +16,7 @@ The engine is being developed incrementally, starting with fundamental mathemati
 
 ## Phase 2 — Mathematical Foundation
 
-- [x] Implement Vector2 class.
+- [x] Implement `Vector2` class.
 - [x] Implement vector addition and subtraction.
 - [x] Implement scalar multiplication and division.
 - [x] Implement compound assignment operators.
@@ -30,11 +27,11 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [x] Implement distance calculation.
 - [x] Handle zero-vector normalization.
 - [x] Handle division by zero.
-- [x] Create Vector2 unit tests.
+- [x] Create `Vector2` unit tests.
 
 ## Phase 3 — Rigid Body Dynamics
 
-- [x] Implement RigidBody class.
+- [x] Implement `RigidBody` class.
 - [x] Store position, velocity and acceleration.
 - [x] Implement mass and inverse mass.
 - [x] Implement force accumulation.
@@ -42,61 +39,61 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [x] Implement semi-implicit Euler integration.
 - [x] Reset accumulated forces after updates.
 - [x] Support static bodies using zero inverse mass.
-- [x] Create RigidBody unit tests.
+- [x] Create `RigidBody` unit tests.
 
 ## Phase 4 — Physics World
 
-- [x] Implement PhysicsWorld.
+- [x] Implement `PhysicsWorld`.
 - [x] Register rigid bodies.
 - [x] Register multiple static planes.
 - [x] Implement gravity.
 - [x] Integrate rigid bodies into the world.
 - [x] Implement fixed timestep simulation.
 - [x] Implement time accumulator.
-- [x] Create PhysicsWorld unit tests.
+- [x] Create `PhysicsWorld` unit tests.
 
 ## Phase 5 — Collision Detection
 
-- [x] Implement CircleCollider.
+- [x] Implement `CircleCollider`.
 - [x] Implement circle-circle collision detection.
 - [x] Calculate collision normals.
 - [x] Calculate penetration depth.
 - [x] Handle circles with identical centres.
-- [x] Implement PlaneCollider.
+- [x] Implement `PlaneCollider`.
 - [x] Implement circle-plane collision detection.
 - [x] Support multiple plane boundaries per world.
 - [x] Support horizontal floors and vertical walls.
-- [x] Integrate collision detection into PhysicsWorld.
+- [x] Integrate collision detection into `PhysicsWorld`.
 - [x] Create collision detection tests.
 
 ## Phase 6 — Collision Resolution
 
-- [x] Implement CollisionResolver.
+- [x] Implement `CollisionResolver`.
 - [x] Calculate relative velocity.
 - [x] Calculate collision impulses.
 - [x] Support static bodies during collisions.
 - [x] Implement positional correction.
 - [x] Prevent impulses between separating bodies.
 - [x] Implement circle-plane collision response.
-- [x] Integrate collision resolution into PhysicsWorld.
+- [x] Integrate collision resolution into `PhysicsWorld`.
 - [x] Create collision resolution tests.
 
 ## Phase 7 — Restitution
 
-- [x] Add restitution to RigidBody.
+- [x] Add restitution to `RigidBody`.
 - [x] Allow configurable restitution through the constructor.
 - [x] Add a restitution setter.
 - [x] Validate restitution values between 0 and 1.
 - [x] Use minimum restitution for circle-circle collisions.
-- [x] Use body restitution for circle-plane collisions.
+- [x] Use minimum restitution for plane collisions (`min(body, plane)`).
 - [x] Test different restitution values.
 - [x] Test perfectly elastic collisions.
 - [x] Visualize different bounce behaviours using SDL2.
 
 ## Phase 8 — Material Properties and Friction
 
-- [x] Implement Material class.
-- [x] Add restitution to PlaneCollider.
+- [x] Implement `Material` class.
+- [x] Add restitution to `PlaneCollider`.
 - [x] Add static friction.
 - [x] Add dynamic friction.
 - [x] Implement material combination rules.
@@ -133,7 +130,7 @@ The engine is being developed incrementally, starting with fundamental mathemati
 
 - [x] Implement linear damping.
 - [x] Implement angular damping.
-- [x] Add rolling resistance coefficient to Material.
+- [x] Add rolling resistance coefficient to `Material`.
 - [x] Implement simplified rolling resistance.
 - [x] Prevent rolling resistance from reversing horizontal velocity.
 - [x] Implement gravity-based support impulse approximation.
@@ -146,53 +143,74 @@ The engine is being developed incrementally, starting with fundamental mathemati
 - [x] Verify all existing tests after integration.
 - [x] Verify simulation behaviour using SDL2.
 
-## Phase 12 — Improved Collision System
+## Phase 12 — Improved Collision System & Persistent Solver
 
-- [ ] Improve collision stability.
-- [ ] Implement persistent contact constraints.
-- [ ] Implement iterative collision resolution.
-- [ ] Improve resting-contact handling.
-- [ ] Implement broad-phase collision detection.
-- [ ] Implement continuous collision detection.
-- [ ] Handle fast-moving objects.
-- [ ] Improve numerical stability.
-- [ ] Expand collision stress testing.
+- [x] Improve collision stability.
+- [x] Implement persistent contact constraints (`Contact`, `contactCache` keyed by body/plane/manifold index).
+- [x] Implement iterative collision resolution (`ContactSolver` Sequential Impulses).
+- [x] Replace gravity-based support impulse hack with accumulated normal impulse Coulomb friction clamping.
+- [x] Add warm starting with timestep-ratio (`dtScale`) scaling.
+- [x] Add pre-warm-start `prepareContact` restitution velocity threshold (`-0.5 m/s`) to eliminate resting micro-bounce.
+- [x] Implement 2-point `ContactManifold` generation with tangent ordering for flat edge stability.
+- [x] Implement iterative positional correction (`positionIterations = 4`) recomputing current overlaps.
+- [x] Implement broad-phase collision detection (`BroadPhase` 1D Sweep-and-Prune on world AABBs).
+- [x] Improve numerical stability (symmetrical friction clamping, contact manifold hysteresis).
+- [x] Expand collision stress testing (inclined plane rolling/slipping, tall stacks, 100-body stress benchmark).
+- [x] Create dedicated `ContactSolverTests`.
+- [ ] Implement continuous collision detection (CCD / swept Time-of-Impact) for tunneling prevention.
+- [ ] Upgrade warm starting with geometric feature IDs across shifting manifolds.
+- [ ] Handle extreme-speed projectile tunneling scenarios cleanly.
 
 ## Phase 13 — Additional Collision Shapes
 
-- [ ] Implement box colliders.
-- [ ] Implement polygon colliders.
-- [ ] Implement circle-polygon collision detection.
-- [ ] Implement polygon-polygon collision detection.
-- [ ] Improve collision shape management.
-- [ ] Implement shape-specific moment of inertia calculations.
+- [x] Implement `AABBCollider` (non-rotating axis-aligned boxes).
+- [x] Implement `OBBCollider` (rotating oriented bounding boxes with rectangle inertia).
+- [x] Implement `PolygonCollider` (arbitrary convex polygons with winding normalization, centroid recentering, convexity validation, and `makeRegular`).
+- [x] Implement `CapsuleCollider` (stadium shape with world endpoint helpers and composite parallel-axis inertia).
+- [x] Implement circle-vs-AABB, circle-vs-OBB, circle-vs-polygon, and circle-vs-capsule detection.
+- [x] Implement polygon/OBB/AABB SAT + Sutherland-Hodgman edge clipping for 2-point manifolds.
+- [x] Implement capsule-vs-plane, capsule-vs-capsule, and capsule-vs-polygon/OBB/AABB manifolds.
+- [x] Improve collision shape management via `ColliderType` and unified `CollisionDetector` / `BroadPhase` dispatch.
+- [x] Implement shape-specific moment of inertia calculations (disk, rectangle, arbitrary convex polygon, composite capsule).
+
+## Phase 13B — Diagnostics, Telemetry & Island Sleeping
+
+- [x] Expand `PhysicsDiagnostics` with kinetic energy, gravitational potential energy, total mechanical energy, linear momentum, angular momentum, and max speeds.
+- [x] Create dedicated `PhysicsDiagnosticsTests`.
+- [x] Add `PhysicsWorld::StepStats` per-step telemetry (`broadPhasePairCount`, `activeContactCount`, `warmStartedContactCount`, `sleepingBodyCount`, `maxPenetration`, `averagePenetration`).
+- [x] Implement body sleep state (`awake`, `allowSleep`, `sleepTimer`) with guarded wake-on-mutation so resting forces do not reset timers.
+- [x] Implement `timeToSleep` velocity/angular hysteresis (prevents freezing at trajectory apexes).
+- [x] Implement Union-Find island sleeping so connected stacks sleep and wake coherently without wake/sleep ping-pong cycles.
+- [x] Implement `contactCache` wake propagation (support removal) and multi-hop narrow-phase wake cascades.
 
 ## Phase 14 — Engine Architecture and Rendering
 
-- [ ] Separate rendering from the application entry point.
-- [ ] Build a dedicated rendering module.
-- [ ] Improve debugging visualization.
-- [ ] Add collision boundary visualization.
-- [ ] Add physics property visualization.
-- [ ] Improve simulation controls.
-- [ ] Add configurable simulation parameters.
+- [ ] Separate rendering from `src/main.cpp` (`include/Renderer/`, `src/Renderer/`).
+- [ ] Build a dedicated RAII SDL2 rendering module with world-to-screen / camera support.
+- [ ] Improve debugging visualization (toggleable broad-phase AABBs, contact points/normals, velocity vectors, center-of-mass markers).
+- [ ] Visualize sleeping vs. awake bodies distinctly.
+- [ ] Add interactive simulation controls (pause/step, slow-motion, reset, spawn shapes with mouse/keyboard).
+- [ ] Add configurable simulation parameters and scene presets.
 
-## Phase 15 — Constraints and Advanced Physics
+## Phase 15 — Constraints, Joints & Spatial Queries
 
-- [ ] Explore constraint-based physics.
-- [ ] Implement joints.
-- [ ] Implement springs.
-- [ ] Explore soft-body physics.
-- [ ] Study constraint solving techniques.
-- [ ] Improve material and contact models.
+- [ ] Explore constraint-based bilateral joints inside `ContactSolver`.
+- [ ] Implement distance joints and rods.
+- [ ] Implement revolute (hinge) joints (pendulums, ragdolls, doors).
+- [ ] Implement weld joints, prismatic sliders, and wheel/motor constraints.
+- [ ] Implement Hookean spring + damper elements (`F = -k x - c v`).
+- [ ] Implement raycasting and AABB / point / shape overlap queries (`PhysicsWorld::raycast`, `queryAABB`).
+- [ ] Implement collision filtering (`categoryBits`, `maskBits`) and non-resolving sensor/trigger colliders.
+- [ ] Explore Baumgarte / Nonlinear Gauss-Seidel / Split-Impulse solver enhancements.
+- [ ] Explore Verlet / position-based soft bodies and composite compound shapes (multiple colliders attached to one `RigidBody`).
 
 ## Phase 16 — Future 3D Expansion
 
-- [ ] Study 3D physics mathematics.
-- [ ] Implement Vector3 mathematics.
-- [ ] Study quaternion-based rotation.
-- [ ] Design a 3D rigid body architecture.
-- [ ] Explore 3D collision detection.
+- [ ] Study 3D physics mathematics and spatial transforms.
+- [ ] Implement `Vector3` and `Matrix3x3` mathematics.
+- [ ] Study quaternion-based orientation integration and normalization.
+- [ ] Design a 3D rigid body architecture with $3 \times 3$ world inertia tensors.
+- [ ] Explore 3D collision detection (GJK + EPA, 3D clipping manifolds).
 - [ ] Explore expansion into a 3D physics engine.
 
 ---
@@ -201,23 +219,19 @@ The engine is being developed incrementally, starting with fundamental mathemati
 
 Completed milestones:
 
-1. Project setup and build configuration.
-2. Vector mathematics.
-3. Rigid body dynamics.
-4. Physics world and fixed timestep.
-5. Circle and plane collision detection.
-6. Impulse-based collision resolution.
-7. Configurable restitution.
-8. Material properties and friction.
-9. Rotational rigid body physics.
-10. Bounded simulation using vertical wall colliders.
-11. Linear and angular damping.
-12. Rolling resistance.
-13. Gravity-based support impulse approximation.
-14. Resting-contact friction.
+1. Project setup and CMake/Ninja/MSYS2 build configuration.
+2. `Vector2` math library.
+3. `RigidBody` linear and rotational dynamics with exponential damping.
+4. `PhysicsWorld` fixed-timestep simulation and multi-plane boundaries.
+5. Restitution and `Material` friction coefficients.
+6. Iterative sequential impulse `ContactSolver`, warm starting, 2-point `ContactManifold` clipping, and iterative position correction.
+7. Broad-phase Sweep-and-Prune (`BroadPhase`).
+8. Multi-shape collision pipeline (`CircleCollider`, `AABBCollider`, `OBBCollider`, `PolygonCollider`, `CapsuleCollider`, `PlaneCollider`) with shape-specific inertia.
+9. Energy/momentum `PhysicsDiagnostics` and per-step `StepStats`.
+10. Island-based body sleeping and wake propagation.
 
-All six current test suites pass.
+All **8** current test suites pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWorldTests`, `CollisionTests`, `MaterialTests`, `RotationalPhysicsTests`, `ContactSolverTests`, `PhysicsDiagnosticsTests`).
 
 Current focus:
 
-**Improving collision stability and implementing a more advanced contact and collision-solving system.**
+**Phase 14 — Separating rendering into a dedicated `Renderer` module (`include/Renderer/` & `src/Renderer/`) with clean debug overlays and interactive controls.**
