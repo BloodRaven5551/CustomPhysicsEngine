@@ -1194,6 +1194,68 @@ int main()
         assert(droppingPentagon.getPosition().x > 0.6f);
     }
 
+    // Test 30: Horizontal capsule settles and sleeps on a floor; stacked capsules sleep cleanly
+    {
+        PhysicsWorld capWorld;
+        capWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.0f, 0.8f, 0.6f);
+        capWorld.addPlane(&floor);
+
+        const float halfPi = 3.14159265f * 0.5f;
+        const CapsuleCollider pill(0.35f, 0.65f);
+
+        RigidBody bottomCap(1.2f, Vector2(0.0f, 9.65f), pill, halfPi, 0.0f);
+        RigidBody topCap(1.2f, Vector2(0.0f, 8.95f), pill, halfPi, 0.0f);
+        capWorld.addBody(&bottomCap);
+        capWorld.addBody(&topCap);
+
+        for (int step = 0; step < 180; ++step)
+        {
+            capWorld.update(1.0f / 60.0f);
+        }
+
+        assert(!bottomCap.isAwake());
+        assert(!topCap.isAwake());
+        assert(std::fabs(bottomCap.getPosition().x) < 0.02f);
+        assert(std::fabs(topCap.getPosition().x) < 0.02f);
+    }
+
+    // Test 31: Tilted capsule rolling down an inclined polygon wedge
+    {
+        PhysicsWorld rollWorld;
+        rollWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        const PolygonCollider ramp({
+            Vector2(-2.0f, 0.5f),
+            Vector2(2.0f, 0.5f),
+            Vector2(-2.0f, -0.8f)
+        });
+        RigidBody staticRamp(0.0f, Vector2(0.0f, 9.5f), ramp, 0.0f, 0.1f);
+        rollWorld.addBody(&staticRamp);
+
+        const CapsuleCollider rollerShape(0.35f, 0.55f);
+        RigidBody roller(1.0f, Vector2(-0.8f, 7.6f), rollerShape, 1.2f, 0.1f);
+        rollWorld.addBody(&roller);
+
+        float maxAngularSpeed = 0.0f;
+        for (int step = 0; step < 90; ++step)
+        {
+            rollWorld.update(1.0f / 60.0f);
+            maxAngularSpeed = std::max(
+                maxAngularSpeed,
+                std::fabs(roller.getAngularVelocity())
+            );
+        }
+
+        // Initial off-angle contact spins the capsule onto the ramp, then
+        // its 2-point contact manifold stabilizes rotation while sliding down.
+        assert(maxAngularSpeed > 1.0f);
+        assert(roller.getRotation() > 1.7f);
+        assert(roller.getPosition().x > 0.5f);
+        assert(std::fabs(roller.getAngularVelocity()) < 0.01f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

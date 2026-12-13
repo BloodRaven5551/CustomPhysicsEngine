@@ -875,5 +875,77 @@ int main()
         assert(nearlyEqual(5.0f - polyBounds.min.y, std::sqrt(2.0f)));
     }
 
+    // Test CapsuleCollider collisions: Plane (1-pt & 2-pt), Circle, Capsule-Capsule, Capsule-Box/Poly, BroadPhase
+    {
+        const float halfPi = 3.14159265f * 0.5f;
+        const CapsuleCollider pill(0.4f, 0.8f);
+
+        // 1. Horizontal capsule on floor -> 2-point plane manifold
+        PlaneCollider capFloor(Vector2(0.0f, -1.0f), -6.0f);
+        RigidBody flatCapsule(1.0f, Vector2(0.0f, 5.65f), pill, halfPi);
+        const ContactManifold capPlaneManifold =
+            CollisionDetector::getPlaneCollisionManifold(flatCapsule, capFloor);
+        assert(capPlaneManifold.count == 2);
+        assert(nearlyEqual(capPlaneManifold.points[0].normal.y, -1.0f));
+        assert(nearlyEqual(capPlaneManifold.points[0].penetration, 0.05f));
+        assert(nearlyEqual(capPlaneManifold.points[1].penetration, 0.05f));
+
+        // Vertical capsule on floor -> 1-point endcap manifold
+        RigidBody uprightCapsule(1.0f, Vector2(0.0f, 4.9f), pill, 0.0f);
+        const ContactManifold uprightManifold =
+            CollisionDetector::getPlaneCollisionManifold(uprightCapsule, capFloor);
+        assert(uprightManifold.count == 1);
+        assert(nearlyEqual(uprightManifold.points[0].penetration, 0.1f));
+
+        // 2. Circle vs Capsule (barrel hit + symmetry flip)
+        RigidBody centerCap(1.0f, Vector2(0.0f, 0.0f), pill, 0.0f);
+        RigidBody sideBall(1.0f, Vector2(0.8f, 0.2f), 0.5f);
+        const CollisionInfo circleCapHit =
+            CollisionDetector::getCollisionInfo(sideBall, centerCap);
+        assert(circleCapHit.isColliding);
+        assert(nearlyEqual(circleCapHit.normal.x, -1.0f));
+        assert(nearlyEqual(circleCapHit.normal.y, 0.0f));
+        assert(nearlyEqual(circleCapHit.penetration, 0.1f));
+
+        const CollisionInfo capCircleHit =
+            CollisionDetector::getCollisionInfo(centerCap, sideBall);
+        assert(capCircleHit.isColliding);
+        assert(nearlyEqual(capCircleHit.normal.x, 1.0f));
+        assert(nearlyEqual(capCircleHit.penetration, 0.1f));
+
+        // 3. Capsule vs Capsule (crossing 1-pt & parallel stacked 2-pt)
+        RigidBody crossCap(1.0f, Vector2(0.6f, 0.0f), pill, halfPi);
+        // Closest point on centerCap (x=0, y in [-0.8, 0.8]) to crossCap (x in [-0.2, 1.4], y=0) is dist 0 -> wait: put crossCap at x=1.5 -> closest dist 1.5 - 0.8 = 0.7 -> pen 0.8 - 0.7 = 0.1
+        RigidBody nearCrossCap(1.0f, Vector2(1.5f, 0.0f), pill, halfPi);
+        const ContactManifold crossManifold =
+            CollisionDetector::getCollisionManifold(centerCap, nearCrossCap);
+        assert(crossManifold.count == 1);
+        assert(nearlyEqual(crossManifold.points[0].normal.x, 1.0f));
+        assert(nearlyEqual(crossManifold.points[0].penetration, 0.1f));
+
+        RigidBody stackedBottom(1.0f, Vector2(0.0f, 0.0f), pill, halfPi);
+        RigidBody stackedTop(1.0f, Vector2(0.0f, -0.7f), pill, halfPi);
+        const ContactManifold stackedCapManifold =
+            CollisionDetector::getCollisionManifold(stackedBottom, stackedTop);
+        assert(stackedCapManifold.count == 2);
+        assert(nearlyEqual(stackedCapManifold.points[0].normal.y, -1.0f));
+        assert(nearlyEqual(stackedCapManifold.points[0].penetration, 0.1f));
+
+        // 4. Capsule vs OBB/Polygon (flat horizontal capsule atop OBB -> 2-pt manifold)
+        RigidBody baseBox(1.0f, Vector2(0.0f, 1.0f), OBBCollider(1.2f, 0.4f), 0.0f);
+        RigidBody topCap(1.0f, Vector2(0.0f, 0.25f), pill, halfPi);
+        // Box top at y = 0.6; capsule bottom at 0.25 + 0.4 = 0.65 -> pen = 0.05
+        const ContactManifold capBoxManifold =
+            CollisionDetector::getCollisionManifold(topCap, baseBox);
+        assert(capBoxManifold.count == 2);
+        assert(nearlyEqual(capBoxManifold.points[0].normal.y, 1.0f));
+        assert(nearlyEqual(capBoxManifold.points[0].penetration, 0.05f));
+
+        // 5. BroadPhase capsule bounds
+        const WorldAABB capBounds = BroadPhase::computeBodyAABB(flatCapsule);
+        assert(nearlyEqual(capBounds.max.x - capBounds.min.x, pill.getTotalLength()));
+        assert(nearlyEqual(capBounds.max.y - capBounds.min.y, 2.0f * pill.getRadius()));
+    }
+
     return 0;
 }

@@ -3,6 +3,7 @@
 
 #include "Math/Vector2.h"
 #include "Collision/AABBCollider.h"
+#include "Collision/CapsuleCollider.h"
 #include "Collision/CircleCollider.h"
 #include "Collision/OBBCollider.h"
 #include "Collision/PolygonCollider.h"
@@ -13,7 +14,8 @@ enum class ColliderType
     Circle,
     AABB,
     OBB,
-    Polygon
+    Polygon,
+    Capsule
 };
 
 class RigidBody
@@ -51,6 +53,7 @@ private:
     AABBCollider aabbCollider;
     OBBCollider obbCollider;
     PolygonCollider polygonCollider;
+    CapsuleCollider capsuleCollider;
 
 public:
     RigidBody(
@@ -79,6 +82,14 @@ public:
         float mass,
         Vector2 position,
         const PolygonCollider& polygon,
+        float rotation = 0.0f,
+        float restitution = 0.2f
+    );
+
+    RigidBody(
+        float mass,
+        Vector2 position,
+        const CapsuleCollider& capsule,
         float rotation = 0.0f,
         float restitution = 0.2f
     );
@@ -152,4 +163,7 @@ public:
 
     PolygonCollider& getPolygonCollider();
     const PolygonCollider& getPolygonCollider() const;
+
+    CapsuleCollider& getCapsuleCollider();
+    const CapsuleCollider& getCapsuleCollider() const;
 };

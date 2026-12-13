@@ -81,6 +81,26 @@ WorldAABB BroadPhase::computeBodyAABB(const RigidBody& body)
         };
     }
 
+    if (body.getColliderType() == ColliderType::Capsule)
+    {
+        const CapsuleCollider& capsule = body.getCapsuleCollider();
+        Vector2 endpointA;
+        Vector2 endpointB;
+        capsule.getWorldEndpoints(pos, body.getRotation(), endpointA, endpointB);
+
+        const float r = capsule.getRadius();
+        return WorldAABB{
+            Vector2(
+                std::min(endpointA.x, endpointB.x) - r,
+                std::min(endpointA.y, endpointB.y) - r
+            ),
+            Vector2(
+                std::max(endpointA.x, endpointB.x) + r,
+                std::max(endpointA.y, endpointB.y) + r
+            )
+        };
+    }
+
     const float radius = body.getCollider().getRadius();
     const Vector2 extent(radius, radius);
 

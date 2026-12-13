@@ -290,6 +290,38 @@ int main()
         assert(threwOnConcave);
     }
 
+    // Test 18: CapsuleCollider validation, endpoints, and composite moment of inertia.
+    {
+        bool threwOnInvalid = false;
+        try
+        {
+            const CapsuleCollider badRadius(0.0f, 0.5f);
+            (void)badRadius;
+        }
+        catch (const std::invalid_argument&)
+        {
+            threwOnInvalid = true;
+        }
+        assert(threwOnInvalid);
+
+        // Degenerate zero half-length capsule matches circle moment of inertia (0.5 * m * r^2)
+        const CapsuleCollider diskCapsule(0.6f, 0.0f);
+        RigidBody diskCapBody(4.0f, Vector2(0.0f, 0.0f), diskCapsule, 0.0f, 0.2f);
+        assert(diskCapBody.getColliderType() == ColliderType::Capsule);
+        assert(nearlyEqual(diskCapBody.getMomentOfInertia(), 0.5f * 4.0f * 0.36f));
+
+        // Standard capsule inertia exceeds same-radius disk inertia
+        const CapsuleCollider pill(0.3f, 0.7f);
+        RigidBody pillBody(3.0f, Vector2(1.0f, 2.0f), pill, 0.5f, 0.3f);
+        assert(pillBody.getMomentOfInertia() > 0.5f * 3.0f * 0.09f);
+
+        Vector2 a;
+        Vector2 b;
+        pill.getWorldEndpoints(Vector2(1.0f, 2.0f), 0.0f, a, b);
+        assert(nearlyEqual(a.x, 1.0f) && nearlyEqual(a.y, 1.3f));
+        assert(nearlyEqual(b.x, 1.0f) && nearlyEqual(b.y, 2.7f));
+    }
+
     std::cout << "All RigidBody tests passed!" << std::endl;
 
     return 0;

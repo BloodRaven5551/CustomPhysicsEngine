@@ -193,6 +193,82 @@ void drawPolygon(
     SDL_RenderDrawLines(renderer, outline.data(), static_cast<int>(outline.size()));
 }
 
+void drawCapsule(
+    SDL_Renderer* renderer,
+    const RigidBody& body,
+    float pixelsPerUnit,
+    Uint8 red,
+    Uint8 green,
+    Uint8 blue
+)
+{
+    const CapsuleCollider& capsule = body.getCapsuleCollider();
+    Vector2 endA;
+    Vector2 endB;
+    capsule.getWorldEndpoints(
+        body.getPosition(),
+        body.getRotation(),
+        endA,
+        endB
+    );
+
+    const Vector2 axis = CapsuleCollider::getAxis(body.getRotation());
+    const Vector2 perp(-axis.y, axis.x);
+    const float r = capsule.getRadius();
+    const int radiusPx = static_cast<int>(r * pixelsPerUnit);
+
+    SDL_SetRenderDrawColor(renderer, red, green, blue, 255);
+    drawCircle(
+        renderer,
+        static_cast<int>(endA.x * pixelsPerUnit),
+        static_cast<int>(endA.y * pixelsPerUnit),
+        radiusPx
+    );
+    drawCircle(
+        renderer,
+        static_cast<int>(endB.x * pixelsPerUnit),
+        static_cast<int>(endB.y * pixelsPerUnit),
+        radiusPx
+    );
+
+    const std::array<Vector2, 4> corners{
+        endA - perp * r,
+        endA + perp * r,
+        endB + perp * r,
+        endB - perp * r
+    };
+
+    const SDL_Color fill{ red, green, blue, 255 };
+    std::array<SDL_Vertex, 4> verts{};
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        verts[i].position = SDL_FPoint{
+            corners[i].x * pixelsPerUnit,
+            corners[i].y * pixelsPerUnit
+        };
+        verts[i].color = fill;
+        verts[i].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+    }
+    const int indices[6] = { 0, 1, 2, 0, 2, 3 };
+    SDL_RenderGeometry(renderer, nullptr, verts.data(), 4, indices, 6);
+
+    SDL_SetRenderDrawColor(renderer, 230, 235, 245, 255);
+    SDL_RenderDrawLine(
+        renderer,
+        static_cast<int>(corners[0].x * pixelsPerUnit),
+        static_cast<int>(corners[0].y * pixelsPerUnit),
+        static_cast<int>(corners[3].x * pixelsPerUnit),
+        static_cast<int>(corners[3].y * pixelsPerUnit)
+    );
+    SDL_RenderDrawLine(
+        renderer,
+        static_cast<int>(corners[1].x * pixelsPerUnit),
+        static_cast<int>(corners[1].y * pixelsPerUnit),
+        static_cast<int>(corners[2].x * pixelsPerUnit),
+        static_cast<int>(corners[2].y * pixelsPerUnit)
+    );
+}
+
 void drawBody(
     SDL_Renderer* renderer,
     const RigidBody& body,
@@ -234,6 +310,19 @@ void drawBody(
         else
         {
             drawPolygon(renderer, body, pixelsPerUnit, 195, 120, 235);
+        }
+        return;
+    }
+
+    if (body.getColliderType() == ColliderType::Capsule)
+    {
+        if (body.getInverseMass() == 0.0f)
+        {
+            drawCapsule(renderer, body, pixelsPerUnit, 110, 125, 145);
+        }
+        else
+        {
+            drawCapsule(renderer, body, pixelsPerUnit, 70, 215, 210);
         }
         return;
     }
@@ -292,7 +381,7 @@ int main()
     }
 
     SDL_Window* window = SDL_CreateWindow(
-        "Custom Physics Engine - Circle, AABB, OBB & Convex Polygon Simulation",
+        "Custom Physics Engine - Circle, AABB, OBB, Polygon & Capsule Simulation",
         SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,
         1000,
@@ -333,7 +422,7 @@ int main()
     world.addPlane(&rightWall);
 
     std::vector<RigidBody> bodies;
-    bodies.reserve(20);
+    bodies.reserve(24);
 
     // Static AABB platform (left) and static tilted OBB ramp (right).
     bodies.emplace_back(
@@ -444,6 +533,20 @@ int main()
     bodies.back().getMaterial().setDynamicFriction(0.5f);
     bodies.back().setLinearDamping(0.05f);
     bodies.back().setAngularDamping(0.25f);
+
+    // Dynamic capsules dropping onto the ramp and floor.
+    const CapsuleCollider capsuleShape(0.32f, 0.55f);
+    bodies.emplace_back(1.2f, Vector2(14.0f, 2.2f), capsuleShape, 0.6f, 0.25f);
+    bodies.back().getMaterial().setStaticFriction(0.6f);
+    bodies.back().getMaterial().setDynamicFriction(0.4f);
+    bodies.back().setLinearDamping(0.05f);
+    bodies.back().setAngularDamping(0.2f);
+
+    bodies.emplace_back(1.2f, Vector2(4.2f, 1.8f), capsuleShape, 1.5708f, 0.2f);
+    bodies.back().getMaterial().setStaticFriction(0.7f);
+    bodies.back().getMaterial().setDynamicFriction(0.5f);
+    bodies.back().setLinearDamping(0.05f);
+    bodies.back().setAngularDamping(0.2f);
 
     for (RigidBody& body : bodies)
     {

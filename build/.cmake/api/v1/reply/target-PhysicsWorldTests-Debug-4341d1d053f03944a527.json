@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "PhysicsDiagnosticsTests.exe"
+			"path" : "PhysicsWorldTests.exe"
 		},
 		{
-			"path" : "PhysicsDiagnosticsTests.pdb"
+			"path" : "PhysicsWorldTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 172,
+				"line" : 74,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 187,
+				"line" : 89,
 				"parent" : 0
 			}
 		]
@@ -81,11 +81,12 @@
 				7,
 				8,
 				9,
-				10
+				10,
+				11
 			]
 		}
 	],
-	"id" : "PhysicsDiagnosticsTests::@6890427a1f51a3e7e1df",
+	"id" : "PhysicsWorldTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -101,8 +102,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "PhysicsDiagnosticsTests",
-	"nameOnDisk" : "PhysicsDiagnosticsTests.exe",
+	"name" : "PhysicsWorldTests",
+	"nameOnDisk" : "PhysicsWorldTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -124,7 +125,8 @@
 				7,
 				8,
 				9,
-				10
+				10,
+				11
 			]
 		}
 	],
@@ -137,7 +139,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/PhysicsDiagnosticsTests.cpp",
+			"path" : "tests/PhysicsWorldTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -187,7 +189,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Physics/PhysicsDiagnostics.cpp",
+			"path" : "src/Collision/BroadPhase.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -197,7 +199,17 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Collision/BroadPhase.cpp",
+			"path" : "src/Collision/CollisionDetector.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionResolver.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -217,7 +229,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Collision/PolygonCollider.cpp",
+			"path" : "src/Collision/CapsuleCollider.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -227,7 +239,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Collision/CollisionDetector.cpp",
+			"path" : "src/Collision/PolygonCollider.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
