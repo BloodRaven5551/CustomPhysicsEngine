@@ -1,0 +1,91 @@
+#pragma once
+
+#ifndef SDL_MAIN_HANDLED
+#define SDL_MAIN_HANDLED
+#endif
+
+#include <string>
+#include <SDL.h>
+
+#include "Collision/PlaneCollider.h"
+#include "Math/Vector2.h"
+#include "Physics/RigidBody.h"
+
+struct RenderOptions
+{
+    bool drawBroadPhaseAABBs = false;
+    bool drawVelocityVectors = false;
+    bool highlightSleepingBodies = true;
+    bool drawCenterMarkers = false;
+};
+
+class Renderer
+{
+private:
+    SDL_Window* window;
+    SDL_Renderer* sdlRenderer;
+    bool ownsSdlInit;
+
+    int windowWidth;
+    int windowHeight;
+    float pixelsPerUnit;
+    Vector2 cameraOffset;
+
+    RenderOptions options;
+
+    SDL_Color getBodyColor(const RigidBody& body) const;
+
+    void drawFilledCircle(
+        const Vector2& worldCenter,
+        float radius,
+        SDL_Color fillColor
+    ) const;
+
+    void drawCircleBody(const RigidBody& body, SDL_Color fillColor) const;
+    void drawAABBBody(const RigidBody& body, SDL_Color fillColor) const;
+    void drawOBBBody(const RigidBody& body, SDL_Color fillColor) const;
+    void drawPolygonBody(const RigidBody& body, SDL_Color fillColor) const;
+    void drawCapsuleBody(const RigidBody& body, SDL_Color fillColor) const;
+
+    void drawBroadPhaseOverlay(const RigidBody& body) const;
+    void drawVelocityOverlay(const RigidBody& body) const;
+    void drawCenterOverlay(const RigidBody& body) const;
+
+public:
+    Renderer(
+        const std::string& title,
+        int width,
+        int height,
+        float pixelsPerUnit = 50.0f
+    );
+    ~Renderer();
+
+    Renderer(const Renderer&) = delete;
+    Renderer& operator=(const Renderer&) = delete;
+
+    void beginFrame(
+        Uint8 red = 25,
+        Uint8 green = 25,
+        Uint8 blue = 25
+    ) const;
+    void endFrame() const;
+
+    void drawPlane(
+        const PlaneCollider& plane,
+        SDL_Color color = SDL_Color{ 160, 160, 160, 255 }
+    ) const;
+
+    void drawBody(const RigidBody& body) const;
+
+    Vector2 worldToScreen(const Vector2& worldPos) const;
+    Vector2 screenToWorld(int screenX, int screenY) const;
+
+    void setPixelsPerUnit(float scale);
+    float getPixelsPerUnit() const;
+
+    void setCameraOffset(const Vector2& offset);
+    Vector2 getCameraOffset() const;
+
+    RenderOptions& getOptions();
+    const RenderOptions& getOptions() const;
+};

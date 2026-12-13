@@ -25,10 +25,15 @@ add_executable(CustomPhysicsEngine
     src/Collision/CapsuleCollider.cpp
     src/Collision/PolygonCollider.cpp
     src/Physics/PhysicsDiagnostics.cpp
+    src/Renderer/Renderer.cpp
 )
 
 target_include_directories(CustomPhysicsEngine
     PRIVATE include
+)
+
+target_compile_definitions(CustomPhysicsEngine
+    PRIVATE SDL_MAIN_HANDLED
 )
 
 target_link_libraries(CustomPhysicsEngine

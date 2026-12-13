@@ -185,12 +185,13 @@ This document tracks the development progress of the custom 2D physics engine fr
 
 ## Phase 14 — Engine Architecture and Rendering
 
-- [ ] Separate rendering from `src/main.cpp` (`include/Renderer/`, `src/Renderer/`).
-- [ ] Build a dedicated RAII SDL2 rendering module with world-to-screen / camera support.
-- [ ] Improve debugging visualization (toggleable broad-phase AABBs, contact points/normals, velocity vectors, center-of-mass markers).
-- [ ] Visualize sleeping vs. awake bodies distinctly.
-- [ ] Add interactive simulation controls (pause/step, slow-motion, reset, spawn shapes with mouse/keyboard).
-- [ ] Add configurable simulation parameters and scene presets.
+- [x] Separate rendering from `src/main.cpp` (`include/Renderer/`, `src/Renderer/`).
+- [x] Build a dedicated RAII SDL2 rendering module (`Renderer`) with world-to-screen / screen-to-world camera support.
+- [x] Improve debugging visualization (toggleable broad-phase AABBs, velocity vectors, center-of-mass markers).
+- [x] Visualize sleeping vs. awake bodies distinctly (`RenderOptions::highlightSleepingBodies`).
+- [x] Add interactive simulation controls (pause/step, reset, overlay toggles, cursor shape spawning).
+- [ ] Visualize active contact points, contact normals, and per-step impulse magnitudes on-screen.
+- [ ] Add interactive drag/impulse picking and configurable UI/scene presets.
 
 ## Phase 15 — Constraints, Joints & Spatial Queries
 
@@ -229,9 +230,10 @@ Completed milestones:
 8. Multi-shape collision pipeline (`CircleCollider`, `AABBCollider`, `OBBCollider`, `PolygonCollider`, `CapsuleCollider`, `PlaneCollider`) with shape-specific inertia.
 9. Energy/momentum `PhysicsDiagnostics` and per-step `StepStats`.
 10. Island-based body sleeping and wake propagation.
+11. Dedicated RAII SDL2 `Renderer` module with debug overlays and interactive controls.
 
 All **8** current test suites pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWorldTests`, `CollisionTests`, `MaterialTests`, `RotationalPhysicsTests`, `ContactSolverTests`, `PhysicsDiagnosticsTests`).
 
 Current focus:
 
-**Phase 14 — Separating rendering into a dedicated `Renderer` module (`include/Renderer/` & `src/Renderer/`) with clean debug overlays and interactive controls.**
+**Phase 15 — Constraints, joints (`DistanceJoint` / `RevoluteJoint` / springs), spatial queries (`raycast` / `queryAABB`), or CCD (`Time-of-Impact`).**

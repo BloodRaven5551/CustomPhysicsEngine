@@ -51,6 +51,7 @@ build cmake_object_order_depends_target_CustomPhysicsEngine: phony || .
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/main.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\main.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -60,6 +61,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj: CXX_COMPILER__CustomP
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Math/Vector2.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Math\Vector2.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -69,6 +71,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj: CXX_COMPILER_
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/Material.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/Material.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Physics\Material.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -78,6 +81,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/Material.cpp.obj: CXX_COMPI
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/RigidBody.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Physics\RigidBody.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -87,6 +91,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj: CXX_COMP
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/PhysicsWorld.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Physics\PhysicsWorld.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -96,6 +101,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_C
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/BroadPhase.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/BroadPhase.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Collision\BroadPhase.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -105,6 +111,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/BroadPhase.cpp.obj: CXX_C
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionDetector.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionDetector.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Collision\CollisionDetector.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -114,6 +121,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionDetector.cpp.obj
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionResolver.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionResolver.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Collision\CollisionResolver.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -123,6 +131,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionResolver.cpp.obj
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/ContactSolver.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/ContactSolver.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Collision\ContactSolver.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -132,6 +141,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/ContactSolver.cpp.obj: CX
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PlaneCollider.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/PlaneCollider.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Collision\PlaneCollider.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -141,6 +151,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PlaneCollider.cpp.obj: CX
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CapsuleCollider.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CapsuleCollider.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Collision\CapsuleCollider.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -150,6 +161,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CapsuleCollider.cpp.obj: 
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PolygonCollider.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Collision\PolygonCollider.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
@@ -159,11 +171,22 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PolygonCollider.cpp.obj: 
 
 build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsDiagnostics.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/PhysicsDiagnostics.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
   DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Physics\PhysicsDiagnostics.cpp.obj.d
   FLAGS = -g -std=c++20
   INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
   OBJECT_DIR = CMakeFiles\CustomPhysicsEngine.dir
   OBJECT_FILE_DIR = CMakeFiles\CustomPhysicsEngine.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+
+build CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/Renderer.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Renderer/Renderer.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
+  CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
+  DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Renderer\Renderer.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
+  OBJECT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+  OBJECT_FILE_DIR = CMakeFiles\CustomPhysicsEngine.dir\src\Renderer
   TARGET_SUPPORT_DIR = CMakeFiles\CustomPhysicsEngine.dir
 
 
@@ -174,7 +197,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsDiagnostics.cpp.obj:
 #############################################
 # Link the executable CustomPhysicsEngine.exe
 
-build CustomPhysicsEngine.exe: CXX_EXECUTABLE_LINKER__CustomPhysicsEngine_Debug CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/Material.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/BroadPhase.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionResolver.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/ContactSolver.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CapsuleCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PolygonCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsDiagnostics.cpp.obj | C$:/msys64/ucrt64/lib/libSDL2.dll.a
+build CustomPhysicsEngine.exe: CXX_EXECUTABLE_LINKER__CustomPhysicsEngine_Debug CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/Material.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/BroadPhase.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionResolver.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/ContactSolver.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CapsuleCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PolygonCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsDiagnostics.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/Renderer.cpp.obj | C$:/msys64/ucrt64/lib/libSDL2.dll.a
   CONFIG = Debug
   FLAGS = -g
   LINK_LIBRARIES = C:/msys64/ucrt64/lib/libSDL2.dll.a  -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32

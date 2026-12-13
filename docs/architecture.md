@@ -15,7 +15,7 @@ The engine implements core physics systems from first principles:
 - Connected-component (island) sleeping and wake propagation (`PhysicsWorld`)
 - Energy, momentum, and per-step solver diagnostics (`PhysicsDiagnostics`, `PhysicsWorld::StepStats`)
 
-SDL2 is currently used in `src/main.cpp` for real-time visualization prior to extracting the dedicated `Renderer` module.
+SDL2 visualization is decoupled from physics simulation through the dedicated `Renderer` module (`include/Renderer/`, `src/Renderer/`), leaving `src/main.cpp` focused on scene setup and the interactive fixed-timestep loop.
 
 ---
 
@@ -51,10 +51,14 @@ CustomPhysicsEngine/
 │   │   ├── PlaneCollider.h
 │   │   └── PolygonCollider.h
 │   │
-│   └── Renderer/                  (Planned — Phase 14)
+│   └── Renderer/
+│       └── Renderer.h
 │
 ├── src/
 │   ├── main.cpp
+│   │
+│   ├── Renderer/
+│   │   └── Renderer.cpp
 │   │
 │   ├── Math/
 │   │   └── Vector2.cpp
@@ -171,9 +175,18 @@ Location: `include/Collision/` and `src/Collision/`
 - `ContactSolver` implements sequential impulse velocity resolution (`prepareContact`, `warmStart`, `solveNormalImpulse`, `solveFrictionImpulse`) with effective rotational mass, Coulomb static/dynamic friction clamping on total accumulated normal impulse, restitution velocity threshold (`-0.5 m/s`), and iterative positional correction (`percent = 0.8f`, `slop = 0.01f`).
 - Legacy single-pass `CollisionResolver` remains preserved for standalone impulse tests (`CollisionTests`, `RotationalPhysicsTests`).
 
-### 3.4 Renderer (Current State)
+### 3.4 Renderer Module
 
-SDL2 rendering currently lives in `src/main.cpp` and draws circles (with orientation markers), AABBs, OBBs, fan-triangulated convex polygons, capsules, and world boundary lines alongside diagnostic console output. Extracting this into `include/Renderer/` and `src/Renderer/` is planned next in **Phase 14**.
+Location: `include/Renderer/` and `src/Renderer/`
+
+- **`Renderer`**: RAII owner of `SDL_Window` and `SDL_Renderer` (initializing SDL video cleanly and releasing resources deterministically on destruction).
+- Provides world-to-screen / screen-to-world coordinate transforms (`pixelsPerUnit`, `cameraOffset`), frame lifecycle (`beginFrame`, `endFrame`), infinite plane rendering (`drawPlane`), and shape-aware rigid-body rendering (`Circle`, `AABB`, `OBB`, `Polygon`, `Capsule`).
+- Configurable `RenderOptions` overlays:
+  - `highlightSleepingBodies`: dims sleeping dynamic bodies so island transitions are directly visible.
+  - `drawBroadPhaseAABBs`: draws Sweep-and-Prune world bounding boxes from `BroadPhase::computeBodyAABB`.
+  - `drawVelocityVectors`: draws scaled velocity vectors on dynamic bodies.
+  - `drawCenterMarkers`: draws center-of-mass crosshairs.
+- **`src/main.cpp`**: cleanly isolated to scene setup (`setupDemoScene`), keyboard/mouse controls (pause/single-step/reset/overlay toggles/cursor spawning), fixed-timestep stepping, and diagnostics output.
 
 ---
 
@@ -200,4 +213,3 @@ Each fixed simulation step executes in this order:
 - No continuous collision detection (CCD / swept TOI) for very high-speed projectiles yet.
 - No constraint joints, springs, raycasts/spatial queries, or collision layer filtering yet.
 - `PhysicsWorld` stores non-owning raw pointers (`RigidBody*`, `PlaneCollider*`).
-- Visualization and debug drawing are still coupled to `src/main.cpp` (pending **Phase 14 — Renderer Refactor**).

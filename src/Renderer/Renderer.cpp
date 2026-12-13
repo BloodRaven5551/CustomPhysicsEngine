@@ -1,0 +1,623 @@
+#include "Renderer/Renderer.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <stdexcept>
+#include <vector>
+
+#include "Collision/BroadPhase.h"
+
+namespace
+{
+    constexpr float kTwoPi = 6.28318530717958647692f;
+    constexpr int kCircleSegments = 28;
+
+    SDL_Color scaleColor(SDL_Color color, float factor)
+    {
+        return SDL_Color{
+            static_cast<Uint8>(std::clamp(color.r * factor, 0.0f, 255.0f)),
+            static_cast<Uint8>(std::clamp(color.g * factor, 0.0f, 255.0f)),
+            static_cast<Uint8>(std::clamp(color.b * factor, 0.0f, 255.0f)),
+            color.a
+        };
+    }
+}
+
+Renderer::Renderer(
+    const std::string& title,
+    int width,
+    int height,
+    float pixelsPerUnit
+)
+    : window(nullptr),
+      sdlRenderer(nullptr),
+      ownsSdlInit(false),
+      windowWidth(width),
+      windowHeight(height),
+      pixelsPerUnit(pixelsPerUnit),
+      cameraOffset(0.0f, 0.0f)
+{
+    if (pixelsPerUnit <= 0.0f)
+    {
+        throw std::invalid_argument("pixelsPerUnit must be positive");
+    }
+
+    SDL_SetMainReady();
+
+    if (SDL_Init(SDL_INIT_VIDEO) != 0)
+    {
+        throw std::runtime_error(
+            std::string("SDL_Init failed: ") + SDL_GetError()
+        );
+    }
+    ownsSdlInit = true;
+
+    window = SDL_CreateWindow(
+        title.c_str(),
+        SDL_WINDOWPOS_CENTERED,
+        SDL_WINDOWPOS_CENTERED,
+        windowWidth,
+        windowHeight,
+        SDL_WINDOW_SHOWN
+    );
+
+    if (window == nullptr)
+    {
+        SDL_Quit();
+        ownsSdlInit = false;
+        throw std::runtime_error(
+            std::string("SDL_CreateWindow failed: ") + SDL_GetError()
+        );
+    }
+
+    sdlRenderer = SDL_CreateRenderer(
+        window,
+        -1,
+        SDL_RENDERER_ACCELERATED
+    );
+
+    if (sdlRenderer == nullptr)
+    {
+        SDL_DestroyWindow(window);
+        window = nullptr;
+        SDL_Quit();
+        ownsSdlInit = false;
+        throw std::runtime_error(
+            std::string("SDL_CreateRenderer failed: ") + SDL_GetError()
+        );
+    }
+}
+
+Renderer::~Renderer()
+{
+    if (sdlRenderer != nullptr)
+    {
+        SDL_DestroyRenderer(sdlRenderer);
+        sdlRenderer = nullptr;
+    }
+
+    if (window != nullptr)
+    {
+        SDL_DestroyWindow(window);
+        window = nullptr;
+    }
+
+    if (ownsSdlInit)
+    {
+        SDL_Quit();
+        ownsSdlInit = false;
+    }
+}
+
+Vector2 Renderer::worldToScreen(const Vector2& worldPos) const
+{
+    return (worldPos - cameraOffset) * pixelsPerUnit;
+}
+
+Vector2 Renderer::screenToWorld(int screenX, int screenY) const
+{
+    return Vector2(
+        static_cast<float>(screenX) / pixelsPerUnit,
+        static_cast<float>(screenY) / pixelsPerUnit
+    ) + cameraOffset;
+}
+
+void Renderer::setPixelsPerUnit(float scale)
+{
+    if (scale <= 0.0f)
+    {
+        throw std::invalid_argument("pixelsPerUnit must be positive");
+    }
+    pixelsPerUnit = scale;
+}
+
+float Renderer::getPixelsPerUnit() const
+{
+    return pixelsPerUnit;
+}
+
+void Renderer::setCameraOffset(const Vector2& offset)
+{
+    cameraOffset = offset;
+}
+
+Vector2 Renderer::getCameraOffset() const
+{
+    return cameraOffset;
+}
+
+RenderOptions& Renderer::getOptions()
+{
+    return options;
+}
+
+const RenderOptions& Renderer::getOptions() const
+{
+    return options;
+}
+
+void Renderer::beginFrame(Uint8 red, Uint8 green, Uint8 blue) const
+{
+    SDL_SetRenderDrawColor(sdlRenderer, red, green, blue, 255);
+    SDL_RenderClear(sdlRenderer);
+}
+
+void Renderer::endFrame() const
+{
+    SDL_RenderPresent(sdlRenderer);
+}
+
+void Renderer::drawPlane(const PlaneCollider& plane, SDL_Color color) const
+{
+    const Vector2 normal = plane.getNormal();
+    const Vector2 anchor = normal * plane.getDistance();
+    const Vector2 tangent(-normal.y, normal.x);
+
+    const float halfSpanMeters = 60.0f;
+    const Vector2 p0 = worldToScreen(anchor - tangent * halfSpanMeters);
+    const Vector2 p1 = worldToScreen(anchor + tangent * halfSpanMeters);
+
+    SDL_SetRenderDrawColor(sdlRenderer, color.r, color.g, color.b, color.a);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(p0.x),
+        static_cast<int>(p0.y),
+        static_cast<int>(p1.x),
+        static_cast<int>(p1.y)
+    );
+}
+
+SDL_Color Renderer::getBodyColor(const RigidBody& body) const
+{
+    if (body.getInverseMass() == 0.0f)
+    {
+        return SDL_Color{ 110, 125, 145, 255 };
+    }
+
+    SDL_Color base{ 100, 200, 255, 255 };
+    switch (body.getColliderType())
+    {
+    case ColliderType::AABB:
+        base = SDL_Color{ 240, 165, 80, 255 };
+        break;
+    case ColliderType::OBB:
+        base = SDL_Color{ 90, 210, 140, 255 };
+        break;
+    case ColliderType::Polygon:
+        base = SDL_Color{ 195, 120, 235, 255 };
+        break;
+    case ColliderType::Capsule:
+        base = SDL_Color{ 70, 215, 210, 255 };
+        break;
+    case ColliderType::Circle:
+    default:
+        base = SDL_Color{ 100, 200, 255, 255 };
+        break;
+    }
+
+    if (options.highlightSleepingBodies && !body.isAwake())
+    {
+        return scaleColor(base, 0.55f);
+    }
+
+    return base;
+}
+
+void Renderer::drawFilledCircle(
+    const Vector2& worldCenter,
+    float radius,
+    SDL_Color fillColor
+) const
+{
+    const Vector2 screenCenter = worldToScreen(worldCenter);
+    const float radiusPx = radius * pixelsPerUnit;
+
+    std::vector<SDL_Vertex> verts(kCircleSegments + 1);
+    verts[0].position = SDL_FPoint{ screenCenter.x, screenCenter.y };
+    verts[0].color = fillColor;
+    verts[0].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+
+    std::vector<int> indices;
+    indices.reserve(kCircleSegments * 3);
+
+    for (int i = 0; i < kCircleSegments; ++i)
+    {
+        const float angle = kTwoPi * static_cast<float>(i) /
+            static_cast<float>(kCircleSegments);
+
+        verts[i + 1].position = SDL_FPoint{
+            screenCenter.x + radiusPx * std::cos(angle),
+            screenCenter.y + radiusPx * std::sin(angle)
+        };
+        verts[i + 1].color = fillColor;
+        verts[i + 1].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+
+        const int nextIndex = (i + 1) % kCircleSegments + 1;
+        indices.push_back(0);
+        indices.push_back(i + 1);
+        indices.push_back(nextIndex);
+    }
+
+    SDL_RenderGeometry(
+        sdlRenderer,
+        nullptr,
+        verts.data(),
+        static_cast<int>(verts.size()),
+        indices.data(),
+        static_cast<int>(indices.size())
+    );
+}
+
+void Renderer::drawCircleBody(
+    const RigidBody& body,
+    SDL_Color fillColor
+) const
+{
+    const Vector2 pos = body.getPosition();
+    const float radius = body.getCollider().getRadius();
+
+    drawFilledCircle(pos, radius, fillColor);
+
+    const Vector2 screenCenter = worldToScreen(pos);
+    const float radiusPx = radius * pixelsPerUnit;
+
+    std::array<SDL_Point, kCircleSegments + 1> outline{};
+    for (int i = 0; i < kCircleSegments; ++i)
+    {
+        const float angle = kTwoPi * static_cast<float>(i) /
+            static_cast<float>(kCircleSegments);
+        outline[i] = SDL_Point{
+            static_cast<int>(screenCenter.x + radiusPx * std::cos(angle)),
+            static_cast<int>(screenCenter.y + radiusPx * std::sin(angle))
+        };
+    }
+    outline[kCircleSegments] = outline[0];
+
+    SDL_SetRenderDrawColor(sdlRenderer, 230, 235, 245, 255);
+    SDL_RenderDrawLines(
+        sdlRenderer,
+        outline.data(),
+        static_cast<int>(outline.size())
+    );
+
+    const Vector2 markerEnd = worldToScreen(
+        pos + Vector2(std::cos(body.getRotation()), std::sin(body.getRotation())) *
+            std::max(radius - 0.08f, radius * 0.5f)
+    );
+
+    SDL_SetRenderDrawColor(sdlRenderer, 255, 255, 255, 255);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(screenCenter.x),
+        static_cast<int>(screenCenter.y),
+        static_cast<int>(markerEnd.x),
+        static_cast<int>(markerEnd.y)
+    );
+}
+
+void Renderer::drawAABBBody(const RigidBody& body, SDL_Color fillColor) const
+{
+    const Vector2 pos = body.getPosition();
+    const AABBCollider& box = body.getAABBCollider();
+
+    const Vector2 topLeft = worldToScreen(box.getMin(pos));
+    const Vector2 bottomRight = worldToScreen(box.getMax(pos));
+
+    const SDL_Rect rect{
+        static_cast<int>(topLeft.x),
+        static_cast<int>(topLeft.y),
+        static_cast<int>(bottomRight.x - topLeft.x),
+        static_cast<int>(bottomRight.y - topLeft.y)
+    };
+
+    SDL_SetRenderDrawColor(
+        sdlRenderer,
+        fillColor.r,
+        fillColor.g,
+        fillColor.b,
+        fillColor.a
+    );
+    SDL_RenderFillRect(sdlRenderer, &rect);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 230, 235, 245, 255);
+    SDL_RenderDrawRect(sdlRenderer, &rect);
+}
+
+void Renderer::drawOBBBody(const RigidBody& body, SDL_Color fillColor) const
+{
+    const auto corners = body.getOBBCollider().getVertices(
+        body.getPosition(),
+        body.getRotation()
+    );
+
+    std::array<SDL_Vertex, 4> verts{};
+    std::array<SDL_Point, 5> outline{};
+
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        const Vector2 screenPt = worldToScreen(corners[i]);
+        verts[i].position = SDL_FPoint{ screenPt.x, screenPt.y };
+        verts[i].color = fillColor;
+        verts[i].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+
+        outline[i] = SDL_Point{
+            static_cast<int>(screenPt.x),
+            static_cast<int>(screenPt.y)
+        };
+    }
+    outline[4] = outline[0];
+
+    const int indices[6] = { 0, 1, 2, 0, 2, 3 };
+    SDL_RenderGeometry(sdlRenderer, nullptr, verts.data(), 4, indices, 6);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 230, 235, 245, 255);
+    SDL_RenderDrawLines(sdlRenderer, outline.data(), 5);
+}
+
+void Renderer::drawPolygonBody(
+    const RigidBody& body,
+    SDL_Color fillColor
+) const
+{
+    const std::vector<Vector2> worldVerts =
+        body.getPolygonCollider().getWorldVertices(
+            body.getPosition(),
+            body.getRotation()
+        );
+
+    if (worldVerts.size() < 3)
+    {
+        return;
+    }
+
+    std::vector<SDL_Vertex> verts(worldVerts.size());
+    std::vector<SDL_Point> outline(worldVerts.size() + 1);
+    std::vector<int> indices;
+    indices.reserve((worldVerts.size() - 2) * 3);
+
+    for (std::size_t i = 0; i < worldVerts.size(); ++i)
+    {
+        const Vector2 screenPt = worldToScreen(worldVerts[i]);
+        verts[i].position = SDL_FPoint{ screenPt.x, screenPt.y };
+        verts[i].color = fillColor;
+        verts[i].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+
+        outline[i] = SDL_Point{
+            static_cast<int>(screenPt.x),
+            static_cast<int>(screenPt.y)
+        };
+    }
+    outline[worldVerts.size()] = outline[0];
+
+    for (std::size_t i = 1; i + 1 < worldVerts.size(); ++i)
+    {
+        indices.push_back(0);
+        indices.push_back(static_cast<int>(i));
+        indices.push_back(static_cast<int>(i + 1));
+    }
+
+    SDL_RenderGeometry(
+        sdlRenderer,
+        nullptr,
+        verts.data(),
+        static_cast<int>(verts.size()),
+        indices.data(),
+        static_cast<int>(indices.size())
+    );
+
+    SDL_SetRenderDrawColor(sdlRenderer, 230, 235, 245, 255);
+    SDL_RenderDrawLines(
+        sdlRenderer,
+        outline.data(),
+        static_cast<int>(outline.size())
+    );
+}
+
+void Renderer::drawCapsuleBody(
+    const RigidBody& body,
+    SDL_Color fillColor
+) const
+{
+    const CapsuleCollider& capsule = body.getCapsuleCollider();
+    Vector2 endA;
+    Vector2 endB;
+    capsule.getWorldEndpoints(
+        body.getPosition(),
+        body.getRotation(),
+        endA,
+        endB
+    );
+
+    const Vector2 axis = CapsuleCollider::getAxis(body.getRotation());
+    const Vector2 perp(-axis.y, axis.x);
+    const float r = capsule.getRadius();
+
+    drawFilledCircle(endA, r, fillColor);
+    drawFilledCircle(endB, r, fillColor);
+
+    const std::array<Vector2, 4> corners{
+        endA - perp * r,
+        endA + perp * r,
+        endB + perp * r,
+        endB - perp * r
+    };
+
+    std::array<SDL_Vertex, 4> verts{};
+    std::array<SDL_Point, 4> screenCorners{};
+    for (std::size_t i = 0; i < 4; ++i)
+    {
+        const Vector2 pt = worldToScreen(corners[i]);
+        verts[i].position = SDL_FPoint{ pt.x, pt.y };
+        verts[i].color = fillColor;
+        verts[i].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+        screenCorners[i] = SDL_Point{
+            static_cast<int>(pt.x),
+            static_cast<int>(pt.y)
+        };
+    }
+
+    const int indices[6] = { 0, 1, 2, 0, 2, 3 };
+    SDL_RenderGeometry(sdlRenderer, nullptr, verts.data(), 4, indices, 6);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 230, 235, 245, 255);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        screenCorners[0].x,
+        screenCorners[0].y,
+        screenCorners[3].x,
+        screenCorners[3].y
+    );
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        screenCorners[1].x,
+        screenCorners[1].y,
+        screenCorners[2].x,
+        screenCorners[2].y
+    );
+
+    // Draw semi-circular outlines around both exposed capsule endcaps.
+    const float baseAngle = std::atan2(axis.y, axis.x);
+    const Vector2 screenEndA = worldToScreen(endA);
+    const Vector2 screenEndB = worldToScreen(endB);
+    const float radiusPx = r * pixelsPerUnit;
+    constexpr float kPi = 3.14159265358979323846f;
+    constexpr int kArcSteps = 14;
+
+    std::array<SDL_Point, kArcSteps + 1> arc{};
+    for (int i = 0; i <= kArcSteps; ++i)
+    {
+        const float angle = baseAngle + kPi * 0.5f +
+            kPi * static_cast<float>(i) / static_cast<float>(kArcSteps);
+        arc[i] = SDL_Point{
+            static_cast<int>(screenEndA.x + radiusPx * std::cos(angle)),
+            static_cast<int>(screenEndA.y + radiusPx * std::sin(angle))
+        };
+    }
+    SDL_RenderDrawLines(sdlRenderer, arc.data(), kArcSteps + 1);
+
+    for (int i = 0; i <= kArcSteps; ++i)
+    {
+        const float angle = baseAngle - kPi * 0.5f +
+            kPi * static_cast<float>(i) / static_cast<float>(kArcSteps);
+        arc[i] = SDL_Point{
+            static_cast<int>(screenEndB.x + radiusPx * std::cos(angle)),
+            static_cast<int>(screenEndB.y + radiusPx * std::sin(angle))
+        };
+    }
+    SDL_RenderDrawLines(sdlRenderer, arc.data(), kArcSteps + 1);
+}
+
+void Renderer::drawBroadPhaseOverlay(const RigidBody& body) const
+{
+    const WorldAABB bounds = BroadPhase::computeBodyAABB(body);
+    const Vector2 minPt = worldToScreen(bounds.min);
+    const Vector2 maxPt = worldToScreen(bounds.max);
+
+    const SDL_Rect aabbRect{
+        static_cast<int>(minPt.x),
+        static_cast<int>(minPt.y),
+        static_cast<int>(maxPt.x - minPt.x),
+        static_cast<int>(maxPt.y - minPt.y)
+    };
+
+    SDL_SetRenderDrawColor(sdlRenderer, 255, 220, 60, 255);
+    SDL_RenderDrawRect(sdlRenderer, &aabbRect);
+}
+
+void Renderer::drawVelocityOverlay(const RigidBody& body) const
+{
+    if (body.getInverseMass() == 0.0f)
+    {
+        return;
+    }
+
+    const Vector2 vel = body.getVelocity();
+    if (vel.squaredMagnitude() <= 1e-4f)
+    {
+        return;
+    }
+
+    const Vector2 start = worldToScreen(body.getPosition());
+    const Vector2 end = worldToScreen(body.getPosition() + vel * 0.25f);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 140, 255, 110, 255);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(start.x),
+        static_cast<int>(start.y),
+        static_cast<int>(end.x),
+        static_cast<int>(end.y)
+    );
+}
+
+void Renderer::drawCenterOverlay(const RigidBody& body) const
+{
+    const Vector2 center = worldToScreen(body.getPosition());
+    const int cx = static_cast<int>(center.x);
+    const int cy = static_cast<int>(center.y);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 255, 90, 90, 255);
+    SDL_RenderDrawLine(sdlRenderer, cx - 4, cy, cx + 4, cy);
+    SDL_RenderDrawLine(sdlRenderer, cx, cy - 4, cx, cy + 4);
+}
+
+void Renderer::drawBody(const RigidBody& body) const
+{
+    const SDL_Color fillColor = getBodyColor(body);
+
+    switch (body.getColliderType())
+    {
+    case ColliderType::AABB:
+        drawAABBBody(body, fillColor);
+        break;
+    case ColliderType::OBB:
+        drawOBBBody(body, fillColor);
+        break;
+    case ColliderType::Polygon:
+        drawPolygonBody(body, fillColor);
+        break;
+    case ColliderType::Capsule:
+        drawCapsuleBody(body, fillColor);
+        break;
+    case ColliderType::Circle:
+    default:
+        drawCircleBody(body, fillColor);
+        break;
+    }
+
+    if (options.drawBroadPhaseAABBs)
+    {
+        drawBroadPhaseOverlay(body);
+    }
+
+    if (options.drawVelocityVectors)
+    {
+        drawVelocityOverlay(body);
+    }
+
+    if (options.drawCenterMarkers)
+    {
+        drawCenterOverlay(body);
+    }
+}
