@@ -225,7 +225,8 @@ namespace
             0.0f,
             0.2f
         );
-        bodies.back().setAngularDamping(0.12f);
+        bodies.back().setLinearDamping(0.35f);
+        bodies.back().setAngularDamping(0.35f);
         const std::size_t lowerArmIndex = bodies.size();
         bodies.emplace_back(
             1.0f,
@@ -235,7 +236,8 @@ namespace
             0.2f
         );
         bodies.back().setVelocity(Vector2(-3.2f, 0.0f));
-        bodies.back().setAngularDamping(0.12f);
+        bodies.back().setLinearDamping(0.35f);
+        bodies.back().setAngularDamping(0.35f);
 
         for (RigidBody& body : bodies)
         {
