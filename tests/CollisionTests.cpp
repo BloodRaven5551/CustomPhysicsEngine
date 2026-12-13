@@ -784,5 +784,96 @@ int main()
         assert(nearlyEqual(boxManifold.points[1].contactPoint.x, -0.6f));
     }
 
+    // Test PolygonCollider collisions: Plane, Circle, SAT Polygon-Polygon, Polygon-OBB, and BroadPhase
+    {
+        // 1. Flat-bottom pentagon/trapezoid vs floor plane (2-point manifold)
+        const PolygonCollider trapezoid({
+            Vector2(-0.5f, -0.5f),
+            Vector2(0.5f, -0.5f),
+            Vector2(1.0f, 0.5f),
+            Vector2(-1.0f, 0.5f)
+        });
+        RigidBody trapBody(2.0f, Vector2(0.0f, 4.5f), trapezoid, 0.0f);
+        // Compute lowest local Y vertex after centroid centering
+        float maxLocalY = -10.0f;
+        for (const Vector2& v : trapezoid.getVertices())
+        {
+            maxLocalY = std::max(maxLocalY, v.y);
+        }
+
+        PlaneCollider polyFloor(Vector2(0.0f, -1.0f), -(4.5f + maxLocalY - 0.05f));
+        const ContactManifold polyPlaneManifold =
+            CollisionDetector::getPlaneCollisionManifold(trapBody, polyFloor);
+        assert(polyPlaneManifold.count == 2);
+        assert(nearlyEqual(polyPlaneManifold.points[0].normal.y, -1.0f));
+        assert(nearlyEqual(polyPlaneManifold.points[0].penetration, 0.05f));
+        assert(nearlyEqual(polyPlaneManifold.points[1].penetration, 0.05f));
+
+        // 2. Circle vs Polygon (vertex corner and flat edge)
+        const PolygonCollider boxPoly({
+            Vector2(-1.0f, -1.0f),
+            Vector2(1.0f, -1.0f),
+            Vector2(1.0f, 1.0f),
+            Vector2(-1.0f, 1.0f)
+        });
+        RigidBody polySquare(1.0f, Vector2(0.0f, 0.0f), boxPoly, 0.0f);
+
+        // Edge hit on top face (y = -1)
+        RigidBody topBall(1.0f, Vector2(0.2f, -1.4f), 0.5f);
+        CollisionInfo circlePolyEdge =
+            CollisionDetector::getCollisionInfo(topBall, polySquare);
+        assert(circlePolyEdge.isColliding);
+        assert(nearlyEqual(circlePolyEdge.normal.x, 0.0f));
+        assert(nearlyEqual(circlePolyEdge.normal.y, 1.0f));
+        assert(nearlyEqual(circlePolyEdge.penetration, 0.1f));
+
+        // Corner hit near (1, 1)
+        const float invSqrt2 = 1.0f / std::sqrt(2.0f);
+        RigidBody cornerBall(
+            1.0f,
+            Vector2(1.0f + 0.3f * invSqrt2, 1.0f + 0.3f * invSqrt2),
+            0.5f
+        );
+        CollisionInfo circlePolyCorner =
+            CollisionDetector::getCollisionInfo(cornerBall, polySquare);
+        assert(circlePolyCorner.isColliding);
+        assert(nearlyEqual(circlePolyCorner.normal.x, -invSqrt2));
+        assert(nearlyEqual(circlePolyCorner.normal.y, -invSqrt2));
+        assert(nearlyEqual(circlePolyCorner.penetration, 0.2f));
+
+        // Symmetry check: Polygon as bodyA reverses normal
+        CollisionInfo polyCircleCorner =
+            CollisionDetector::getCollisionInfo(polySquare, cornerBall);
+        assert(polyCircleCorner.isColliding);
+        assert(nearlyEqual(polyCircleCorner.normal.x, invSqrt2));
+        assert(nearlyEqual(polyCircleCorner.normal.y, invSqrt2));
+        assert(nearlyEqual(polyCircleCorner.penetration, 0.2f));
+
+        // 3. Polygon vs OBB SAT + 2-point clipping manifold
+        RigidBody obbNeighbor(1.0f, Vector2(0.0f, 1.55f), OBBCollider(0.8f, 0.6f), 0.0f);
+        const ContactManifold polyObbManifold =
+            CollisionDetector::getCollisionManifold(polySquare, obbNeighbor);
+        assert(polyObbManifold.count == 2);
+        assert(nearlyEqual(polyObbManifold.points[0].normal.y, 1.0f));
+        assert(nearlyEqual(polyObbManifold.points[0].penetration, 0.05f));
+
+        // 4. Separated regular hexagons vs intersecting hexagons
+        const PolygonCollider hex = PolygonCollider::makeRegular(6, 1.0f);
+        RigidBody hexA(1.0f, Vector2(0.0f, 0.0f), hex, 0.0f);
+        RigidBody hexB(1.0f, Vector2(2.1f, 0.0f), hex, 0.0f);
+        assert(!CollisionDetector::getCollisionInfo(hexA, hexB).isColliding);
+
+        RigidBody hexC(1.0f, Vector2(1.6f, 0.0f), hex, 0.0f);
+        const CollisionInfo hexHit = CollisionDetector::getCollisionInfo(hexA, hexC);
+        assert(hexHit.isColliding);
+        assert(nearlyEqual(hexHit.normal.x, 1.0f));
+
+        // 5. BroadPhase tight bounds for rotated polygon
+        RigidBody rotDiamond(1.0f, Vector2(5.0f, 5.0f), boxPoly, 3.14159265f * 0.25f);
+        const WorldAABB polyBounds = BroadPhase::computeBodyAABB(rotDiamond);
+        assert(nearlyEqual(polyBounds.max.x - 5.0f, std::sqrt(2.0f)));
+        assert(nearlyEqual(5.0f - polyBounds.min.y, std::sqrt(2.0f)));
+    }
+
     return 0;
 }

@@ -44,6 +44,43 @@ WorldAABB BroadPhase::computeBodyAABB(const RigidBody& body)
         };
     }
 
+    if (body.getColliderType() == ColliderType::Polygon)
+    {
+        const auto& localVerts = body.getPolygonCollider().getVertices();
+        const float cosTheta = std::cos(body.getRotation());
+        const float sinTheta = std::sin(body.getRotation());
+
+        Vector2 minPoint = pos;
+        Vector2 maxPoint = pos;
+
+        for (std::size_t i = 0; i < localVerts.size(); ++i)
+        {
+            const Vector2& v = localVerts[i];
+            const Vector2 worldPoint(
+                pos.x + v.x * cosTheta - v.y * sinTheta,
+                pos.y + v.x * sinTheta + v.y * cosTheta
+            );
+
+            if (i == 0)
+            {
+                minPoint = worldPoint;
+                maxPoint = worldPoint;
+            }
+            else
+            {
+                minPoint.x = std::min(minPoint.x, worldPoint.x);
+                minPoint.y = std::min(minPoint.y, worldPoint.y);
+                maxPoint.x = std::max(maxPoint.x, worldPoint.x);
+                maxPoint.y = std::max(maxPoint.y, worldPoint.y);
+            }
+        }
+
+        return WorldAABB{
+            minPoint,
+            maxPoint
+        };
+    }
+
     const float radius = body.getCollider().getRadius();
     const Vector2 extent(radius, radius);
 

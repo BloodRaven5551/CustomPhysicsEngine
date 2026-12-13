@@ -240,6 +240,56 @@ int main()
     assert(!sleepBody.canSleep());
     assert(sleepBody.isAwake());
 
+    // Test 17: PolygonCollider winding, centroid recentering, convexity, and inertia.
+    {
+        // Reversed (CW in math coordinates) rectangle corners match OBB inertia.
+        const PolygonCollider polyBox({
+            Vector2(-2.0f, -1.0f),
+            Vector2(-2.0f, 1.0f),
+            Vector2(2.0f, 1.0f),
+            Vector2(2.0f, -1.0f)
+        });
+        assert(polyBox.getVertexCount() == 4);
+        assert(nearlyEqual(polyBox.getUnitMomentOfInertia(), 5.0f / 3.0f));
+
+        RigidBody polyBoxBody(6.0f, Vector2(0.0f, 0.0f), polyBox, 0.0f, 0.3f);
+        assert(polyBoxBody.getColliderType() == ColliderType::Polygon);
+        assert(nearlyEqual(polyBoxBody.getMomentOfInertia(), 10.0f));
+
+        // Asymmetric triangle gets recentered around its centroid (2, 1).
+        const PolygonCollider shiftedTri({
+            Vector2(0.0f, 0.0f),
+            Vector2(6.0f, 0.0f),
+            Vector2(0.0f, 3.0f)
+        });
+        Vector2 vertexSum(0.0f, 0.0f);
+        for (const Vector2& v : shiftedTri.getVertices())
+        {
+            vertexSum += v;
+        }
+        assert(nearlyEqual(vertexSum.x, 0.0f));
+        assert(nearlyEqual(vertexSum.y, 0.0f));
+
+        // Concave polygon must throw std::invalid_argument.
+        bool threwOnConcave = false;
+        try
+        {
+            const PolygonCollider concave({
+                Vector2(-1.0f, -1.0f),
+                Vector2(1.0f, -1.0f),
+                Vector2(0.0f, 0.0f),
+                Vector2(1.0f, 1.0f),
+                Vector2(-1.0f, 1.0f)
+            });
+            (void)concave;
+        }
+        catch (const std::invalid_argument&)
+        {
+            threwOnConcave = true;
+        }
+        assert(threwOnConcave);
+    }
+
     std::cout << "All RigidBody tests passed!" << std::endl;
 
     return 0;

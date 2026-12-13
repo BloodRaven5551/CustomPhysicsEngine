@@ -131,6 +131,68 @@ void drawOBB(
     SDL_RenderDrawLines(renderer, outline.data(), 5);
 }
 
+void drawPolygon(
+    SDL_Renderer* renderer,
+    const RigidBody& body,
+    float pixelsPerUnit,
+    Uint8 red,
+    Uint8 green,
+    Uint8 blue
+)
+{
+    const std::vector<Vector2> worldVerts =
+        body.getPolygonCollider().getWorldVertices(
+            body.getPosition(),
+            body.getRotation()
+        );
+
+    if (worldVerts.size() < 3)
+    {
+        return;
+    }
+
+    const SDL_Color fill{ red, green, blue, 255 };
+    std::vector<SDL_Vertex> verts(worldVerts.size());
+    std::vector<SDL_Point> outline(worldVerts.size() + 1);
+    std::vector<int> indices;
+    indices.reserve((worldVerts.size() - 2) * 3);
+
+    for (std::size_t i = 0; i < worldVerts.size(); ++i)
+    {
+        const float px = worldVerts[i].x * pixelsPerUnit;
+        const float py = worldVerts[i].y * pixelsPerUnit;
+
+        verts[i].position = SDL_FPoint{ px, py };
+        verts[i].color = fill;
+        verts[i].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+
+        outline[i] = SDL_Point{
+            static_cast<int>(px),
+            static_cast<int>(py)
+        };
+    }
+    outline[worldVerts.size()] = outline[0];
+
+    for (std::size_t i = 1; i + 1 < worldVerts.size(); ++i)
+    {
+        indices.push_back(0);
+        indices.push_back(static_cast<int>(i));
+        indices.push_back(static_cast<int>(i + 1));
+    }
+
+    SDL_RenderGeometry(
+        renderer,
+        nullptr,
+        verts.data(),
+        static_cast<int>(verts.size()),
+        indices.data(),
+        static_cast<int>(indices.size())
+    );
+
+    SDL_SetRenderDrawColor(renderer, 230, 235, 245, 255);
+    SDL_RenderDrawLines(renderer, outline.data(), static_cast<int>(outline.size()));
+}
+
 void drawBody(
     SDL_Renderer* renderer,
     const RigidBody& body,
@@ -159,6 +221,19 @@ void drawBody(
         else
         {
             drawOBB(renderer, body, pixelsPerUnit, 90, 210, 140);
+        }
+        return;
+    }
+
+    if (body.getColliderType() == ColliderType::Polygon)
+    {
+        if (body.getInverseMass() == 0.0f)
+        {
+            drawPolygon(renderer, body, pixelsPerUnit, 110, 125, 145);
+        }
+        else
+        {
+            drawPolygon(renderer, body, pixelsPerUnit, 195, 120, 235);
         }
         return;
     }
@@ -217,7 +292,7 @@ int main()
     }
 
     SDL_Window* window = SDL_CreateWindow(
-        "Custom Physics Engine - Circle, AABB & OBB Simulation",
+        "Custom Physics Engine - Circle, AABB, OBB & Convex Polygon Simulation",
         SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,
         1000,
@@ -258,7 +333,7 @@ int main()
     world.addPlane(&rightWall);
 
     std::vector<RigidBody> bodies;
-    bodies.reserve(15);
+    bodies.reserve(20);
 
     // Static AABB platform (left) and static tilted OBB ramp (right).
     bodies.emplace_back(
@@ -345,6 +420,30 @@ int main()
 
     bodies[9].setVelocity(Vector2(-1.2f, 0.0f));
     bodies[11].setVelocity(Vector2(1.0f, 0.0f));
+
+    // Static convex triangle wedge + dynamic pentagon and hexagon.
+    const PolygonCollider wedge({
+        Vector2(-1.4f, 0.6f),
+        Vector2(1.4f, 0.6f),
+        Vector2(-0.4f, -0.5f)
+    });
+    bodies.emplace_back(0.0f, Vector2(9.2f, 11.633f), wedge, 0.0f, 0.3f);
+    bodies.back().getMaterial().setStaticFriction(0.7f);
+    bodies.back().getMaterial().setDynamicFriction(0.5f);
+
+    const PolygonCollider pentagon = PolygonCollider::makeRegular(5, 0.55f);
+    bodies.emplace_back(1.4f, Vector2(9.8f, 3.5f), pentagon, 0.25f, 0.25f);
+    bodies.back().getMaterial().setStaticFriction(0.7f);
+    bodies.back().getMaterial().setDynamicFriction(0.5f);
+    bodies.back().setLinearDamping(0.05f);
+    bodies.back().setAngularDamping(0.25f);
+
+    const PolygonCollider hexagon = PolygonCollider::makeRegular(6, 0.5f);
+    bodies.emplace_back(1.3f, Vector2(3.1f, 3.0f), hexagon, 0.1f, 0.25f);
+    bodies.back().getMaterial().setStaticFriction(0.7f);
+    bodies.back().getMaterial().setDynamicFriction(0.5f);
+    bodies.back().setLinearDamping(0.05f);
+    bodies.back().setAngularDamping(0.25f);
 
     for (RigidBody& body : bodies)
     {

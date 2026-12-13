@@ -61,6 +61,12 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Collision\\PolygonCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PolygonCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PolygonCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\PhysicsDiagnostics.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PhysicsDiagnostics.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/PhysicsDiagnostics.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsDiagnostics.cpp.obj"
@@ -100,6 +106,12 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RigidBodyTests.dir\\src\\Physics\\RigidBody.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RigidBody.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/RigidBody.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RigidBodyTests.dir/src/Physics/RigidBody.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RigidBodyTests.dir\\src\\Collision\\PolygonCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PolygonCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RigidBodyTests.dir/src/Collision/PolygonCollider.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -157,6 +169,12 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Collision\\PolygonCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PolygonCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Collision/PolygonCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Collision\\ContactSolver.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\ContactSolver.cpp",
   "file": "E:/CustomPhysicsEngine/src/Collision/ContactSolver.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Collision/ContactSolver.cpp.obj"
@@ -211,6 +229,12 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\CollisionTests.dir\\src\\Collision\\PolygonCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PolygonCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CollisionTests.dir/src/Collision/PolygonCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\MaterialTests.dir\\tests\\MaterialTests.cpp.obj -c E:\\CustomPhysicsEngine\\tests\\MaterialTests.cpp",
   "file": "E:/CustomPhysicsEngine/tests/MaterialTests.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/MaterialTests.dir/tests/MaterialTests.cpp.obj"
@@ -253,6 +277,12 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RotationalPhysicsTests.dir\\src\\Collision\\PolygonCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PolygonCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir/src/Collision/PolygonCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\RotationalPhysicsTests.dir\\src\\Collision\\CollisionDetector.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\CollisionDetector.cpp",
   "file": "E:/CustomPhysicsEngine/src/Collision/CollisionDetector.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/RotationalPhysicsTests.dir/src/Collision/CollisionDetector.cpp.obj"
@@ -292,6 +322,12 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\ContactSolverTests.dir\\src\\Collision\\PlaneCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PlaneCollider.cpp",
   "file": "E:/CustomPhysicsEngine/src/Collision/PlaneCollider.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/ContactSolverTests.dir/src/Collision/PlaneCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\ContactSolverTests.dir\\src\\Collision\\PolygonCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PolygonCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/ContactSolverTests.dir/src/Collision/PolygonCollider.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -346,6 +382,12 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Collision\\PlaneCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PlaneCollider.cpp",
   "file": "E:/CustomPhysicsEngine/src/Collision/PlaneCollider.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/PlaneCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Collision\\PolygonCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PolygonCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/PolygonCollider.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",

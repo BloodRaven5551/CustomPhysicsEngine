@@ -1127,6 +1127,73 @@ int main()
         assert(ball.getVelocity().y > 0.5f);
     }
 
+    // Test 28: Stack of dynamic hexagons/pentagons settles flat, sleeps, and wakes on impact
+    {
+        PhysicsWorld polyWorld;
+        polyWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.0f, 0.8f, 0.6f);
+        polyWorld.addPlane(&floor);
+
+        // Hexagon oriented with flat horizontal top & bottom edges (angle pi/6)
+        const PolygonCollider hex = PolygonCollider::makeRegular(6, 0.6f);
+        const float hexRotation = 3.14159265f / 6.0f;
+
+        RigidBody bottomHex(1.5f, Vector2(0.0f, 9.48f), hex, hexRotation, 0.0f);
+        RigidBody topHex(1.5f, Vector2(0.0f, 8.44f), hex, hexRotation, 0.0f);
+        polyWorld.addBody(&bottomHex);
+        polyWorld.addBody(&topHex);
+
+        for (int step = 0; step < 180; ++step)
+        {
+            polyWorld.update(1.0f / 60.0f);
+        }
+
+        assert(!bottomHex.isAwake());
+        assert(!topHex.isAwake());
+        assert(std::fabs(bottomHex.getPosition().x) < 0.02f);
+        assert(std::fabs(topHex.getPosition().x) < 0.02f);
+
+        // Rolling circle wakes the resting hexagon stack
+        RigidBody striker(1.0f, Vector2(-1.1f, 9.48f), 0.5f, 0.4f);
+        striker.setVelocity(Vector2(8.0f, 0.0f));
+        polyWorld.addBody(&striker);
+
+        for (int step = 0; step < 3; ++step)
+        {
+            polyWorld.update(1.0f / 60.0f);
+        }
+
+        assert(bottomHex.isAwake());
+        assert(topHex.isAwake());
+    }
+
+    // Test 29: Pentagon colliding off-center with a convex triangular wedge spins
+    {
+        PhysicsWorld spinWorld;
+        spinWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        const PolygonCollider wedge({
+            Vector2(-1.2f, 0.4f),
+            Vector2(1.2f, 0.4f),
+            Vector2(0.0f, -0.5f)
+        });
+        RigidBody staticWedge(0.0f, Vector2(0.0f, 9.0f), wedge, 0.0f, 0.4f);
+        spinWorld.addBody(&staticWedge);
+
+        const PolygonCollider pentagon = PolygonCollider::makeRegular(5, 0.55f);
+        RigidBody droppingPentagon(1.2f, Vector2(0.55f, 7.6f), pentagon, 0.1f, 0.4f);
+        spinWorld.addBody(&droppingPentagon);
+
+        for (int step = 0; step < 45; ++step)
+        {
+            spinWorld.update(1.0f / 60.0f);
+        }
+
+        assert(std::fabs(droppingPentagon.getAngularVelocity()) > 0.2f);
+        assert(droppingPentagon.getPosition().x > 0.6f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

@@ -39,7 +39,8 @@ RigidBody::RigidBody(
       colliderType(ColliderType::Circle),
       collider(radius),
       aabbCollider(0.5f, 0.5f),
-      obbCollider(0.5f, 0.5f)
+      obbCollider(0.5f, 0.5f),
+      polygonCollider(PolygonCollider::makeRegular(3, 0.5f))
 {
     if (mass < 0.0f)
     {
@@ -76,7 +77,8 @@ RigidBody::RigidBody(
       colliderType(ColliderType::AABB),
       collider(0.5f),
       aabbCollider(aabb),
-      obbCollider(0.5f, 0.5f)
+      obbCollider(0.5f, 0.5f),
+      polygonCollider(PolygonCollider::makeRegular(3, 0.5f))
 {
     if (mass < 0.0f)
     {
@@ -127,7 +129,55 @@ RigidBody::RigidBody(
       colliderType(ColliderType::OBB),
       collider(0.5f),
       aabbCollider(0.5f, 0.5f),
-      obbCollider(obb)
+      obbCollider(obb),
+      polygonCollider(PolygonCollider::makeRegular(3, 0.5f))
+{
+    if (mass < 0.0f)
+    {
+        throw std::invalid_argument(
+            "Mass cannot be negative"
+        );
+    }
+}
+
+RigidBody::RigidBody(
+    float mass,
+    Vector2 position,
+    const PolygonCollider& polygon,
+    float rotation,
+    float restitution
+)
+    : position(position),
+      velocity(0.0f, 0.0f),
+      acceleration(0.0f, 0.0f),
+      force(0.0f, 0.0f),
+      mass(mass),
+      inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      rotation(rotation),
+      angularVelocity(0.0f),
+      angularAcceleration(0.0f),
+      torque(0.0f),
+      momentOfInertia(
+          mass > 0.0f
+              ? mass * polygon.getUnitMomentOfInertia()
+              : 0.0f
+      ),
+      inverseMomentOfInertia(
+          mass > 0.0f && polygon.getUnitMomentOfInertia() > 0.0f
+              ? 1.0f / (mass * polygon.getUnitMomentOfInertia())
+              : 0.0f
+      ),
+      linearDamping(0.0f),
+      angularDamping(0.0f),
+      awake(mass > 0.0f),
+      allowSleep(true),
+      sleepTimer(0.0f),
+      material(restitution),
+      colliderType(ColliderType::Polygon),
+      collider(0.5f),
+      aabbCollider(0.5f, 0.5f),
+      obbCollider(0.5f, 0.5f),
+      polygonCollider(polygon)
 {
     if (mass < 0.0f)
     {
@@ -421,6 +471,16 @@ OBBCollider& RigidBody::getOBBCollider()
 const OBBCollider& RigidBody::getOBBCollider() const
 {
     return obbCollider;
+}
+
+PolygonCollider& RigidBody::getPolygonCollider()
+{
+    return polygonCollider;
+}
+
+const PolygonCollider& RigidBody::getPolygonCollider() const
+{
+    return polygonCollider;
 }
 
 void RigidBody::applyForceAtPoint(

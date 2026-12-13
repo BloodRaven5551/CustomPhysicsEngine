@@ -43,6 +43,11 @@ public:
         const RigidBody& bodyB
     );
 
+    static CollisionInfo getPolygonCollisionInfo(
+        const RigidBody& bodyA,
+        const RigidBody& bodyB
+    );
+
     static CollisionInfo getCircleAABBCollisionInfo(
         const RigidBody& circleBody,
         const RigidBody& aabbBody
@@ -51,6 +56,11 @@ public:
     static CollisionInfo getCircleOBBCollisionInfo(
         const RigidBody& circleBody,
         const RigidBody& obbBody
+    );
+
+    static CollisionInfo getCirclePolygonCollisionInfo(
+        const RigidBody& circleBody,
+        const RigidBody& polygonBody
     );
 
     static CollisionInfo getCollisionInfo(
@@ -74,6 +84,11 @@ public:
     );
 
     static CollisionInfo getOBBPlaneCollisionInfo(
+        const RigidBody& body,
+        const PlaneCollider& plane
+    );
+
+    static CollisionInfo getPolygonPlaneCollisionInfo(
         const RigidBody& body,
         const PlaneCollider& plane
     );
