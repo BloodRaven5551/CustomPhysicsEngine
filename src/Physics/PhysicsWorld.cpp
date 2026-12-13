@@ -31,7 +31,11 @@ PhysicsWorld::PhysicsWorld()
       previousDeltaTime(0.0f),
       solverIterations(10),
       positionIterations(4),
-      warmStartingEnabled(true)
+      warmStartingEnabled(true),
+      sleepingEnabled(true),
+      linearSleepThreshold(0.02f),
+      angularSleepThreshold(0.04f),
+      timeToSleep(0.5f)
 {
 }
 
@@ -126,9 +130,47 @@ void PhysicsWorld::applyRollingResistance(
 
 void PhysicsWorld::update(float deltaTime)
 {
-    // Apply gravity and rolling resistance before integration.
+    // Propagate wakefulness through cached contacts so bodies supported by
+    // a newly woken body also wake up before integration.
+    if (sleepingEnabled)
+    {
+        bool wokeAny = true;
+        while (wokeAny)
+        {
+            wokeAny = false;
+            for (const auto& entry : contactCache)
+            {
+                RigidBody* bodyA = const_cast<RigidBody*>(entry.first.bodyA);
+                RigidBody* bodyB = const_cast<RigidBody*>(entry.first.bodyB);
+
+                if (bodyA != nullptr && bodyB != nullptr &&
+                    bodyA->getInverseMass() > 0.0f &&
+                    bodyB->getInverseMass() > 0.0f)
+                {
+                    if (bodyA->isAwake() && !bodyB->isAwake())
+                    {
+                        bodyB->setAwake(true);
+                        wokeAny = true;
+                    }
+                    else if (bodyB->isAwake() && !bodyA->isAwake())
+                    {
+                        bodyA->setAwake(true);
+                        wokeAny = true;
+                    }
+                }
+            }
+        }
+    }
+
+    // Apply gravity and rolling resistance to awake dynamic bodies.
     for (RigidBody* body : bodies)
     {
+        if (body->getInverseMass() == 0.0f ||
+            (sleepingEnabled && !body->isAwake()))
+        {
+            continue;
+        }
+
         body->applyForce(gravity * body->getMass());
 
         for (PlaneCollider* plane : planes)
@@ -146,34 +188,77 @@ void PhysicsWorld::update(float deltaTime)
     // Collect all contacts for this physics step.
     std::vector<Contact> contacts;
 
-    // Broad-phase sweep-and-prune followed by narrow-phase body-body checks.
+    // Broad-phase sweep-and-prune followed by narrow-phase body-body checks,
+    // propagating wake-ups across colliding chains on the same step.
     const std::vector<BroadPhasePair> candidatePairs =
         BroadPhase::findCandidatePairs(bodies);
 
-    for (const BroadPhasePair& pair : candidatePairs)
+    std::vector<bool> pairProcessed(candidatePairs.size(), false);
+    bool wokeFromCollision = true;
+
+    while (wokeFromCollision)
     {
-        const ContactManifold manifold =
-            CollisionDetector::getCollisionManifold(
-                *pair.bodyA,
-                *pair.bodyB
-            );
+        wokeFromCollision = false;
 
-        for (int index = 0; index < manifold.count; ++index)
+        for (size_t i = 0; i < candidatePairs.size(); ++i)
         {
-            Contact contact;
-            contact.bodyA = pair.bodyA;
-            contact.bodyB = pair.bodyB;
-            contact.manifoldIndex = index;
-            contact.collision = manifold.points[index];
+            if (pairProcessed[i])
+            {
+                continue;
+            }
 
-            contacts.push_back(contact);
+            const BroadPhasePair& pair = candidatePairs[i];
+            const bool aAwake = pair.bodyA->isAwake();
+            const bool bAwake = pair.bodyB->isAwake();
+
+            if (sleepingEnabled && !aAwake && !bAwake)
+            {
+                continue;
+            }
+
+            pairProcessed[i] = true;
+
+            const ContactManifold manifold =
+                CollisionDetector::getCollisionManifold(
+                    *pair.bodyA,
+                    *pair.bodyB
+                );
+
+            if (manifold.count > 0)
+            {
+                if (sleepingEnabled)
+                {
+                    if (!aAwake && pair.bodyA->getInverseMass() > 0.0f)
+                    {
+                        pair.bodyA->setAwake(true);
+                        wokeFromCollision = true;
+                    }
+                    if (!bAwake && pair.bodyB->getInverseMass() > 0.0f)
+                    {
+                        pair.bodyB->setAwake(true);
+                        wokeFromCollision = true;
+                    }
+                }
+
+                for (int index = 0; index < manifold.count; ++index)
+                {
+                    Contact contact;
+                    contact.bodyA = pair.bodyA;
+                    contact.bodyB = pair.bodyB;
+                    contact.manifoldIndex = index;
+                    contact.collision = manifold.points[index];
+
+                    contacts.push_back(contact);
+                }
+            }
         }
     }
 
-    // Body-plane contacts.
+    // Body-plane contacts (only for awake dynamic bodies).
     for (RigidBody* body : bodies)
     {
-        if (body->getInverseMass() == 0.0f)
+        if (body->getInverseMass() == 0.0f ||
+            (sleepingEnabled && !body->isAwake()))
         {
             continue;
         }
@@ -327,11 +412,139 @@ void PhysicsWorld::update(float deltaTime)
             };
         }
 
+        // Preserve cached impulses for contacts where both bodies remain asleep.
+        if (sleepingEnabled)
+        {
+            for (const auto& entry : contactCache)
+            {
+                const bool aSleeping =
+                    entry.first.bodyA == nullptr ||
+                    entry.first.bodyA->getInverseMass() == 0.0f ||
+                    !entry.first.bodyA->isAwake();
+                const bool bSleeping =
+                    entry.first.bodyB == nullptr ||
+                    entry.first.bodyB->getInverseMass() == 0.0f ||
+                    !entry.first.bodyB->isAwake();
+
+                if (aSleeping && bSleeping)
+                {
+                    nextCache.try_emplace(entry.first, entry.second);
+                }
+            }
+        }
+
         contactCache = std::move(nextCache);
     }
     else
     {
         contactCache.clear();
+    }
+
+    // Update sleep timers and sleep connected contact islands together so
+    // resting stacks cannot wake themselves up in an alternating cycle.
+    if (sleepingEnabled && deltaTime > 0.0f && !bodies.empty())
+    {
+        const float linearThresholdSq =
+            linearSleepThreshold * linearSleepThreshold;
+
+        const size_t bodyCount = bodies.size();
+        std::vector<size_t> parent(bodyCount);
+        std::vector<bool> bodyCanSleep(bodyCount, false);
+        std::unordered_map<const RigidBody*, size_t> bodyIndices;
+        bodyIndices.reserve(bodyCount);
+
+        for (size_t i = 0; i < bodyCount; ++i)
+        {
+            parent[i] = i;
+            RigidBody* body = bodies[i];
+            bodyIndices.emplace(body, i);
+
+            if (body->getInverseMass() == 0.0f || !body->isAwake())
+            {
+                continue;
+            }
+
+            if (body->canSleep() &&
+                body->getVelocity().squaredMagnitude() <= linearThresholdSq &&
+                std::fabs(body->getAngularVelocity()) <= angularSleepThreshold)
+            {
+                body->advanceSleepTimer(deltaTime);
+                bodyCanSleep[i] = (body->getSleepTimer() >= timeToSleep);
+            }
+            else
+            {
+                body->resetSleepTimer();
+            }
+        }
+
+        auto findRoot = [&parent](size_t index) -> size_t
+        {
+            while (parent[index] != index)
+            {
+                parent[index] = parent[parent[index]];
+                index = parent[index];
+            }
+            return index;
+        };
+
+        for (const Contact& contact : contacts)
+        {
+            if (contact.bodyA == nullptr || contact.bodyB == nullptr ||
+                contact.bodyA->getInverseMass() == 0.0f ||
+                contact.bodyB->getInverseMass() == 0.0f)
+            {
+                continue;
+            }
+
+            const auto itA = bodyIndices.find(contact.bodyA);
+            const auto itB = bodyIndices.find(contact.bodyB);
+            if (itA != bodyIndices.end() && itB != bodyIndices.end())
+            {
+                const size_t rootA = findRoot(itA->second);
+                const size_t rootB = findRoot(itB->second);
+                if (rootA != rootB)
+                {
+                    parent[rootB] = rootA;
+                }
+            }
+        }
+
+        std::vector<bool> islandCanSleep(bodyCount, true);
+        for (size_t i = 0; i < bodyCount; ++i)
+        {
+            const RigidBody* body = bodies[i];
+            if (body->getInverseMass() == 0.0f || !body->isAwake())
+            {
+                continue;
+            }
+
+            if (!bodyCanSleep[i])
+            {
+                islandCanSleep[findRoot(i)] = false;
+            }
+        }
+
+        for (size_t i = 0; i < bodyCount; ++i)
+        {
+            RigidBody* body = bodies[i];
+            if (body->getInverseMass() == 0.0f || !body->isAwake())
+            {
+                continue;
+            }
+
+            if (islandCanSleep[findRoot(i)])
+            {
+                body->setAwake(false);
+            }
+        }
+    }
+
+    for (const RigidBody* body : bodies)
+    {
+        if (body->getInverseMass() > 0.0f && !body->isAwake())
+        {
+            stepStats.sleepingBodyCount++;
+        }
     }
 
     lastStepStats = stepStats;
@@ -371,6 +584,27 @@ void PhysicsWorld::setWarmStarting(bool enabled)
 bool PhysicsWorld::isWarmStartingEnabled() const
 {
     return warmStartingEnabled;
+}
+
+void PhysicsWorld::setSleepingEnabled(bool enabled)
+{
+    sleepingEnabled = enabled;
+
+    if (!sleepingEnabled)
+    {
+        for (RigidBody* body : bodies)
+        {
+            if (body->getInverseMass() > 0.0f)
+            {
+                body->setAwake(true);
+            }
+        }
+    }
+}
+
+bool PhysicsWorld::isSleepingEnabled() const
+{
+    return sleepingEnabled;
 }
 
 const PhysicsWorld::StepStats& PhysicsWorld::getLastStepStats() const

@@ -32,6 +32,9 @@ RigidBody::RigidBody(
       ),
       linearDamping(0.0f),
       angularDamping(0.0f),
+      awake(mass > 0.0f),
+      allowSleep(true),
+      sleepTimer(0.0f),
       material(restitution),
       colliderType(ColliderType::Circle),
       collider(radius),
@@ -66,6 +69,9 @@ RigidBody::RigidBody(
       inverseMomentOfInertia(0.0f),
       linearDamping(0.0f),
       angularDamping(0.0f),
+      awake(mass > 0.0f),
+      allowSleep(true),
+      sleepTimer(0.0f),
       material(restitution),
       colliderType(ColliderType::AABB),
       collider(0.5f),
@@ -114,6 +120,9 @@ RigidBody::RigidBody(
       ),
       linearDamping(0.0f),
       angularDamping(0.0f),
+      awake(mass > 0.0f),
+      allowSleep(true),
+      sleepTimer(0.0f),
       material(restitution),
       colliderType(ColliderType::OBB),
       collider(0.5f),
@@ -130,11 +139,22 @@ RigidBody::RigidBody(
 
 void RigidBody::applyForce(const Vector2& appliedForce)
 {
+    if (!awake && inverseMass > 0.0f &&
+        appliedForce.squaredMagnitude() > 0.0f)
+    {
+        setAwake(true);
+    }
+
     force += appliedForce;
 }
 
 void RigidBody::applyTorque(float appliedTorque)
 {
+    if (!awake && inverseMomentOfInertia > 0.0f && appliedTorque != 0.0f)
+    {
+        setAwake(true);
+    }
+
     torque += appliedTorque;
 }
 
@@ -234,21 +254,44 @@ const Material& RigidBody::getMaterial() const
 
 void RigidBody::setPosition(const Vector2& newPosition)
 {
+    if (!awake && inverseMass > 0.0f &&
+        (newPosition - position).squaredMagnitude() > 0.0f)
+    {
+        setAwake(true);
+    }
+
     position = newPosition;
 }
 
 void RigidBody::setVelocity(const Vector2& newVelocity)
 {
+    if (!awake && inverseMass > 0.0f &&
+        newVelocity.squaredMagnitude() > 0.0f)
+    {
+        setAwake(true);
+    }
+
     velocity = newVelocity;
 }
 
 void RigidBody::setRotation(float newRotation)
 {
+    if (!awake && inverseMass > 0.0f && newRotation != rotation)
+    {
+        setAwake(true);
+    }
+
     rotation = newRotation;
 }
 
 void RigidBody::setAngularVelocity(float newAngularVelocity)
 {
+    if (!awake && inverseMomentOfInertia > 0.0f &&
+        newAngularVelocity != 0.0f)
+    {
+        setAwake(true);
+    }
+
     angularVelocity = newAngularVelocity;
 }
 
@@ -274,6 +317,70 @@ void RigidBody::setAngularDamping(float damping)
     }
 
     angularDamping = damping;
+}
+
+bool RigidBody::isAwake() const
+{
+    return awake;
+}
+
+void RigidBody::setAwake(bool isAwakeNow)
+{
+    if (inverseMass <= 0.0f)
+    {
+        awake = false;
+        sleepTimer = 0.0f;
+        return;
+    }
+
+    if (isAwakeNow)
+    {
+        awake = true;
+        sleepTimer = 0.0f;
+    }
+    else
+    {
+        awake = false;
+        sleepTimer = 0.0f;
+        velocity = Vector2(0.0f, 0.0f);
+        acceleration = Vector2(0.0f, 0.0f);
+        force = Vector2(0.0f, 0.0f);
+        angularVelocity = 0.0f;
+        angularAcceleration = 0.0f;
+        torque = 0.0f;
+    }
+}
+
+bool RigidBody::canSleep() const
+{
+    return allowSleep;
+}
+
+void RigidBody::setCanSleep(bool allowed)
+{
+    allowSleep = allowed;
+    if (!allowSleep && inverseMass > 0.0f)
+    {
+        setAwake(true);
+    }
+}
+
+float RigidBody::getSleepTimer() const
+{
+    return sleepTimer;
+}
+
+void RigidBody::advanceSleepTimer(float deltaTime)
+{
+    if (deltaTime > 0.0f)
+    {
+        sleepTimer += deltaTime;
+    }
+}
+
+void RigidBody::resetSleepTimer()
+{
+    sleepTimer = 0.0f;
 }
 
 void RigidBody::setRestitution(float restitution)

@@ -38,6 +38,10 @@ private:
     float linearDamping;
     float angularDamping;
 
+    bool awake;
+    bool allowSleep;
+    float sleepTimer;
+
     Material material;
 
     ColliderType colliderType;
@@ -111,6 +115,16 @@ public:
 
     void setLinearDamping(float damping);
     void setAngularDamping(float damping);
+
+    bool isAwake() const;
+    void setAwake(bool isAwake);
+
+    bool canSleep() const;
+    void setCanSleep(bool allowed);
+
+    float getSleepTimer() const;
+    void advanceSleepTimer(float deltaTime);
+    void resetSleepTimer();
 
     void setRestitution(float restitution);
 

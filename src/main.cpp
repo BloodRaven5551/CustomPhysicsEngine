@@ -198,6 +198,8 @@ void printDiagnostics(
     std::cout << "Active Contacts: "
               << stats.activeContactCount
               << " (Warm-Started: " << stats.warmStartedContactCount << ")\n";
+    std::cout << "Sleeping Dynamic Bodies: "
+              << stats.sleepingBodyCount << "\n";
     std::cout << "Max Penetration: "
               << stats.maxPenetration
               << " m (Avg: " << stats.averagePenetration << " m)\n";

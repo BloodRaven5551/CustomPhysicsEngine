@@ -702,6 +702,7 @@ int main()
             PhysicsWorld world;
             world.setGravity(Vector2(0.0f, 9.8f));
             world.setPositionIterations(posIterations);
+            world.setSleepingEnabled(false);
 
             PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.0f, 0.8f, 0.6f);
             world.addPlane(&floor);
@@ -765,6 +766,7 @@ int main()
     {
         PhysicsWorld stressWorld;
         stressWorld.setGravity(Vector2(0.0f, 9.8f));
+        stressWorld.setSleepingEnabled(false);
 
         PlaneCollider floor(Vector2(0.0f, -1.0f), -20.0f, 0.1f, 0.8f, 0.6f);
         PlaneCollider leftWall(Vector2(1.0f, 0.0f), -5.0f, 0.1f, 0.8f, 0.6f);
@@ -1030,6 +1032,99 @@ int main()
         assert(topOBB.getVelocity().magnitude() < 0.001f);
         assert(std::fabs(topOBB.getAngularVelocity()) < 0.001f);
         assert(std::fabs(topOBB.getRotation()) < 0.02f);
+    }
+
+    // Test 26: Settled stack goes to sleep and wakes on impact or support removal
+    {
+        PhysicsWorld sleepWorld;
+        sleepWorld.setGravity(Vector2(0.0f, 9.8f));
+        assert(sleepWorld.isSleepingEnabled());
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.0f, 0.8f, 0.6f);
+        sleepWorld.addPlane(&floor);
+
+        std::vector<RigidBody> stack;
+        stack.reserve(3);
+        const AABBCollider crateShape(0.5f, 0.5f);
+        for (int i = 0; i < 3; ++i)
+        {
+            stack.emplace_back(
+                1.0f,
+                Vector2(0.0f, 9.5f - static_cast<float>(i)),
+                crateShape,
+                0.0f
+            );
+            sleepWorld.addBody(&stack.back());
+        }
+
+        // Simulate 2.0 s -> all 3 crates settle and fall asleep
+        for (int step = 0; step < 120; ++step)
+        {
+            sleepWorld.update(1.0f / 60.0f);
+        }
+
+        for (const RigidBody& crate : stack)
+        {
+            assert(!crate.isAwake());
+            assert(nearlyEqual(crate.getVelocity().magnitude(), 0.0f));
+        }
+        assert(sleepWorld.getLastStepStats().sleepingBodyCount == 3);
+        assert(sleepWorld.getLastStepStats().activeContactCount == 0);
+
+        // Impact on bottom crate wakes the entire sleeping stack
+        RigidBody striker(2.0f, Vector2(-0.95f, 9.5f), 0.4f, 0.5f);
+        striker.setVelocity(Vector2(6.0f, 0.0f));
+        sleepWorld.addBody(&striker);
+
+        sleepWorld.update(1.0f / 60.0f);
+
+        for (const RigidBody& crate : stack)
+        {
+            assert(crate.isAwake());
+        }
+        assert(sleepWorld.getLastStepStats().sleepingBodyCount == 0);
+
+        // Support-removal check: pull bottom crate out after re-sleeping
+        PhysicsWorld pullWorld;
+        pullWorld.setGravity(Vector2(0.0f, 9.8f));
+        pullWorld.addPlane(&floor);
+
+        RigidBody bottom(1.0f, Vector2(0.0f, 9.5f), crateShape, 0.0f);
+        RigidBody top(1.0f, Vector2(0.0f, 8.5f), crateShape, 0.0f);
+        pullWorld.addBody(&bottom);
+        pullWorld.addBody(&top);
+
+        for (int step = 0; step < 90; ++step)
+        {
+            pullWorld.update(1.0f / 60.0f);
+        }
+        assert(!bottom.isAwake() && !top.isAwake());
+
+        bottom.setVelocity(Vector2(30.0f, 0.0f));
+        for (int step = 0; step < 5; ++step)
+        {
+            pullWorld.update(1.0f / 60.0f);
+        }
+
+        assert(top.isAwake());
+        assert(top.getVelocity().y > 0.1f);
+    }
+
+    // Test 27: Ball thrown upward does not sleep at its trajectory apex
+    {
+        PhysicsWorld throwWorld;
+        throwWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody ball(1.0f, Vector2(0.0f, 10.0f), 0.5f);
+        ball.setVelocity(Vector2(0.0f, -4.9f)); // Apex at t = 0.5 s
+        throwWorld.addBody(&ball);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            throwWorld.update(1.0f / 60.0f);
+            assert(ball.isAwake());
+        }
+        assert(ball.getVelocity().y > 0.5f);
     }
 
     std::cout << "All extended PhysicsWorld tests passed!\n";

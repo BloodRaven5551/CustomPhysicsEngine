@@ -216,6 +216,29 @@ int main()
     assert(nearlyEqual(staticOBB.getMomentOfInertia(), 0.0f));
     assert(nearlyEqual(staticOBB.getInverseMomentOfInertia(), 0.0f));
     assert(nearlyEqual(staticOBB.getRotation(), 0.25f));
+    assert(!staticOBB.isAwake());
+
+    // Test 16: Sleep state and automatic wake-up on force/velocity/position changes.
+    RigidBody sleepBody(1.0f, Vector2(0.0f, 0.0f), 0.5f);
+    assert(sleepBody.isAwake());
+    assert(sleepBody.canSleep());
+
+    sleepBody.setVelocity(Vector2(2.0f, -1.0f));
+    sleepBody.setAngularVelocity(1.5f);
+    sleepBody.setAwake(false);
+
+    assert(!sleepBody.isAwake());
+    assert(nearlyEqual(sleepBody.getVelocity().x, 0.0f));
+    assert(nearlyEqual(sleepBody.getVelocity().y, 0.0f));
+    assert(nearlyEqual(sleepBody.getAngularVelocity(), 0.0f));
+
+    sleepBody.applyForce(Vector2(3.0f, 0.0f));
+    assert(sleepBody.isAwake());
+
+    sleepBody.setAwake(false);
+    sleepBody.setCanSleep(false);
+    assert(!sleepBody.canSleep());
+    assert(sleepBody.isAwake());
 
     std::cout << "All RigidBody tests passed!" << std::endl;
 

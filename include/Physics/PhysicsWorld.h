@@ -47,6 +47,11 @@ private:
     int solverIterations;
     int positionIterations;
     bool warmStartingEnabled;
+    bool sleepingEnabled;
+
+    float linearSleepThreshold;
+    float angularSleepThreshold;
+    float timeToSleep;
 
 public:
     struct StepStats
@@ -54,6 +59,7 @@ public:
         std::size_t broadPhasePairCount = 0;
         std::size_t activeContactCount = 0;
         std::size_t warmStartedContactCount = 0;
+        std::size_t sleepingBodyCount = 0;
         float maxPenetration = 0.0f;
         float averagePenetration = 0.0f;
         float lastTimeStep = 0.0f;
@@ -83,6 +89,8 @@ public:
     int getPositionIterations() const;
     void setWarmStarting(bool enabled);
     bool isWarmStartingEnabled() const;
+    void setSleepingEnabled(bool enabled);
+    bool isSleepingEnabled() const;
     const StepStats& getLastStepStats() const;
 
     void step(float frameTime);
