@@ -16,6 +16,8 @@ add_executable(CustomPhysicsEngine
     src/Math/Vector2.cpp
     src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
+    src/Physics/DistanceJoint.cpp
+    src/Physics/RevoluteJoint.cpp
     src/Physics/PhysicsWorld.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/CollisionDetector.cpp
@@ -81,6 +83,8 @@ add_executable(PhysicsWorldTests
     src/Math/Vector2.cpp
     src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
+    src/Physics/DistanceJoint.cpp
+    src/Physics/RevoluteJoint.cpp
     src/Physics/PhysicsWorld.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/CollisionDetector.cpp
@@ -186,6 +190,8 @@ add_executable(
     src/Math/Vector2.cpp
     src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
+    src/Physics/DistanceJoint.cpp
+    src/Physics/RevoluteJoint.cpp
     src/Physics/PhysicsWorld.cpp
     src/Physics/PhysicsDiagnostics.cpp
     src/Collision/BroadPhase.cpp
@@ -204,4 +210,33 @@ target_include_directories(
 add_test(
     NAME PhysicsDiagnosticsTests
     COMMAND PhysicsDiagnosticsTests
+)
+
+# Joint Tests
+
+add_executable(
+    JointTests
+    tests/JointTests.cpp
+    src/Math/Vector2.cpp
+    src/Physics/Material.cpp
+    src/Physics/RigidBody.cpp
+    src/Physics/DistanceJoint.cpp
+    src/Physics/RevoluteJoint.cpp
+    src/Physics/PhysicsWorld.cpp
+    src/Collision/BroadPhase.cpp
+    src/Collision/PlaneCollider.cpp
+    src/Collision/CapsuleCollider.cpp
+    src/Collision/PolygonCollider.cpp
+    src/Collision/CollisionDetector.cpp
+    src/Collision/ContactSolver.cpp
+)
+
+target_include_directories(
+    JointTests
+    PRIVATE include
+)
+
+add_test(
+    NAME JointTests
+    COMMAND JointTests
 )

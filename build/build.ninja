@@ -89,6 +89,26 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj: CXX_COMP
   OBJECT_FILE_DIR = CMakeFiles\CustomPhysicsEngine.dir\src\Physics
   TARGET_SUPPORT_DIR = CMakeFiles\CustomPhysicsEngine.dir
 
+build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/DistanceJoint.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/DistanceJoint.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
+  CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
+  DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Physics\DistanceJoint.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
+  OBJECT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+  OBJECT_FILE_DIR = CMakeFiles\CustomPhysicsEngine.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+
+build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RevoluteJoint.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/RevoluteJoint.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
+  CONFIG = Debug
+  DEFINES = -DSDL_MAIN_HANDLED
+  DEP_FILE = CMakeFiles\CustomPhysicsEngine.dir\src\Physics\RevoluteJoint.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2
+  OBJECT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+  OBJECT_FILE_DIR = CMakeFiles\CustomPhysicsEngine.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\CustomPhysicsEngine.dir
+
 build CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_COMPILER__CustomPhysicsEngine_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/PhysicsWorld.cpp || cmake_object_order_depends_target_CustomPhysicsEngine
   CONFIG = Debug
   DEFINES = -DSDL_MAIN_HANDLED
@@ -197,7 +217,7 @@ build CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/Renderer.cpp.obj: CXX_COMP
 #############################################
 # Link the executable CustomPhysicsEngine.exe
 
-build CustomPhysicsEngine.exe: CXX_EXECUTABLE_LINKER__CustomPhysicsEngine_Debug CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/Material.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/BroadPhase.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionResolver.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/ContactSolver.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CapsuleCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PolygonCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsDiagnostics.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/Renderer.cpp.obj | C$:/msys64/ucrt64/lib/libSDL2.dll.a
+build CustomPhysicsEngine.exe: CXX_EXECUTABLE_LINKER__CustomPhysicsEngine_Debug CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/Material.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/DistanceJoint.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RevoluteJoint.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/BroadPhase.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CollisionResolver.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/ContactSolver.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/CapsuleCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PolygonCollider.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsDiagnostics.cpp.obj CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/Renderer.cpp.obj | C$:/msys64/ucrt64/lib/libSDL2.dll.a
   CONFIG = Debug
   FLAGS = -g
   LINK_LIBRARIES = C:/msys64/ucrt64/lib/libSDL2.dll.a  -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
@@ -384,6 +404,24 @@ build CMakeFiles/PhysicsWorldTests.dir/src/Physics/RigidBody.cpp.obj: CXX_COMPIL
   OBJECT_FILE_DIR = CMakeFiles\PhysicsWorldTests.dir\src\Physics
   TARGET_SUPPORT_DIR = CMakeFiles\PhysicsWorldTests.dir
 
+build CMakeFiles/PhysicsWorldTests.dir/src/Physics/DistanceJoint.cpp.obj: CXX_COMPILER__PhysicsWorldTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/DistanceJoint.cpp || cmake_object_order_depends_target_PhysicsWorldTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\PhysicsWorldTests.dir\src\Physics\DistanceJoint.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\PhysicsWorldTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\PhysicsWorldTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\PhysicsWorldTests.dir
+
+build CMakeFiles/PhysicsWorldTests.dir/src/Physics/RevoluteJoint.cpp.obj: CXX_COMPILER__PhysicsWorldTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/RevoluteJoint.cpp || cmake_object_order_depends_target_PhysicsWorldTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\PhysicsWorldTests.dir\src\Physics\RevoluteJoint.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\PhysicsWorldTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\PhysicsWorldTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\PhysicsWorldTests.dir
+
 build CMakeFiles/PhysicsWorldTests.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_COMPILER__PhysicsWorldTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/PhysicsWorld.cpp || cmake_object_order_depends_target_PhysicsWorldTests
   CONFIG = Debug
   DEP_FILE = CMakeFiles\PhysicsWorldTests.dir\src\Physics\PhysicsWorld.cpp.obj.d
@@ -464,7 +502,7 @@ build CMakeFiles/PhysicsWorldTests.dir/src/Collision/ContactSolver.cpp.obj: CXX_
 #############################################
 # Link the executable PhysicsWorldTests.exe
 
-build PhysicsWorldTests.exe: CXX_EXECUTABLE_LINKER__PhysicsWorldTests_Debug CMakeFiles/PhysicsWorldTests.dir/tests/PhysicsWorldTests.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Math/Vector2.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/Material.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/BroadPhase.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/CollisionResolver.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/CapsuleCollider.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/PolygonCollider.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/ContactSolver.cpp.obj
+build PhysicsWorldTests.exe: CXX_EXECUTABLE_LINKER__PhysicsWorldTests_Debug CMakeFiles/PhysicsWorldTests.dir/tests/PhysicsWorldTests.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Math/Vector2.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/Material.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/DistanceJoint.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/RevoluteJoint.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/BroadPhase.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/CollisionResolver.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/CapsuleCollider.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/PolygonCollider.cpp.obj CMakeFiles/PhysicsWorldTests.dir/src/Collision/ContactSolver.cpp.obj
   CONFIG = Debug
   FLAGS = -g
   LINK_LIBRARIES = -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
@@ -898,6 +936,24 @@ build CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/RigidBody.cpp.obj: CXX_
   OBJECT_FILE_DIR = CMakeFiles\PhysicsDiagnosticsTests.dir\src\Physics
   TARGET_SUPPORT_DIR = CMakeFiles\PhysicsDiagnosticsTests.dir
 
+build CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/DistanceJoint.cpp.obj: CXX_COMPILER__PhysicsDiagnosticsTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/DistanceJoint.cpp || cmake_object_order_depends_target_PhysicsDiagnosticsTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\PhysicsDiagnosticsTests.dir\src\Physics\DistanceJoint.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\PhysicsDiagnosticsTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\PhysicsDiagnosticsTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\PhysicsDiagnosticsTests.dir
+
+build CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/RevoluteJoint.cpp.obj: CXX_COMPILER__PhysicsDiagnosticsTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/RevoluteJoint.cpp || cmake_object_order_depends_target_PhysicsDiagnosticsTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\PhysicsDiagnosticsTests.dir\src\Physics\RevoluteJoint.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\PhysicsDiagnosticsTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\PhysicsDiagnosticsTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\PhysicsDiagnosticsTests.dir
+
 build CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_COMPILER__PhysicsDiagnosticsTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/PhysicsWorld.cpp || cmake_object_order_depends_target_PhysicsDiagnosticsTests
   CONFIG = Debug
   DEP_FILE = CMakeFiles\PhysicsDiagnosticsTests.dir\src\Physics\PhysicsWorld.cpp.obj.d
@@ -978,7 +1034,7 @@ build CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/ContactSolver.cpp.obj
 #############################################
 # Link the executable PhysicsDiagnosticsTests.exe
 
-build PhysicsDiagnosticsTests.exe: CXX_EXECUTABLE_LINKER__PhysicsDiagnosticsTests_Debug CMakeFiles/PhysicsDiagnosticsTests.dir/tests/PhysicsDiagnosticsTests.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Math/Vector2.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/Material.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PhysicsDiagnostics.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/BroadPhase.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/CapsuleCollider.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/PolygonCollider.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/ContactSolver.cpp.obj
+build PhysicsDiagnosticsTests.exe: CXX_EXECUTABLE_LINKER__PhysicsDiagnosticsTests_Debug CMakeFiles/PhysicsDiagnosticsTests.dir/tests/PhysicsDiagnosticsTests.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Math/Vector2.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/Material.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/DistanceJoint.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/RevoluteJoint.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PhysicsDiagnostics.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/BroadPhase.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/CapsuleCollider.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/PolygonCollider.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/ContactSolver.cpp.obj
   CONFIG = Debug
   FLAGS = -g
   LINK_LIBRARIES = -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
@@ -989,6 +1045,152 @@ build PhysicsDiagnosticsTests.exe: CXX_EXECUTABLE_LINKER__PhysicsDiagnosticsTest
   TARGET_IMPLIB = libPhysicsDiagnosticsTests.dll.a
   TARGET_PDB = PhysicsDiagnosticsTests.exe.dbg
   TARGET_SUPPORT_DIR = CMakeFiles\PhysicsDiagnosticsTests.dir
+
+# =============================================================================
+# Object build statements for EXECUTABLE target JointTests
+
+
+#############################################
+# Order-only phony target for JointTests
+
+build cmake_object_order_depends_target_JointTests: phony || .
+
+build CMakeFiles/JointTests.dir/tests/JointTests.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/tests/JointTests.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\tests\JointTests.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\tests
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Math/Vector2.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Math/Vector2.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Math\Vector2.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Math
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Physics/Material.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/Material.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Physics\Material.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Physics/RigidBody.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/RigidBody.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Physics\RigidBody.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Physics/DistanceJoint.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/DistanceJoint.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Physics\DistanceJoint.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Physics/RevoluteJoint.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/RevoluteJoint.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Physics\RevoluteJoint.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Physics/PhysicsWorld.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Physics/PhysicsWorld.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Physics\PhysicsWorld.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Physics
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Collision/BroadPhase.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/BroadPhase.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Collision\BroadPhase.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Collision/PlaneCollider.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/PlaneCollider.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Collision\PlaneCollider.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Collision/CapsuleCollider.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CapsuleCollider.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Collision\CapsuleCollider.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Collision/PolygonCollider.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Collision\PolygonCollider.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Collision/CollisionDetector.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/CollisionDetector.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Collision\CollisionDetector.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+build CMakeFiles/JointTests.dir/src/Collision/ContactSolver.cpp.obj: CXX_COMPILER__JointTests_unscanned_Debug E$:/CustomPhysicsEngine/src/Collision/ContactSolver.cpp || cmake_object_order_depends_target_JointTests
+  CONFIG = Debug
+  DEP_FILE = CMakeFiles\JointTests.dir\src\Collision\ContactSolver.cpp.obj.d
+  FLAGS = -g -std=c++20
+  INCLUDES = -IE:/CustomPhysicsEngine/include
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  OBJECT_FILE_DIR = CMakeFiles\JointTests.dir\src\Collision
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
+
+
+# =============================================================================
+# Link build statements for EXECUTABLE target JointTests
+
+
+#############################################
+# Link the executable JointTests.exe
+
+build JointTests.exe: CXX_EXECUTABLE_LINKER__JointTests_Debug CMakeFiles/JointTests.dir/tests/JointTests.cpp.obj CMakeFiles/JointTests.dir/src/Math/Vector2.cpp.obj CMakeFiles/JointTests.dir/src/Physics/Material.cpp.obj CMakeFiles/JointTests.dir/src/Physics/RigidBody.cpp.obj CMakeFiles/JointTests.dir/src/Physics/DistanceJoint.cpp.obj CMakeFiles/JointTests.dir/src/Physics/RevoluteJoint.cpp.obj CMakeFiles/JointTests.dir/src/Physics/PhysicsWorld.cpp.obj CMakeFiles/JointTests.dir/src/Collision/BroadPhase.cpp.obj CMakeFiles/JointTests.dir/src/Collision/PlaneCollider.cpp.obj CMakeFiles/JointTests.dir/src/Collision/CapsuleCollider.cpp.obj CMakeFiles/JointTests.dir/src/Collision/PolygonCollider.cpp.obj CMakeFiles/JointTests.dir/src/Collision/CollisionDetector.cpp.obj CMakeFiles/JointTests.dir/src/Collision/ContactSolver.cpp.obj
+  CONFIG = Debug
+  FLAGS = -g
+  LINK_LIBRARIES = -lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32
+  OBJECT_DIR = CMakeFiles\JointTests.dir
+  POST_BUILD = cd .
+  PRE_LINK = cd .
+  TARGET_FILE = JointTests.exe
+  TARGET_IMPLIB = libJointTests.dll.a
+  TARGET_PDB = JointTests.exe.dbg
+  TARGET_SUPPORT_DIR = CMakeFiles\JointTests.dir
 
 
 #############################################
@@ -1039,6 +1241,12 @@ build test_prep/ContactSolverTests: phony ContactSolverTests.exe
 
 
 #############################################
+# Build dependencies for test JointTests
+
+build test_prep/JointTests: phony JointTests.exe
+
+
+#############################################
 # Build dependencies for test MaterialTests
 
 build test_prep/MaterialTests: phony MaterialTests.exe
@@ -1077,7 +1285,7 @@ build test_prep/Vector2Tests: phony Vector2Tests.exe
 #############################################
 # Build dependencies for all tests
 
-build test_prep/all: phony test_prep/CollisionTests test_prep/ContactSolverTests test_prep/MaterialTests test_prep/PhysicsDiagnosticsTests test_prep/PhysicsWorldTests test_prep/RigidBodyTests test_prep/RotationalPhysicsTests test_prep/Vector2Tests
+build test_prep/all: phony test_prep/CollisionTests test_prep/ContactSolverTests test_prep/JointTests test_prep/MaterialTests test_prep/PhysicsDiagnosticsTests test_prep/PhysicsWorldTests test_prep/RigidBodyTests test_prep/RotationalPhysicsTests test_prep/Vector2Tests
 
 # =============================================================================
 # Target aliases.
@@ -1087,6 +1295,8 @@ build CollisionTests: phony CollisionTests.exe
 build ContactSolverTests: phony ContactSolverTests.exe
 
 build CustomPhysicsEngine: phony CustomPhysicsEngine.exe
+
+build JointTests: phony JointTests.exe
 
 build MaterialTests: phony MaterialTests.exe
 
@@ -1108,7 +1318,7 @@ build Vector2Tests: phony Vector2Tests.exe
 #############################################
 # Folder: E:/CustomPhysicsEngine/build
 
-build all: phony CustomPhysicsEngine.exe Vector2Tests.exe RigidBodyTests.exe PhysicsWorldTests.exe CollisionTests.exe MaterialTests.exe RotationalPhysicsTests.exe ContactSolverTests.exe PhysicsDiagnosticsTests.exe
+build all: phony CustomPhysicsEngine.exe Vector2Tests.exe RigidBodyTests.exe PhysicsWorldTests.exe CollisionTests.exe MaterialTests.exe RotationalPhysicsTests.exe ContactSolverTests.exe PhysicsDiagnosticsTests.exe JointTests.exe
 
 # =============================================================================
 # Built-in targets

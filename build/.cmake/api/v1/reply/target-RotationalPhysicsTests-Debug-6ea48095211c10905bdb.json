@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "CollisionTests.exe"
+			"path" : "RotationalPhysicsTests.exe"
 		},
 		{
-			"path" : "CollisionTests.pdb"
+			"path" : "RotationalPhysicsTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 102,
+				"line" : 138,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 115,
+				"line" : 151,
 				"parent" : 0
 			}
 		]
@@ -79,12 +79,11 @@
 				5,
 				6,
 				7,
-				8,
-				9
+				8
 			]
 		}
 	],
-	"id" : "CollisionTests::@6890427a1f51a3e7e1df",
+	"id" : "RotationalPhysicsTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -100,8 +99,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "CollisionTests",
-	"nameOnDisk" : "CollisionTests.exe",
+	"name" : "RotationalPhysicsTests",
+	"nameOnDisk" : "RotationalPhysicsTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -121,8 +120,7 @@
 				5,
 				6,
 				7,
-				8,
-				9
+				8
 			]
 		}
 	],
@@ -135,27 +133,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/CollisionTests.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Math/Vector2.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Physics/Material.cpp",
+			"path" : "tests/RotationalPhysicsTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -175,7 +153,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Collision/BroadPhase.cpp",
+			"path" : "src/Physics/Material.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -185,17 +163,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Collision/CollisionDetector.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/CollisionResolver.cpp",
+			"path" : "src/Math/Vector2.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -226,6 +194,26 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Collision/PolygonCollider.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionDetector.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionResolver.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

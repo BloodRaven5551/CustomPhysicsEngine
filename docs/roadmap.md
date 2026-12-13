@@ -195,14 +195,15 @@ This document tracks the development progress of the custom 2D physics engine fr
 
 ## Phase 15 — Constraints, Joints & Spatial Queries
 
-- [ ] Explore constraint-based bilateral joints inside `ContactSolver`.
-- [ ] Implement distance joints and rods.
-- [ ] Implement revolute (hinge) joints (pendulums, ragdolls, doors).
-- [ ] Implement weld joints, prismatic sliders, and wheel/motor constraints.
-- [ ] Implement Hookean spring + damper elements (`F = -k x - c v`).
+- [x] Implement constraint-based bilateral joints inside the `PhysicsWorld` sequential impulse loop (`prepare`, `warmStart`, `solveVelocity`, `solvePosition`).
+- [x] Upgrade `PhysicsWorld` to split velocity/position integration (`integrateVelocities` → solve velocities → `integratePositions` → solve positions).
+- [x] Implement `DistanceJoint` for rigid pendulum rods (`frequencyHz = 0`) with position drift correction.
+- [x] Implement unconditionally stable soft damped springs (`DistanceJoint` with `frequencyHz > 0`, `dampingRatio >= 0`).
+- [x] Implement `RevoluteJoint` (2-DOF coupled $2\times 2$ hinge pin, optional speed/torque-limited motor, `collideConnected` filtering, and joint-island sleeping).
+- [x] Render `DistanceJoint` (rods and coil springs) and `RevoluteJoint` pins in `Renderer` and verify with `JointTests`.
+- [ ] Implement weld joints, prismatic sliders, and rotational angle limits.
 - [ ] Implement raycasting and AABB / point / shape overlap queries (`PhysicsWorld::raycast`, `queryAABB`).
 - [ ] Implement collision filtering (`categoryBits`, `maskBits`) and non-resolving sensor/trigger colliders.
-- [ ] Explore Baumgarte / Nonlinear Gauss-Seidel / Split-Impulse solver enhancements.
 - [ ] Explore Verlet / position-based soft bodies and composite compound shapes (multiple colliders attached to one `RigidBody`).
 
 ## Phase 16 — Future 3D Expansion
@@ -231,9 +232,10 @@ Completed milestones:
 9. Energy/momentum `PhysicsDiagnostics` and per-step `StepStats`.
 10. Island-based body sleeping and wake propagation.
 11. Dedicated RAII SDL2 `Renderer` module with debug overlays and interactive controls.
+12. Bilateral joints (`DistanceJoint` rods & damped springs, `RevoluteJoint` hinges & motors) and split velocity/position integration.
 
-All **8** current test suites pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWorldTests`, `CollisionTests`, `MaterialTests`, `RotationalPhysicsTests`, `ContactSolverTests`, `PhysicsDiagnosticsTests`).
+All **9** current test suites pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWorldTests`, `CollisionTests`, `MaterialTests`, `RotationalPhysicsTests`, `ContactSolverTests`, `PhysicsDiagnosticsTests`, `JointTests`).
 
 Current focus:
 
-**Phase 15 — Constraints, joints (`DistanceJoint` / `RevoluteJoint` / springs), spatial queries (`raycast` / `queryAABB`), or CCD (`Time-of-Impact`).**
+**Phase 15 (remaining) / Phase 12 (CCD) — Raycasting & spatial queries (`raycast`, `queryAABB`), collision filtering, or Continuous Collision Detection (`Time-of-Impact`).**

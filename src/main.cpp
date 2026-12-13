@@ -54,6 +54,8 @@ namespace
     void setupDemoScene(
         PhysicsWorld& world,
         std::vector<RigidBody>& bodies,
+        std::vector<DistanceJoint>& distanceJoints,
+        std::vector<RevoluteJoint>& revoluteJoints,
         PlaneCollider& floor,
         PlaneCollider& leftWall,
         PlaneCollider& rightWall
@@ -65,6 +67,11 @@ namespace
         world.addPlane(&floor);
         world.addPlane(&leftWall);
         world.addPlane(&rightWall);
+
+        distanceJoints.clear();
+        distanceJoints.reserve(16);
+        revoluteJoints.clear();
+        revoluteJoints.reserve(16);
 
         bodies.clear();
         bodies.reserve(256);
@@ -193,10 +200,75 @@ namespace
         bodies.back().setLinearDamping(0.05f);
         bodies.back().setAngularDamping(0.2f);
 
+        // Coil spring DistanceJoint suspending a dynamic OBB weight from a ceiling pin.
+        const std::size_t springAnchorIndex = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(11.0f, 1.0f), 0.16f, 0.2f);
+        const std::size_t springBobIndex = bodies.size();
+        bodies.emplace_back(
+            1.2f,
+            Vector2(11.6f, 2.3f),
+            OBBCollider(0.45f, 0.3f),
+            -0.2f,
+            0.2f
+        );
+        bodies.back().setLinearDamping(0.15f);
+        bodies.back().setAngularDamping(0.25f);
+
+        // Chaotic double pendulum connected by two RevoluteJoints.
+        const std::size_t hingeAnchorIndex = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(16.8f, 1.2f), 0.14f, 0.2f);
+        const std::size_t upperArmIndex = bodies.size();
+        bodies.emplace_back(
+            1.2f,
+            Vector2(16.8f, 1.75f),
+            OBBCollider(0.13f, 0.55f),
+            0.0f,
+            0.2f
+        );
+        bodies.back().setAngularDamping(0.12f);
+        const std::size_t lowerArmIndex = bodies.size();
+        bodies.emplace_back(
+            1.0f,
+            Vector2(16.8f, 2.75f),
+            OBBCollider(0.11f, 0.45f),
+            0.0f,
+            0.2f
+        );
+        bodies.back().setVelocity(Vector2(-3.2f, 0.0f));
+        bodies.back().setAngularDamping(0.12f);
+
         for (RigidBody& body : bodies)
         {
             world.addBody(&body);
         }
+
+        distanceJoints.emplace_back(
+            &bodies[springAnchorIndex],
+            &bodies[springBobIndex],
+            Vector2(11.0f, 1.0f),
+            Vector2(11.6f, 2.3f),
+            2.2f,
+            0.25f,
+            true
+        );
+        distanceJoints.back().setRestLength(1.0f);
+        world.addDistanceJoint(&distanceJoints.back());
+
+        revoluteJoints.emplace_back(
+            &bodies[hingeAnchorIndex],
+            &bodies[upperArmIndex],
+            Vector2(16.8f, 1.2f),
+            false
+        );
+        world.addRevoluteJoint(&revoluteJoints.back());
+
+        revoluteJoints.emplace_back(
+            &bodies[upperArmIndex],
+            &bodies[lowerArmIndex],
+            Vector2(16.8f, 2.3f),
+            false
+        );
+        world.addRevoluteJoint(&revoluteJoints.back());
     }
 
     void spawnShapeAt(
@@ -266,7 +338,17 @@ int main()
 
         PhysicsWorld world;
         std::vector<RigidBody> bodies;
-        setupDemoScene(world, bodies, floor, leftWall, rightWall);
+        std::vector<DistanceJoint> distanceJoints;
+        std::vector<RevoluteJoint> revoluteJoints;
+        setupDemoScene(
+            world,
+            bodies,
+            distanceJoints,
+            revoluteJoints,
+            floor,
+            leftWall,
+            rightWall
+        );
         printControls();
 
         Uint64 previousTime = SDL_GetPerformanceCounter();
@@ -301,7 +383,15 @@ int main()
                         }
                         break;
                     case SDLK_r:
-                        setupDemoScene(world, bodies, floor, leftWall, rightWall);
+                        setupDemoScene(
+                            world,
+                            bodies,
+                            distanceJoints,
+                            revoluteJoints,
+                            floor,
+                            leftWall,
+                            rightWall
+                        );
                         diagnosticTimer = 0.0f;
                         break;
                     case SDLK_b:
@@ -374,6 +464,16 @@ int main()
             for (const RigidBody& body : bodies)
             {
                 renderer.drawBody(body);
+            }
+
+            for (const DistanceJoint& joint : distanceJoints)
+            {
+                renderer.drawDistanceJoint(joint);
+            }
+
+            for (const RevoluteJoint& joint : revoluteJoints)
+            {
+                renderer.drawRevoluteJoint(joint);
             }
 
             renderer.endFrame();

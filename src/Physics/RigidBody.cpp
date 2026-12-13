@@ -260,7 +260,7 @@ void RigidBody::applyTorque(float appliedTorque)
     torque += appliedTorque;
 }
 
-void RigidBody::update(float deltaTime)
+void RigidBody::integrateVelocities(float deltaTime)
 {
     acceleration = force * inverseMass;
 
@@ -275,8 +275,6 @@ void RigidBody::update(float deltaTime)
         velocity = velocity * dampingFactor;
     }
 
-    position += velocity * deltaTime;
-
     angularAcceleration = torque * inverseMomentOfInertia;
 
     angularVelocity += angularAcceleration * deltaTime;
@@ -290,10 +288,20 @@ void RigidBody::update(float deltaTime)
         angularVelocity *= dampingFactor;
     }
 
-    rotation += angularVelocity * deltaTime;
-
     force = Vector2(0.0f, 0.0f);
     torque = 0.0f;
+}
+
+void RigidBody::integratePositions(float deltaTime)
+{
+    position += velocity * deltaTime;
+    rotation += angularVelocity * deltaTime;
+}
+
+void RigidBody::update(float deltaTime)
+{
+    integrateVelocities(deltaTime);
+    integratePositions(deltaTime);
 }
 
 Vector2 RigidBody::getPosition() const { return position; }

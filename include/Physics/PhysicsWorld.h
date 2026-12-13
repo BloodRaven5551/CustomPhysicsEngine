@@ -5,6 +5,8 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Physics/DistanceJoint.h"
+#include "Physics/RevoluteJoint.h"
 #include "Physics/RigidBody.h"
 #include "Collision/PlaneCollider.h"
 
@@ -34,6 +36,8 @@ private:
 
     std::vector<RigidBody*> bodies;
     std::vector<PlaneCollider*> planes;
+    std::vector<DistanceJoint*> distanceJoints;
+    std::vector<RevoluteJoint*> revoluteJoints;
 
     std::unordered_map<ContactKey, CachedContactImpulse, ContactKeyHash>
         contactCache;
@@ -80,6 +84,11 @@ public:
 
     void addBody(RigidBody* body);
     void addPlane(PlaneCollider* plane);
+    void addDistanceJoint(DistanceJoint* joint);
+    void addRevoluteJoint(RevoluteJoint* joint);
+
+    const std::vector<DistanceJoint*>& getDistanceJoints() const;
+    const std::vector<RevoluteJoint*>& getRevoluteJoints() const;
 
     void update(float deltaTime);
 

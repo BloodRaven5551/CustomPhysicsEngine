@@ -33,10 +33,12 @@ CustomPhysicsEngine/
 │   │   └── Vector2.h
 │   │
 │   ├── Physics/
+│   │   ├── DistanceJoint.h
 │   │   ├── Material.h
-│   │   ├── RigidBody.h
+│   │   ├── PhysicsDiagnostics.h
 │   │   ├── PhysicsWorld.h
-│   │   └── PhysicsDiagnostics.h
+│   │   ├── RevoluteJoint.h
+│   │   └── RigidBody.h
 │   │
 │   ├── Collision/
 │   │   ├── AABBCollider.h
@@ -64,10 +66,12 @@ CustomPhysicsEngine/
 │   │   └── Vector2.cpp
 │   │
 │   ├── Physics/
+│   │   ├── DistanceJoint.cpp
 │   │   ├── Material.cpp
-│   │   ├── RigidBody.cpp
+│   │   ├── PhysicsDiagnostics.cpp
 │   │   ├── PhysicsWorld.cpp
-│   │   └── PhysicsDiagnostics.cpp
+│   │   ├── RevoluteJoint.cpp
+│   │   └── RigidBody.cpp
 │   │
 │   └── Collision/
 │       ├── BroadPhase.cpp
@@ -86,7 +90,8 @@ CustomPhysicsEngine/
 │   ├── MaterialTests.cpp
 │   ├── RotationalPhysicsTests.cpp
 │   ├── ContactSolverTests.cpp
-│   └── PhysicsDiagnosticsTests.cpp
+│   ├── PhysicsDiagnosticsTests.cpp
+│   └── JointTests.cpp
 │
 └── docs/
     ├── architecture.md
@@ -180,7 +185,7 @@ Location: `include/Collision/` and `src/Collision/`
 Location: `include/Renderer/` and `src/Renderer/`
 
 - **`Renderer`**: RAII owner of `SDL_Window` and `SDL_Renderer` (initializing SDL video cleanly and releasing resources deterministically on destruction).
-- Provides world-to-screen / screen-to-world coordinate transforms (`pixelsPerUnit`, `cameraOffset`), frame lifecycle (`beginFrame`, `endFrame`), infinite plane rendering (`drawPlane`), and shape-aware rigid-body rendering (`Circle`, `AABB`, `OBB`, `Polygon`, `Capsule`).
+- Provides world-to-screen / screen-to-world coordinate transforms (`pixelsPerUnit`, `cameraOffset`), frame lifecycle (`beginFrame`, `endFrame`), infinite plane rendering (`drawPlane`), shape-aware rigid-body rendering (`Circle`, `AABB`, `OBB`, `Polygon`, `Capsule`), and constraint rendering (`drawDistanceJoint` rods/coils, `drawRevoluteJoint` pins).
 - Configurable `RenderOptions` overlays:
   - `highlightSleepingBodies`: dims sleeping dynamic bodies so island transitions are directly visible.
   - `drawBroadPhaseAABBs`: draws Sweep-and-Prune world bounding boxes from `BroadPhase::computeBodyAABB`.
@@ -192,18 +197,18 @@ Location: `include/Renderer/` and `src/Renderer/`
 
 ## 4. Physics Simulation Pipeline (`PhysicsWorld::update`)
 
-Each fixed simulation step executes in this order:
+Each fixed simulation step uses split velocity/position integration so velocity constraints resolve gravity before position integration (eliminating resting sag and allowing damped springs under gravity to reach exact $v = 0$ equilibrium):
 
-1. **Cached Wake Propagation:** Traverse `contactCache` until closure; if either body in a cached dynamic pair is awake, wake the resting partner before force integration (handles support removal).
-2. **Forces & Integration:** For each awake dynamic body, apply gravity and `Circle`-on-plane rolling resistance, then run semi-implicit Euler integration (`RigidBody::update`) and clear accumulated forces/torques.
-3. **Broad-Phase Culling:** Compute world AABBs and run Sweep-and-Prune (`BroadPhase::findCandidatePairs`).
-4. **Narrow-Phase & Impact Cascade Waking:** Iteratively evaluate active candidate pairs (`wokeFromCollision` loop), skipping pairs where both bodies remain asleep. Colliding pairs wake sleeping partners on impact and append `ContactManifold` entries. Evaluate awake dynamic bodies against all `PlaneCollider`s.
-5. **Contact Preparation:** Call `ContactSolver::prepareContact` on all contacts to record pre-impulse `restitutionTargetVelocity` before warm starting.
-6. **Warm Starting:** Look up `(bodyA, bodyB, plane, manifoldIndex)` in `contactCache`, scale cached impulses by `dtScale = deltaTime / previousDeltaTime`, and apply them via `ContactSolver::warmStart`.
-7. **Sequential Impulse Loop:** Run `solverIterations` passes of `ContactSolver::solveNormalImpulse` and `ContactSolver::solveFrictionImpulse` across all contacts.
-8. **Iterative Position Correction:** Run `positionIterations` passes recomputing current overlaps from current colliders and applying `ContactSolver::correctPosition`.
-9. **Contact Cache Update:** Store new accumulated impulses in `nextCache`, preserve cached entries for sleeping-sleeping pairs, and prune separated contacts.
-10. **Island-Based Sleeping & Diagnostics:** Update per-body `sleepTimer` under linear/angular thresholds, form connected contact islands via Union-Find, and put an entire island to sleep simultaneously once all members reach `timeToSleep`; record `StepStats`.
+1. **Cached & Joint Wake Propagation:** Wake bodies attached to active motorized joints, then propagate wakefulness across `contactCache`, `DistanceJoint`, and `RevoluteJoint` links until closure.
+2. **Forces & Velocity Integration:** Apply gravity and `Circle`-on-plane rolling resistance to awake dynamic bodies, integrate velocities + exponential damping (`RigidBody::integrateVelocities`), and clear forces/torques.
+3. **Broad-Phase & Collision Suppression:** Compute world AABBs and run Sweep-and-Prune (`BroadPhase::findCandidatePairs`), skipping pairs connected by joints with `collideConnected == false`.
+4. **Narrow-Phase & Impact Cascade Waking:** Iteratively evaluate active candidate pairs (`wokeFromCollision` loop), waking sleeping partners on impact and appending `ContactManifold` entries, then evaluate awake bodies against planes.
+5. **Preparation & Warm Starting:** Prepare contacts and active joints (`DistanceJoint::prepare`, `RevoluteJoint::prepare`), and apply cached impulses scaled by `dtScale`.
+6. **Sequential Impulse Velocity Loop:** Run `solverIterations` passes of `ContactSolver` normal/friction impulses, `DistanceJoint::solveVelocity`, and `RevoluteJoint::solveVelocity`.
+7. **Position Integration:** Advance positions and rotations of awake dynamic bodies using constraint-resolved velocities (`RigidBody::integratePositions`).
+8. **Iterative Position Correction:** Run `positionIterations` passes of contact overlap correction (`ContactSolver::correctPosition`) plus `DistanceJoint::solvePosition` and `RevoluteJoint::solvePosition`.
+9. **Contact Cache Update:** Store new accumulated impulses and preserve sleeping-sleeping contact entries.
+10. **Island-Based Sleeping & Diagnostics:** Update per-body `sleepTimer`, group active contacts and joints into connected components via Union-Find (keeping motorized joint bodies awake), sleep whole islands once all members reach `timeToSleep`, and record `StepStats`.
 
 ---
 
@@ -211,5 +216,5 @@ Each fixed simulation step executes in this order:
 
 - Static boundaries are still infinite half-space planes (finite segments or static polygon/box bodies cover bounded ledges/ramps).
 - No continuous collision detection (CCD / swept TOI) for very high-speed projectiles yet.
-- No constraint joints, springs, raycasts/spatial queries, or collision layer filtering yet.
-- `PhysicsWorld` stores non-owning raw pointers (`RigidBody*`, `PlaneCollider*`).
+- No raycasts/spatial queries, collision layer bitmasks, weld/prismatic joints, or angle-limited hinges yet.
+- `PhysicsWorld` stores non-owning raw pointers (`RigidBody*`, `PlaneCollider*`, `DistanceJoint*`, `RevoluteJoint*`).

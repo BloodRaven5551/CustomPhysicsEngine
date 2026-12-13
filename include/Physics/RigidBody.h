@@ -101,6 +101,8 @@ public:
     );
     void applyTorque(float appliedTorque);
 
+    void integrateVelocities(float deltaTime);
+    void integratePositions(float deltaTime);
     void update(float deltaTime);
 
     Vector2 getPosition() const;

@@ -621,3 +621,67 @@ void Renderer::drawBody(const RigidBody& body) const
         drawCenterOverlay(body);
     }
 }
+
+void Renderer::drawDistanceJoint(const DistanceJoint& joint) const
+{
+    const Vector2 a = joint.getWorldAnchorA();
+    const Vector2 b = joint.getWorldAnchorB();
+
+    if (joint.getFrequencyHz() > 0.0f)
+    {
+        const Vector2 delta = b - a;
+        const float len = delta.magnitude();
+        if (len > 1e-4f)
+        {
+            const Vector2 dir = delta / len;
+            const Vector2 perp(-dir.y, dir.x);
+            constexpr int kCoils = 10;
+            constexpr float kAmplitude = 0.10f;
+
+            std::vector<SDL_Point> pts;
+            pts.reserve(kCoils + 3);
+
+            const Vector2 sA = worldToScreen(a);
+            pts.push_back(SDL_Point{ static_cast<int>(sA.x), static_cast<int>(sA.y) });
+
+            for (int i = 1; i <= kCoils; ++i)
+            {
+                const float t = static_cast<float>(i) / static_cast<float>(kCoils + 1);
+                const float sign = (i % 2 == 1) ? 1.0f : -1.0f;
+                const Vector2 p = worldToScreen(a + delta * t + perp * (kAmplitude * sign));
+                pts.push_back(SDL_Point{ static_cast<int>(p.x), static_cast<int>(p.y) });
+            }
+
+            const Vector2 sB = worldToScreen(b);
+            pts.push_back(SDL_Point{ static_cast<int>(sB.x), static_cast<int>(sB.y) });
+
+            SDL_SetRenderDrawColor(sdlRenderer, 255, 200, 90, 255);
+            SDL_RenderDrawLines(sdlRenderer, pts.data(), static_cast<int>(pts.size()));
+        }
+    }
+    else
+    {
+        const Vector2 sA = worldToScreen(a);
+        const Vector2 sB = worldToScreen(b);
+        SDL_SetRenderDrawColor(sdlRenderer, 190, 210, 230, 255);
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(sA.x),
+            static_cast<int>(sA.y),
+            static_cast<int>(sB.x),
+            static_cast<int>(sB.y)
+        );
+    }
+
+    drawFilledCircle(a, 0.07f, SDL_Color{ 255, 215, 100, 255 });
+    drawFilledCircle(b, 0.07f, SDL_Color{ 255, 215, 100, 255 });
+}
+
+void Renderer::drawRevoluteJoint(const RevoluteJoint& joint) const
+{
+    const SDL_Color pinColor = joint.isMotorEnabled()
+        ? SDL_Color{ 90, 240, 190, 255 }
+        : SDL_Color{ 255, 180, 70, 255 };
+
+    drawFilledCircle(joint.getWorldAnchorA(), 0.09f, pinColor);
+}

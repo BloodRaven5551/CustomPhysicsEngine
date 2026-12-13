@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "PhysicsWorldTests.exe"
+			"path" : "CustomPhysicsEngine.exe"
 		},
 		{
-			"path" : "PhysicsWorldTests.pdb"
+			"path" : "CustomPhysicsEngine.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -14,6 +14,8 @@
 		"commands" : 
 		[
 			"add_executable",
+			"target_link_libraries",
+			"target_compile_definitions",
 			"target_include_directories"
 		],
 		"files" : 
@@ -28,13 +30,25 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 79,
+				"line" : 14,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 94,
+				"line" : 41,
+				"parent" : 0
+			},
+			{
+				"command" : 2,
+				"file" : 0,
+				"line" : 37,
+				"parent" : 0
+			},
+			{
+				"command" : 3,
+				"file" : 0,
+				"line" : 33,
 				"parent" : 0
 			}
 		]
@@ -44,6 +58,13 @@
 		"major" : 2,
 		"minor" : 12
 	},
+	"compileDependencies" : 
+	[
+		{
+			"backtrace" : 2,
+			"id" : "SDL2::SDL2::@6890427a1f51a3e7e1df"
+		}
+	],
 	"compileGroups" : 
 	[
 		{
@@ -53,11 +74,23 @@
 					"fragment" : "-g -std=c++20"
 				}
 			],
+			"defines" : 
+			[
+				{
+					"backtrace" : 3,
+					"define" : "SDL_MAIN_HANDLED"
+				}
+			],
 			"includes" : 
 			[
 				{
-					"backtrace" : 2,
+					"backtrace" : 4,
 					"path" : "E:/CustomPhysicsEngine/include"
+				},
+				{
+					"backtrace" : 2,
+					"isSystem" : true,
+					"path" : "C:/msys64/ucrt64/include/SDL2"
 				}
 			],
 			"language" : "CXX",
@@ -82,11 +115,15 @@
 				8,
 				9,
 				10,
-				11
+				11,
+				12,
+				13,
+				14,
+				15
 			]
 		}
 	],
-	"id" : "PhysicsWorldTests::@6890427a1f51a3e7e1df",
+	"id" : "CustomPhysicsEngine::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -96,14 +133,26 @@
 				"role" : "flags"
 			},
 			{
+				"backtrace" : 2,
+				"fragment" : "C:\\msys64\\ucrt64\\lib\\libSDL2.dll.a",
+				"role" : "libraries"
+			},
+			{
 				"fragment" : "-lkernel32 -luser32 -lgdi32 -lwinspool -lshell32 -lole32 -loleaut32 -luuid -lcomdlg32 -ladvapi32",
 				"role" : "libraries"
 			}
 		],
 		"language" : "CXX"
 	},
-	"name" : "PhysicsWorldTests",
-	"nameOnDisk" : "PhysicsWorldTests.exe",
+	"linkLibraries" : 
+	[
+		{
+			"backtrace" : 2,
+			"id" : "SDL2::SDL2::@6890427a1f51a3e7e1df"
+		}
+	],
+	"name" : "CustomPhysicsEngine",
+	"nameOnDisk" : "CustomPhysicsEngine.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -126,7 +175,11 @@
 				8,
 				9,
 				10,
-				11
+				11,
+				12,
+				13,
+				14,
+				15
 			]
 		}
 	],
@@ -139,7 +192,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/PhysicsWorldTests.cpp",
+			"path" : "src/main.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -170,6 +223,26 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Physics/RigidBody.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/DistanceJoint.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/RevoluteJoint.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -219,6 +292,16 @@
 				1
 			],
 			"compileGroupIndex" : 0,
+			"path" : "src/Collision/ContactSolver.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
 			"path" : "src/Collision/PlaneCollider.cpp",
 			"sourceGroupIndex" : 0
 		},
@@ -249,7 +332,17 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Collision/ContactSolver.cpp",
+			"path" : "src/Physics/PhysicsDiagnostics.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Renderer/Renderer.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

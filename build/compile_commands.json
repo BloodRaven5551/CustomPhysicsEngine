@@ -25,6 +25,18 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DSDL_MAIN_HANDLED -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\DistanceJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\DistanceJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/DistanceJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/DistanceJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DSDL_MAIN_HANDLED -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\RevoluteJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RevoluteJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/RevoluteJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RevoluteJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DSDL_MAIN_HANDLED -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\PhysicsWorld.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PhysicsWorld.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/PhysicsWorld.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PhysicsWorld.cpp.obj"
@@ -154,6 +166,18 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Physics\\RigidBody.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RigidBody.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/RigidBody.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Physics/RigidBody.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Physics\\DistanceJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\DistanceJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/DistanceJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Physics/DistanceJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Physics\\RevoluteJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RevoluteJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/RevoluteJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Physics/RevoluteJoint.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -403,6 +427,18 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Physics\\DistanceJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\DistanceJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/DistanceJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/DistanceJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Physics\\RevoluteJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RevoluteJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/RevoluteJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/RevoluteJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Physics\\PhysicsWorld.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PhysicsWorld.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/PhysicsWorld.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PhysicsWorld.cpp.obj"
@@ -448,5 +484,83 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Collision\\ContactSolver.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\ContactSolver.cpp",
   "file": "E:/CustomPhysicsEngine/src/Collision/ContactSolver.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/ContactSolver.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\tests\\JointTests.cpp.obj -c E:\\CustomPhysicsEngine\\tests\\JointTests.cpp",
+  "file": "E:/CustomPhysicsEngine/tests/JointTests.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/tests/JointTests.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Math\\Vector2.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Math\\Vector2.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Math/Vector2.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Math/Vector2.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\Material.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\Material.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/Material.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/Material.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\RigidBody.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RigidBody.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/RigidBody.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/RigidBody.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\DistanceJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\DistanceJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/DistanceJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/DistanceJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\RevoluteJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\RevoluteJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/RevoluteJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/RevoluteJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\PhysicsWorld.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PhysicsWorld.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/PhysicsWorld.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/PhysicsWorld.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Collision\\BroadPhase.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\BroadPhase.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/BroadPhase.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Collision/BroadPhase.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Collision\\PlaneCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PlaneCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PlaneCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Collision/PlaneCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Collision\\CapsuleCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\CapsuleCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/CapsuleCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Collision/CapsuleCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Collision\\PolygonCollider.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\PolygonCollider.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/PolygonCollider.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Collision/PolygonCollider.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Collision\\CollisionDetector.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\CollisionDetector.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/CollisionDetector.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Collision/CollisionDetector.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Collision\\ContactSolver.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Collision\\ContactSolver.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Collision/ContactSolver.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Collision/ContactSolver.cpp.obj"
 }
 ]

@@ -55,6 +55,32 @@ void PhysicsWorld::addPlane(PlaneCollider* plane)
     }
 }
 
+void PhysicsWorld::addDistanceJoint(DistanceJoint* joint)
+{
+    if (joint != nullptr)
+    {
+        distanceJoints.push_back(joint);
+    }
+}
+
+void PhysicsWorld::addRevoluteJoint(RevoluteJoint* joint)
+{
+    if (joint != nullptr)
+    {
+        revoluteJoints.push_back(joint);
+    }
+}
+
+const std::vector<DistanceJoint*>& PhysicsWorld::getDistanceJoints() const
+{
+    return distanceJoints;
+}
+
+const std::vector<RevoluteJoint*>& PhysicsWorld::getRevoluteJoints() const
+{
+    return revoluteJoints;
+}
+
 void PhysicsWorld::applyRollingResistance(
     RigidBody& body,
     const PlaneCollider& plane,
@@ -130,39 +156,84 @@ void PhysicsWorld::applyRollingResistance(
 
 void PhysicsWorld::update(float deltaTime)
 {
-    // Propagate wakefulness through cached contacts so bodies supported by
-    // a newly woken body also wake up before integration.
+    // Propagate wakefulness through cached contacts and active joints so bodies
+    // connected to a newly woken body also wake up before integration.
     if (sleepingEnabled)
     {
+        for (RevoluteJoint* joint : revoluteJoints)
+        {
+            if (joint->isMotorEnabled() &&
+                std::fabs(joint->getMotorSpeed()) > angularSleepThreshold)
+            {
+                if (joint->getBodyA()->getInverseMass() > 0.0f &&
+                    !joint->getBodyA()->isAwake())
+                {
+                    joint->getBodyA()->setAwake(true);
+                }
+                if (joint->getBodyB()->getInverseMass() > 0.0f &&
+                    !joint->getBodyB()->isAwake())
+                {
+                    joint->getBodyB()->setAwake(true);
+                }
+            }
+        }
+
+        auto wakePair = [](RigidBody* bodyA, RigidBody* bodyB) -> bool
+        {
+            if (bodyA == nullptr || bodyB == nullptr ||
+                bodyA->getInverseMass() <= 0.0f ||
+                bodyB->getInverseMass() <= 0.0f)
+            {
+                return false;
+            }
+
+            if (bodyA->isAwake() && !bodyB->isAwake())
+            {
+                bodyB->setAwake(true);
+                return true;
+            }
+            if (bodyB->isAwake() && !bodyA->isAwake())
+            {
+                bodyA->setAwake(true);
+                return true;
+            }
+            return false;
+        };
+
         bool wokeAny = true;
         while (wokeAny)
         {
             wokeAny = false;
             for (const auto& entry : contactCache)
             {
-                RigidBody* bodyA = const_cast<RigidBody*>(entry.first.bodyA);
-                RigidBody* bodyB = const_cast<RigidBody*>(entry.first.bodyB);
-
-                if (bodyA != nullptr && bodyB != nullptr &&
-                    bodyA->getInverseMass() > 0.0f &&
-                    bodyB->getInverseMass() > 0.0f)
+                if (wakePair(
+                        const_cast<RigidBody*>(entry.first.bodyA),
+                        const_cast<RigidBody*>(entry.first.bodyB)
+                    ))
                 {
-                    if (bodyA->isAwake() && !bodyB->isAwake())
-                    {
-                        bodyB->setAwake(true);
-                        wokeAny = true;
-                    }
-                    else if (bodyB->isAwake() && !bodyA->isAwake())
-                    {
-                        bodyA->setAwake(true);
-                        wokeAny = true;
-                    }
+                    wokeAny = true;
+                }
+            }
+
+            for (DistanceJoint* joint : distanceJoints)
+            {
+                if (wakePair(joint->getBodyA(), joint->getBodyB()))
+                {
+                    wokeAny = true;
+                }
+            }
+
+            for (RevoluteJoint* joint : revoluteJoints)
+            {
+                if (wakePair(joint->getBodyA(), joint->getBodyB()))
+                {
+                    wokeAny = true;
                 }
             }
         }
     }
 
-    // Apply gravity and rolling resistance to awake dynamic bodies.
+    // Apply gravity and rolling resistance, then integrate velocities.
     for (RigidBody* body : bodies)
     {
         if (body->getInverseMass() == 0.0f ||
@@ -182,8 +253,50 @@ void PhysicsWorld::update(float deltaTime)
             );
         }
 
-        body->update(deltaTime);
+        body->integrateVelocities(deltaTime);
     }
+
+    // Build collision exclusion lookup for joints with collideConnected == false.
+    auto makeOrderedPair = [](const RigidBody* a, const RigidBody* b)
+    {
+        return std::less<const RigidBody*>{}(b, a)
+            ? std::pair<const RigidBody*, const RigidBody*>{ b, a }
+            : std::pair<const RigidBody*, const RigidBody*>{ a, b };
+    };
+
+    std::vector<std::pair<const RigidBody*, const RigidBody*>> ignoredPairs;
+    for (const DistanceJoint* joint : distanceJoints)
+    {
+        if (!joint->shouldCollideConnected())
+        {
+            ignoredPairs.push_back(
+                makeOrderedPair(joint->getBodyA(), joint->getBodyB())
+            );
+        }
+    }
+    for (const RevoluteJoint* joint : revoluteJoints)
+    {
+        if (!joint->shouldCollideConnected())
+        {
+            ignoredPairs.push_back(
+                makeOrderedPair(joint->getBodyA(), joint->getBodyB())
+            );
+        }
+    }
+
+    auto shouldIgnorePair = [&ignoredPairs, &makeOrderedPair](
+        const RigidBody* a,
+        const RigidBody* b
+    )
+    {
+        if (ignoredPairs.empty())
+        {
+            return false;
+        }
+        const auto key = makeOrderedPair(a, b);
+        return std::find(ignoredPairs.begin(), ignoredPairs.end(), key) !=
+            ignoredPairs.end();
+    };
 
     // Collect all contacts for this physics step.
     std::vector<Contact> contacts;
@@ -208,6 +321,12 @@ void PhysicsWorld::update(float deltaTime)
             }
 
             const BroadPhasePair& pair = candidatePairs[i];
+            if (shouldIgnorePair(pair.bodyA, pair.bodyB))
+            {
+                pairProcessed[i] = true;
+                continue;
+            }
+
             const bool aAwake = pair.bodyA->isAwake();
             const bool bAwake = pair.bodyB->isAwake();
 
@@ -316,6 +435,31 @@ void PhysicsWorld::update(float deltaTime)
         );
     }
 
+    // Prepare active joints and warm start both contacts and joints.
+    std::vector<DistanceJoint*> activeDistanceJoints;
+    for (DistanceJoint* joint : distanceJoints)
+    {
+        if (!sleepingEnabled ||
+            joint->getBodyA()->isAwake() ||
+            joint->getBodyB()->isAwake())
+        {
+            joint->prepare(deltaTime);
+            activeDistanceJoints.push_back(joint);
+        }
+    }
+
+    std::vector<RevoluteJoint*> activeRevoluteJoints;
+    for (RevoluteJoint* joint : revoluteJoints)
+    {
+        if (!sleepingEnabled ||
+            joint->getBodyA()->isAwake() ||
+            joint->getBodyB()->isAwake())
+        {
+            joint->prepare(deltaTime);
+            activeRevoluteJoints.push_back(joint);
+        }
+    }
+
     if (warmStartingEnabled)
     {
         for (Contact& contact : contacts)
@@ -339,6 +483,16 @@ void PhysicsWorld::update(float deltaTime)
                 stepStats.warmStartedContactCount++;
             }
         }
+
+        for (DistanceJoint* joint : activeDistanceJoints)
+        {
+            joint->warmStart(dtScale);
+        }
+
+        for (RevoluteJoint* joint : activeRevoluteJoints)
+        {
+            joint->warmStart(dtScale);
+        }
     }
 
     if (stepStats.activeContactCount > 0)
@@ -348,7 +502,7 @@ void PhysicsWorld::update(float deltaTime)
             static_cast<float>(stepStats.activeContactCount);
     }
 
-    // Iteratively solve normal and friction impulses.
+    // Iteratively solve normal/friction contact impulses and bilateral joints.
     for (int iteration = 0; iteration < solverIterations; iteration++)
     {
         for (Contact& contact : contacts)
@@ -356,9 +510,31 @@ void PhysicsWorld::update(float deltaTime)
             ContactSolver::solveNormalImpulse(contact);
             ContactSolver::solveFrictionImpulse(contact);
         }
+
+        for (DistanceJoint* joint : activeDistanceJoints)
+        {
+            joint->solveVelocity();
+        }
+
+        for (RevoluteJoint* joint : activeRevoluteJoints)
+        {
+            joint->solveVelocity();
+        }
     }
 
-    // Iteratively correct positions while recomputing current overlaps.
+    // Integrate positions using constraint-resolved velocities.
+    for (RigidBody* body : bodies)
+    {
+        if (body->getInverseMass() == 0.0f ||
+            (sleepingEnabled && !body->isAwake()))
+        {
+            continue;
+        }
+
+        body->integratePositions(deltaTime);
+    }
+
+    // Iteratively correct contact overlaps and joint positional drift.
     for (int posIteration = 0; posIteration < positionIterations; posIteration++)
     {
         for (Contact& contact : contacts)
@@ -387,6 +563,16 @@ void PhysicsWorld::update(float deltaTime)
                     ContactSolver::correctPosition(contact);
                 }
             }
+        }
+
+        for (DistanceJoint* joint : activeDistanceJoints)
+        {
+            joint->solvePosition();
+        }
+
+        for (RevoluteJoint* joint : activeRevoluteJoints)
+        {
+            joint->solvePosition();
         }
     }
 
@@ -487,17 +673,20 @@ void PhysicsWorld::update(float deltaTime)
             return index;
         };
 
-        for (const Contact& contact : contacts)
+        auto unionDynamicPair = [&bodyIndices, &findRoot, &parent](
+            const RigidBody* bodyA,
+            const RigidBody* bodyB
+        )
         {
-            if (contact.bodyA == nullptr || contact.bodyB == nullptr ||
-                contact.bodyA->getInverseMass() == 0.0f ||
-                contact.bodyB->getInverseMass() == 0.0f)
+            if (bodyA == nullptr || bodyB == nullptr ||
+                bodyA->getInverseMass() == 0.0f ||
+                bodyB->getInverseMass() == 0.0f)
             {
-                continue;
+                return;
             }
 
-            const auto itA = bodyIndices.find(contact.bodyA);
-            const auto itB = bodyIndices.find(contact.bodyB);
+            const auto itA = bodyIndices.find(bodyA);
+            const auto itB = bodyIndices.find(bodyB);
             if (itA != bodyIndices.end() && itB != bodyIndices.end())
             {
                 const size_t rootA = findRoot(itA->second);
@@ -505,6 +694,36 @@ void PhysicsWorld::update(float deltaTime)
                 if (rootA != rootB)
                 {
                     parent[rootB] = rootA;
+                }
+            }
+        };
+
+        for (const Contact& contact : contacts)
+        {
+            unionDynamicPair(contact.bodyA, contact.bodyB);
+        }
+
+        for (const DistanceJoint* joint : distanceJoints)
+        {
+            unionDynamicPair(joint->getBodyA(), joint->getBodyB());
+        }
+
+        for (const RevoluteJoint* joint : revoluteJoints)
+        {
+            unionDynamicPair(joint->getBodyA(), joint->getBodyB());
+
+            if (joint->isMotorEnabled() &&
+                std::fabs(joint->getMotorSpeed()) > angularSleepThreshold)
+            {
+                const auto itA = bodyIndices.find(joint->getBodyA());
+                const auto itB = bodyIndices.find(joint->getBodyB());
+                if (itA != bodyIndices.end())
+                {
+                    bodyCanSleep[itA->second] = false;
+                }
+                if (itB != bodyIndices.end())
+                {
+                    bodyCanSleep[itB->second] = false;
                 }
             }
         }

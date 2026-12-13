@@ -149,11 +149,24 @@ Resting stacks subject to continuous gravity and floating-point drift benefit fr
 
 ---
 
-## 10. Advanced Concepts Planned for Future Phases
+## 10. Bilateral Constraints & Joints
 
-- **Dedicated Renderer & Debug Overlays:** Separating SDL visualization from simulation logic, adding world-to-screen camera transforms, broad-phase AABB visualization, contact point/normal gizmos, and sleep-state coloring.
+Unlike contacts (unilateral $J_n \ge 0$), joints impose **bilateral constraints** allowing impulses in both directions ($\pm$) inside the sequential impulse loop:
+
+- **Split Velocity / Position Integration:** Integrating velocities (`integrateVelocities`), solving velocity constraints (contacts + joints), and then integrating positions (`integratePositions`) prevents gravity sag on resting stacks and allows damped springs supporting gravity to settle to $v = 0$ at exact Hookean equilibrium ($k\Delta x = mg$).
+- **Rigid & Soft `DistanceJoint`:** Enforces $|\mathbf{p}_B - \mathbf{p}_A| = L_0$ along unit axis $\hat{\mathbf{u}}$ with rotational effective mass $K$. When `frequencyHz > 0`, soft-constraint parameters $\gamma = \frac{1}{\Delta t(c + \Delta t k)}$ and bias $b = \Delta t k \gamma (L - L_0)$ model an unconditionally stable damped spring ($k = m_{\text{eff}}\omega_n^2$, $c = 2 m_{\text{eff}}\zeta \omega_n$). Rigid rods (`frequencyHz = 0`) apply direct Nonlinear Gauss-Seidel position stabilization during `positionIterations`.
+- **Coupled `RevoluteJoint` (2-DOF Pin + Motor):** Locks world anchors $\mathbf{p}_A = \mathbf{p}_B$ in $(x, y)$ simultaneously by solving the coupled $2\times 2$ effective mass system:
+
+  $$\mathbf{K} = \begin{pmatrix} m_A^{-1}+m_B^{-1}+r_{Ay}^2 I_A^{-1}+r_{By}^2 I_B^{-1} & -r_{Ax}r_{Ay}I_A^{-1}-r_{Bx}r_{By}I_B^{-1} \\ -r_{Ax}r_{Ay}I_A^{-1}-r_{Bx}r_{By}I_B^{-1} & m_A^{-1}+m_B^{-1}+r_{Ax}^2 I_A^{-1}+r_{Bx}^2 I_B^{-1} \end{pmatrix}$$
+
+  Includes torque-clamped angular motors ($|\tau| \le \tau_{\max}$), `collideConnected == false` pair suppression, and island-sleep integration.
+
+---
+
+## 11. Advanced Concepts Planned for Future Phases
+
 - **Continuous Collision Detection (CCD / Time of Impact):** Swept circle/convex conservative advancement so high-speed bodies cannot tunnel through thin obstacles.
-- **Constraints & Joints:** Distance constraints, revolute (hinge) joints, weld joints, prismatic sliders, and damped Hookean springs solved inside the sequential impulse loop.
+- **Additional Joint Types:** Weld joints, prismatic sliders, pulley constraints, and angular joint limits.
 - **Spatial Queries & Collision Filtering:** Raycasting, point/shape overlap queries, layer bitmasks (`categoryBits` / `maskBits`), and non-resolving sensor triggers.
-- **Solver & Stability Refinements:** Split impulses / Baumgarte velocity bias vs NGS (Nonlinear Gauss-Seidel) position solving, and geometric feature-ID warm starting across rotating manifolds.
+- **Renderer Gizmos:** On-screen contact point/normal arrows and interactive cursor drag-picking joints.
 - **Soft-Body Physics & 3D Expansion:** Verlet/position-based particle cloth and chains, followed by `Vector3`, quaternions, inertia tensors, and 3D GJK/EPA collision detection.
