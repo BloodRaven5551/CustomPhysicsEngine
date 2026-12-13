@@ -685,3 +685,53 @@ void Renderer::drawRevoluteJoint(const RevoluteJoint& joint) const
 
     drawFilledCircle(joint.getWorldAnchorA(), 0.09f, pinColor);
 }
+
+void Renderer::drawWeldJoint(const WeldJoint& joint) const
+{
+    const Vector2 center = worldToScreen(joint.getWorldAnchorA());
+    const int cx = static_cast<int>(center.x);
+    const int cy = static_cast<int>(center.y);
+
+    const SDL_Rect plate{ cx - 5, cy - 5, 10, 10 };
+    SDL_SetRenderDrawColor(sdlRenderer, 220, 130, 255, 255);
+    SDL_RenderFillRect(sdlRenderer, &plate);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 245, 245, 255, 255);
+    SDL_RenderDrawRect(sdlRenderer, &plate);
+}
+
+void Renderer::drawPrismaticJoint(const PrismaticJoint& joint) const
+{
+    const Vector2 anchorA = joint.getWorldAnchorA();
+    const Vector2 anchorB = joint.getWorldAnchorB();
+    const Vector2 axis = joint.getWorldAxis();
+
+    Vector2 railStart = anchorA;
+    Vector2 railEnd = anchorB;
+    if (joint.isLimitEnabled())
+    {
+        railStart = anchorA + axis * joint.getLowerLimit();
+        railEnd = anchorA + axis * joint.getUpperLimit();
+    }
+
+    const Vector2 sStart = worldToScreen(railStart);
+    const Vector2 sEnd = worldToScreen(railEnd);
+    SDL_SetRenderDrawColor(sdlRenderer, 150, 190, 235, 255);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sStart.x),
+        static_cast<int>(sStart.y),
+        static_cast<int>(sEnd.x),
+        static_cast<int>(sEnd.y)
+    );
+
+    const Vector2 sAnchorB = worldToScreen(anchorB);
+    SDL_SetRenderDrawColor(sdlRenderer, 100, 235, 255, 255);
+    const SDL_Rect sliderBox{
+        static_cast<int>(sAnchorB.x) - 4,
+        static_cast<int>(sAnchorB.y) - 4,
+        8,
+        8
+    };
+    SDL_RenderFillRect(sdlRenderer, &sliderBox);
+}

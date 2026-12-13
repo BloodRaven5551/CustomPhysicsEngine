@@ -10,8 +10,10 @@
 #include "Collision/PlaneCollider.h"
 #include "Math/Vector2.h"
 #include "Physics/DistanceJoint.h"
+#include "Physics/PrismaticJoint.h"
 #include "Physics/RevoluteJoint.h"
 #include "Physics/RigidBody.h"
+#include "Physics/WeldJoint.h"
 
 struct RenderOptions
 {
@@ -80,6 +82,8 @@ public:
     void drawBody(const RigidBody& body) const;
     void drawDistanceJoint(const DistanceJoint& joint) const;
     void drawRevoluteJoint(const RevoluteJoint& joint) const;
+    void drawWeldJoint(const WeldJoint& joint) const;
+    void drawPrismaticJoint(const PrismaticJoint& joint) const;
 
     Vector2 worldToScreen(const Vector2& worldPos) const;
     Vector2 screenToWorld(int screenX, int screenY) const;

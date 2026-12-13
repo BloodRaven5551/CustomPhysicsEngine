@@ -56,6 +56,8 @@ namespace
         std::vector<RigidBody>& bodies,
         std::vector<DistanceJoint>& distanceJoints,
         std::vector<RevoluteJoint>& revoluteJoints,
+        std::vector<WeldJoint>& weldJoints,
+        std::vector<PrismaticJoint>& prismaticJoints,
         PlaneCollider& floor,
         PlaneCollider& leftWall,
         PlaneCollider& rightWall
@@ -72,6 +74,10 @@ namespace
         distanceJoints.reserve(16);
         revoluteJoints.clear();
         revoluteJoints.reserve(16);
+        weldJoints.clear();
+        weldJoints.reserve(16);
+        prismaticJoints.clear();
+        prismaticJoints.reserve(16);
 
         bodies.clear();
         bodies.reserve(256);
@@ -271,6 +277,32 @@ namespace
             false
         );
         world.addRevoluteJoint(&revoluteJoints.back());
+
+        // Tilted PrismaticJoint rail with travel limits in the upper-left corner.
+        const std::size_t railAnchorIndex = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(1.6f, 0.9f), 0.14f, 0.2f);
+        const std::size_t sliderBoxIndex = bodies.size();
+        bodies.emplace_back(
+            1.2f,
+            Vector2(1.6f, 0.9f),
+            OBBCollider(0.35f, 0.22f),
+            0.34f,
+            0.2f
+        );
+        bodies.back().setLinearDamping(0.35f);
+        world.addBody(&bodies[railAnchorIndex]);
+        world.addBody(&bodies[sliderBoxIndex]);
+
+        prismaticJoints.emplace_back(
+            &bodies[railAnchorIndex],
+            &bodies[sliderBoxIndex],
+            Vector2(1.6f, 0.9f),
+            Vector2(0.94f, 0.34f),
+            false
+        );
+        prismaticJoints.back().setLimits(0.0f, 1.5f);
+        prismaticJoints.back().enableLimit(true);
+        world.addPrismaticJoint(&prismaticJoints.back());
     }
 
     void spawnShapeAt(
@@ -342,11 +374,15 @@ int main()
         std::vector<RigidBody> bodies;
         std::vector<DistanceJoint> distanceJoints;
         std::vector<RevoluteJoint> revoluteJoints;
+        std::vector<WeldJoint> weldJoints;
+        std::vector<PrismaticJoint> prismaticJoints;
         setupDemoScene(
             world,
             bodies,
             distanceJoints,
             revoluteJoints,
+            weldJoints,
+            prismaticJoints,
             floor,
             leftWall,
             rightWall
@@ -390,6 +426,8 @@ int main()
                             bodies,
                             distanceJoints,
                             revoluteJoints,
+                            weldJoints,
+                            prismaticJoints,
                             floor,
                             leftWall,
                             rightWall
@@ -476,6 +514,16 @@ int main()
             for (const RevoluteJoint& joint : revoluteJoints)
             {
                 renderer.drawRevoluteJoint(joint);
+            }
+
+            for (const WeldJoint& joint : weldJoints)
+            {
+                renderer.drawWeldJoint(joint);
+            }
+
+            for (const PrismaticJoint& joint : prismaticJoints)
+            {
+                renderer.drawPrismaticJoint(joint);
             }
 
             renderer.endFrame();

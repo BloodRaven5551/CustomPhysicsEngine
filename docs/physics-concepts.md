@@ -159,14 +159,16 @@ Unlike contacts (unilateral $J_n \ge 0$), joints impose **bilateral constraints*
 
   $$\mathbf{K} = \begin{pmatrix} m_A^{-1}+m_B^{-1}+r_{Ay}^2 I_A^{-1}+r_{By}^2 I_B^{-1} & -r_{Ax}r_{Ay}I_A^{-1}-r_{Bx}r_{By}I_B^{-1} \\ -r_{Ax}r_{Ay}I_A^{-1}-r_{Bx}r_{By}I_B^{-1} & m_A^{-1}+m_B^{-1}+r_{Ax}^2 I_A^{-1}+r_{Bx}^2 I_B^{-1} \end{pmatrix}$$
 
-  Includes torque-clamped angular motors ($|\tau| \le \tau_{\max}$), `collideConnected == false` pair suppression, and island-sleep integration.
+  Includes torque-clamped angular motors ($|\tau| \le \tau_{\max}$), unilateral rotational limits (`lowerAngle <= angle <= upperAngle`), `collideConnected == false` pair suppression, and island-sleep integration.
+- **Rigid & Soft `WeldJoint` (3-DOF Lock):** Constrains both relative anchor translation $(x, y)$ and relative orientation $\theta_B - \theta_A = \theta_{\text{ref}}$ simultaneously via a symmetric $3\times 3$ effective mass matrix (`frequencyHz = 0`), or switches row 3 to soft spring/damper compliance (`frequencyHz > 0`) for bendable structures.
+- **Sliding `PrismaticJoint` (1-DOF Piston + Limits + Motor):** Permits translation solely along a body-attached axis $\hat{\mathbf{u}}$ while locking perpendicular offset and relative rotation via a coupled $2\times 2$ system using moving lever arm $(\mathbf{r}_A + \mathbf{d}) \times \hat{\mathbf{n}}_{\perp}$ (accounting for $\dot{\hat{\mathbf{n}}}_\perp = -\omega_A \hat{\mathbf{u}}$), plus axial translation stops `[lower, upper]` and a force-clamped linear motor.
 
 ---
 
 ## 11. Advanced Concepts Planned for Future Phases
 
 - **Continuous Collision Detection (CCD / Time of Impact):** Swept circle/convex conservative advancement so high-speed bodies cannot tunnel through thin obstacles.
-- **Additional Joint Types:** Weld joints, prismatic sliders, pulley constraints, and angular joint limits.
+- **Additional Joint Types:** Pulley, gear, and wheel suspension constraints.
 - **Spatial Queries & Collision Filtering:** Raycasting, point/shape overlap queries, layer bitmasks (`categoryBits` / `maskBits`), and non-resolving sensor triggers.
 - **Renderer Gizmos:** On-screen contact point/normal arrows and interactive cursor drag-picking joints.
 - **Soft-Body Physics & 3D Expansion:** Verlet/position-based particle cloth and chains, followed by `Vector3`, quaternions, inertia tensors, and 3D GJK/EPA collision detection.

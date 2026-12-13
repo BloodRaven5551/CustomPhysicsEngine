@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "JointTests.exe"
+			"path" : "PhysicsWorldTests.exe"
 		},
 		{
-			"path" : "JointTests.pdb"
+			"path" : "PhysicsWorldTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 217,
+				"line" : 83,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 234,
+				"line" : 102,
 				"parent" : 0
 			}
 		]
@@ -83,11 +83,14 @@
 				9,
 				10,
 				11,
-				12
+				12,
+				13,
+				14,
+				15
 			]
 		}
 	],
-	"id" : "JointTests::@6890427a1f51a3e7e1df",
+	"id" : "PhysicsWorldTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -103,8 +106,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "JointTests",
-	"nameOnDisk" : "JointTests.exe",
+	"name" : "PhysicsWorldTests",
+	"nameOnDisk" : "PhysicsWorldTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -128,7 +131,10 @@
 				9,
 				10,
 				11,
-				12
+				12,
+				13,
+				14,
+				15
 			]
 		}
 	],
@@ -141,7 +147,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/JointTests.cpp",
+			"path" : "tests/PhysicsWorldTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -191,7 +197,27 @@
 				1
 			],
 			"compileGroupIndex" : 0,
+			"path" : "src/Physics/PrismaticJoint.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
 			"path" : "src/Physics/RevoluteJoint.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/WeldJoint.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -212,6 +238,26 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Collision/BroadPhase.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionDetector.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionResolver.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -242,16 +288,6 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Collision/PolygonCollider.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/CollisionDetector.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{

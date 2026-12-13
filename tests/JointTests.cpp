@@ -5,7 +5,9 @@
 
 #include "Physics/DistanceJoint.h"
 #include "Physics/PhysicsWorld.h"
+#include "Physics/PrismaticJoint.h"
 #include "Physics/RevoluteJoint.h"
+#include "Physics/WeldJoint.h"
 
 namespace
 {
@@ -210,6 +212,171 @@ int main()
 
         assert(bodyA.isAwake());
         assert(bodyB.isAwake());
+    }
+
+    // Test 7: RevoluteJoint angular limits stop rotation cleanly within [lower, upper]
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody hinge(0.0f, Vector2(0.0f, 0.0f), 0.2f);
+        RigidBody door(1.5f, Vector2(1.0f, 0.0f), OBBCollider(1.0f, 0.2f), 0.0f);
+        door.setAngularDamping(0.5f);
+        world.addBody(&hinge);
+        world.addBody(&door);
+
+        RevoluteJoint limited(&hinge, &door, Vector2(0.0f, 0.0f), false);
+        limited.setLimits(-0.3f, 0.4f);
+        limited.enableLimit(true);
+        world.addRevoluteJoint(&limited);
+
+        float maxAngle = 0.0f;
+        for (int step = 0; step < 180; ++step)
+        {
+            world.update(1.0f / 60.0f);
+            maxAngle = std::max(maxAngle, limited.getJointAngle());
+        }
+
+        // Swings clockwise (+angle in SDL coords) and stops near +0.4 rad, then sleeps
+        assert(maxAngle <= 0.43f);
+        assert(limited.getJointAngle() >= 0.38f && limited.getJointAngle() <= 0.42f);
+        assert(!door.isAwake());
+    }
+
+    // Test 8: Rigid WeldJoint locks both anchor position and relative orientation
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody wall(0.0f, Vector2(0.0f, 0.0f), OBBCollider(0.2f, 1.0f), 0.0f);
+        RigidBody beam(2.0f, Vector2(1.2f, 0.0f), OBBCollider(1.0f, 0.2f), 0.0f);
+        world.addBody(&wall);
+        world.addBody(&beam);
+
+        WeldJoint weld(&wall, &beam, Vector2(0.2f, 0.0f), 0.0f, 0.0f, false);
+        world.addWeldJoint(&weld);
+
+        for (int step = 0; step < 120; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        const float anchorGap =
+            (weld.getWorldAnchorB() - weld.getWorldAnchorA()).magnitude();
+        const float angleDiff =
+            std::fabs(beam.getRotation() - wall.getRotation() - weld.getReferenceAngle());
+
+        assert(anchorGap < 0.01f);
+        assert(angleDiff < 0.01f);
+    }
+
+    // Test 9: Flexible damped WeldJoint bends under gravity and settles into sleep
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody wall(0.0f, Vector2(0.0f, 0.0f), OBBCollider(0.2f, 1.0f), 0.0f);
+        RigidBody plank(1.5f, Vector2(1.2f, 0.0f), OBBCollider(1.0f, 0.18f), 0.0f);
+        plank.setLinearDamping(0.2f);
+        plank.setAngularDamping(0.3f);
+        world.addBody(&wall);
+        world.addBody(&plank);
+
+        WeldJoint softWeld(&wall, &plank, Vector2(0.2f, 0.0f), 2.5f, 0.6f, false);
+        world.addWeldJoint(&softWeld);
+
+        for (int step = 0; step < 240; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        const float anchorGap =
+            (softWeld.getWorldAnchorB() - softWeld.getWorldAnchorA()).magnitude();
+        assert(anchorGap < 0.01f);
+        assert(plank.getRotation() > 0.02f); // Noticeably bent downward
+        assert(!plank.isAwake());
+    }
+
+    // Test 10: PrismaticJoint enforces 1-DOF rail sliding, limits, and linear motor
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody rail(0.0f, Vector2(0.0f, 0.0f), 0.2f);
+        RigidBody carriage(1.5f, Vector2(0.0f, 0.0f), OBBCollider(0.4f, 0.25f), 0.5f);
+        carriage.setLinearDamping(0.3f);
+        world.addBody(&rail);
+        world.addBody(&carriage);
+
+        const float cosA = std::cos(0.5f);
+        const float sinA = std::sin(0.5f);
+        PrismaticJoint slider(
+            &rail,
+            &carriage,
+            Vector2(0.0f, 0.0f),
+            Vector2(cosA, sinA),
+            false
+        );
+        slider.setLimits(0.0f, 1.2f);
+        slider.enableLimit(true);
+        world.addPrismaticJoint(&slider);
+
+        for (int step = 0; step < 180; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        // Slides smoothly down inclined rail and stops cleanly at upper limit 1.2 m
+        const Vector2 d = carriage.getPosition() - rail.getPosition();
+        const Vector2 perp(-sinA, cosA);
+        assert(std::fabs(d.dot(perp)) < 0.01f);
+        assert(nearlyEqual(carriage.getRotation(), 0.5f, 0.01f));
+        assert(slider.getJointTranslation() >= 1.18f && slider.getJointTranslation() <= 1.22f);
+        assert(!carriage.isAwake());
+
+        // Enable linear motor to push carriage back up to lower limit 0.0 m
+        slider.enableMotor(true);
+        slider.setMotorSpeed(-2.0f);
+        slider.setMaxMotorForce(50.0f);
+
+        for (int step = 0; step < 90; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        assert(carriage.isAwake());
+        assert(slider.getJointTranslation() <= 0.02f && slider.getJointTranslation() >= -0.02f);
+    }
+
+    // Test 11: Combined WeldJoint + PrismaticJoint dynamic island sleeps cleanly
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f, 0.0f, 0.8f, 0.6f);
+        world.addPlane(&floor);
+
+        RigidBody base(2.0f, Vector2(0.0f, 4.5f), OBBCollider(0.6f, 0.5f), 0.0f);
+        RigidBody welded(1.0f, Vector2(1.0f, 4.5f), OBBCollider(0.4f, 0.4f), 0.0f);
+        RigidBody slider(1.0f, Vector2(0.0f, 3.8f), OBBCollider(0.3f, 0.3f), 0.0f);
+        world.addBody(&base);
+        world.addBody(&welded);
+        world.addBody(&slider);
+
+        WeldJoint weld(&base, &welded, Vector2(0.5f, 4.5f), 0.0f, 0.0f, false);
+        PrismaticJoint piston(&base, &slider, Vector2(0.0f, 4.5f), Vector2(0.0f, -1.0f), false);
+        piston.setLimits(0.0f, 0.7f);
+        piston.enableLimit(true);
+
+        world.addWeldJoint(&weld);
+        world.addPrismaticJoint(&piston);
+
+        for (int step = 0; step < 120; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        assert(!base.isAwake() && !welded.isAwake() && !slider.isAwake());
     }
 
     std::cout << "All Joint tests passed!" << std::endl;

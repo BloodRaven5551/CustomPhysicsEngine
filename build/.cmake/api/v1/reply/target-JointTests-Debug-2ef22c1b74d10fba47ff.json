@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "ContactSolverTests.exe"
+			"path" : "JointTests.exe"
 		},
 		{
-			"path" : "ContactSolverTests.pdb"
+			"path" : "JointTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 163,
+				"line" : 223,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 175,
+				"line" : 242,
 				"parent" : 0
 			}
 		]
@@ -78,11 +78,18 @@
 				4,
 				5,
 				6,
-				7
+				7,
+				8,
+				9,
+				10,
+				11,
+				12,
+				13,
+				14
 			]
 		}
 	],
-	"id" : "ContactSolverTests::@6890427a1f51a3e7e1df",
+	"id" : "JointTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -98,8 +105,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "ContactSolverTests",
-	"nameOnDisk" : "ContactSolverTests.exe",
+	"name" : "JointTests",
+	"nameOnDisk" : "JointTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -118,7 +125,14 @@
 				4,
 				5,
 				6,
-				7
+				7,
+				8,
+				9,
+				10,
+				11,
+				12,
+				13,
+				14
 			]
 		}
 	],
@@ -131,7 +145,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/ContactSolverTests.cpp",
+			"path" : "tests/JointTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -171,6 +185,66 @@
 				1
 			],
 			"compileGroupIndex" : 0,
+			"path" : "src/Physics/DistanceJoint.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/PrismaticJoint.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/RevoluteJoint.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/WeldJoint.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/PhysicsWorld.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/BroadPhase.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
 			"path" : "src/Collision/PlaneCollider.cpp",
 			"sourceGroupIndex" : 0
 		},
@@ -192,6 +266,16 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Collision/PolygonCollider.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CollisionDetector.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{

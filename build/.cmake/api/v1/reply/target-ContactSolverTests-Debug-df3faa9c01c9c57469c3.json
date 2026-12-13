@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "CollisionTests.exe"
+			"path" : "ContactSolverTests.exe"
 		},
 		{
-			"path" : "CollisionTests.pdb"
+			"path" : "ContactSolverTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 106,
+				"line" : 167,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 119,
+				"line" : 179,
 				"parent" : 0
 			}
 		]
@@ -78,13 +78,11 @@
 				4,
 				5,
 				6,
-				7,
-				8,
-				9
+				7
 			]
 		}
 	],
-	"id" : "CollisionTests::@6890427a1f51a3e7e1df",
+	"id" : "ContactSolverTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -100,8 +98,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "CollisionTests",
-	"nameOnDisk" : "CollisionTests.exe",
+	"name" : "ContactSolverTests",
+	"nameOnDisk" : "ContactSolverTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -120,9 +118,7 @@
 				4,
 				5,
 				6,
-				7,
-				8,
-				9
+				7
 			]
 		}
 	],
@@ -135,7 +131,7 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/CollisionTests.cpp",
+			"path" : "tests/ContactSolverTests.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -175,36 +171,6 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "src/Collision/BroadPhase.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/CollisionDetector.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
-			"path" : "src/Collision/CollisionResolver.cpp",
-			"sourceGroupIndex" : 0
-		},
-		{
-			"backtrace" : 1,
-			"backtraces" : 
-			[
-				1
-			],
-			"compileGroupIndex" : 0,
 			"path" : "src/Collision/PlaneCollider.cpp",
 			"sourceGroupIndex" : 0
 		},
@@ -226,6 +192,16 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Collision/PolygonCollider.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/ContactSolver.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

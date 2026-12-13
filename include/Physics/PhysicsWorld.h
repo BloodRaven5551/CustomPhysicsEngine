@@ -6,8 +6,10 @@
 #include <vector>
 
 #include "Physics/DistanceJoint.h"
+#include "Physics/PrismaticJoint.h"
 #include "Physics/RevoluteJoint.h"
 #include "Physics/RigidBody.h"
+#include "Physics/WeldJoint.h"
 #include "Collision/PlaneCollider.h"
 
 class PhysicsWorld
@@ -38,6 +40,8 @@ private:
     std::vector<PlaneCollider*> planes;
     std::vector<DistanceJoint*> distanceJoints;
     std::vector<RevoluteJoint*> revoluteJoints;
+    std::vector<WeldJoint*> weldJoints;
+    std::vector<PrismaticJoint*> prismaticJoints;
 
     std::unordered_map<ContactKey, CachedContactImpulse, ContactKeyHash>
         contactCache;
@@ -86,9 +90,13 @@ public:
     void addPlane(PlaneCollider* plane);
     void addDistanceJoint(DistanceJoint* joint);
     void addRevoluteJoint(RevoluteJoint* joint);
+    void addWeldJoint(WeldJoint* joint);
+    void addPrismaticJoint(PrismaticJoint* joint);
 
     const std::vector<DistanceJoint*>& getDistanceJoints() const;
     const std::vector<RevoluteJoint*>& getRevoluteJoints() const;
+    const std::vector<WeldJoint*>& getWeldJoints() const;
+    const std::vector<PrismaticJoint*>& getPrismaticJoints() const;
 
     void update(float deltaTime);
 

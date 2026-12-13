@@ -200,8 +200,11 @@ This document tracks the development progress of the custom 2D physics engine fr
 - [x] Implement `DistanceJoint` for rigid pendulum rods (`frequencyHz = 0`) with position drift correction.
 - [x] Implement unconditionally stable soft damped springs (`DistanceJoint` with `frequencyHz > 0`, `dampingRatio >= 0`).
 - [x] Implement `RevoluteJoint` (2-DOF coupled $2\times 2$ hinge pin, optional speed/torque-limited motor, `collideConnected` filtering, and joint-island sleeping).
-- [x] Render `DistanceJoint` (rods and coil springs) and `RevoluteJoint` pins in `Renderer` and verify with `JointTests`.
-- [ ] Implement weld joints, prismatic sliders, and rotational angle limits.
+- [x] Add rotational limits (`lowerAngle`, `upperAngle`, `enableLimit`) to `RevoluteJoint` with unilateral clamping and angular position correction.
+- [x] Implement `WeldJoint` (3-DOF $3\times 3$ coupled lock plus optional flexible bending via `frequencyHz` / `dampingRatio`).
+- [x] Implement `PrismaticJoint` (1-DOF axis slider with moving lever arm, linear travel limits `[lower, upper]`, and force-clamped linear motor).
+- [x] Render `DistanceJoint`, `RevoluteJoint`, `WeldJoint`, and `PrismaticJoint` in `Renderer` and verify with `JointTests`.
+- [ ] Explore pulley, gear, and wheel suspension constraints.
 - [ ] Implement raycasting and AABB / point / shape overlap queries (`PhysicsWorld::raycast`, `queryAABB`).
 - [ ] Implement collision filtering (`categoryBits`, `maskBits`) and non-resolving sensor/trigger colliders.
 - [ ] Explore Verlet / position-based soft bodies and composite compound shapes (multiple colliders attached to one `RigidBody`).
@@ -232,7 +235,7 @@ Completed milestones:
 9. Energy/momentum `PhysicsDiagnostics` and per-step `StepStats`.
 10. Island-based body sleeping and wake propagation.
 11. Dedicated RAII SDL2 `Renderer` module with debug overlays and interactive controls.
-12. Bilateral joints (`DistanceJoint` rods & damped springs, `RevoluteJoint` hinges & motors) and split velocity/position integration.
+12. Bilateral joints (`DistanceJoint` rods & damped springs, `RevoluteJoint` hinges/motors/limits, `WeldJoint` rigid & flexible welds, `PrismaticJoint` sliders/limits/motors) and split velocity/position integration.
 
 All **9** current test suites pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWorldTests`, `CollisionTests`, `MaterialTests`, `RotationalPhysicsTests`, `ContactSolverTests`, `PhysicsDiagnosticsTests`, `JointTests`).
 

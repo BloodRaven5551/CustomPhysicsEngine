@@ -83,6 +83,29 @@ namespace
             );
         }
     }
+
+    void applyAngularImpulse(
+        RigidBody& bodyA,
+        RigidBody& bodyB,
+        float impulse
+    )
+    {
+        if (bodyA.getInverseMomentOfInertia() > 0.0f)
+        {
+            bodyA.setAngularVelocity(
+                bodyA.getAngularVelocity() -
+                impulse * bodyA.getInverseMomentOfInertia()
+            );
+        }
+
+        if (bodyB.getInverseMomentOfInertia() > 0.0f)
+        {
+            bodyB.setAngularVelocity(
+                bodyB.getAngularVelocity() +
+                impulse * bodyB.getInverseMomentOfInertia()
+            );
+        }
+    }
 }
 
 RevoluteJoint::RevoluteJoint(
@@ -95,19 +118,26 @@ RevoluteJoint::RevoluteJoint(
       bodyB(bodyB),
       localAnchorA(0.0f, 0.0f),
       localAnchorB(0.0f, 0.0f),
+      referenceAngle(0.0f),
       collideConnected(collideConnected),
       motorEnabled(false),
       motorSpeed(0.0f),
       maxMotorTorque(0.0f),
+      limitEnabled(false),
+      lowerAngle(0.0f),
+      upperAngle(0.0f),
       accumulatedImpulse(0.0f, 0.0f),
       motorImpulse(0.0f),
+      lowerImpulse(0.0f),
+      upperImpulse(0.0f),
       kXX(0.0f),
       kXY(0.0f),
       kYY(0.0f),
       motorMass(0.0f),
       cachedDeltaTime(0.0f),
       cachedArmA(0.0f, 0.0f),
-      cachedArmB(0.0f, 0.0f)
+      cachedArmB(0.0f, 0.0f),
+      limitState(LimitState::Inactive)
 {
     if (bodyA == nullptr || bodyB == nullptr || bodyA == bodyB)
     {
@@ -124,6 +154,7 @@ RevoluteJoint::RevoluteJoint(
         worldAnchor - bodyB->getPosition(),
         -bodyB->getRotation()
     );
+    referenceAngle = bodyB->getRotation() - bodyA->getRotation();
 }
 
 void RevoluteJoint::prepare(float deltaTime)
@@ -150,12 +181,55 @@ void RevoluteJoint::prepare(float deltaTime)
     {
         motorImpulse = 0.0f;
     }
+
+    if (limitEnabled && motorMass > 0.0f)
+    {
+        const float angle = getJointAngle();
+        constexpr float kAngularSlop = 0.005f;
+
+        if (std::fabs(upperAngle - lowerAngle) < 2.0f * kAngularSlop)
+        {
+            limitState = LimitState::Equal;
+        }
+        else if (angle <= lowerAngle)
+        {
+            if (limitState != LimitState::AtLower)
+            {
+                lowerImpulse = 0.0f;
+            }
+            limitState = LimitState::AtLower;
+            upperImpulse = 0.0f;
+        }
+        else if (angle >= upperAngle)
+        {
+            if (limitState != LimitState::AtUpper)
+            {
+                upperImpulse = 0.0f;
+            }
+            limitState = LimitState::AtUpper;
+            lowerImpulse = 0.0f;
+        }
+        else
+        {
+            limitState = LimitState::Inactive;
+            lowerImpulse = 0.0f;
+            upperImpulse = 0.0f;
+        }
+    }
+    else
+    {
+        limitState = LimitState::Inactive;
+        lowerImpulse = 0.0f;
+        upperImpulse = 0.0f;
+    }
 }
 
 void RevoluteJoint::warmStart(float dtScale)
 {
     accumulatedImpulse *= dtScale;
     motorImpulse *= dtScale;
+    lowerImpulse *= dtScale;
+    upperImpulse *= dtScale;
 
     applyImpulsePair(
         *bodyA,
@@ -165,28 +239,17 @@ void RevoluteJoint::warmStart(float dtScale)
         accumulatedImpulse
     );
 
-    if (motorEnabled && motorMass > 0.0f && motorImpulse != 0.0f)
+    const float totalAngularImpulse =
+        motorImpulse + lowerImpulse - upperImpulse;
+    if (motorMass > 0.0f && totalAngularImpulse != 0.0f)
     {
-        if (bodyA->getInverseMomentOfInertia() > 0.0f)
-        {
-            bodyA->setAngularVelocity(
-                bodyA->getAngularVelocity() -
-                motorImpulse * bodyA->getInverseMomentOfInertia()
-            );
-        }
-        if (bodyB->getInverseMomentOfInertia() > 0.0f)
-        {
-            bodyB->setAngularVelocity(
-                bodyB->getAngularVelocity() +
-                motorImpulse * bodyB->getInverseMomentOfInertia()
-            );
-        }
+        applyAngularImpulse(*bodyA, *bodyB, totalAngularImpulse);
     }
 }
 
 void RevoluteJoint::solveVelocity()
 {
-    if (motorEnabled && motorMass > 0.0f)
+    if (motorEnabled && motorMass > 0.0f && limitState != LimitState::Equal)
     {
         const float cDot =
             bodyB->getAngularVelocity() -
@@ -202,20 +265,33 @@ void RevoluteJoint::solveVelocity()
             maxImpulse
         );
         const float appliedMotor = motorImpulse - oldMotorImpulse;
+        applyAngularImpulse(*bodyA, *bodyB, appliedMotor);
+    }
 
-        if (bodyA->getInverseMomentOfInertia() > 0.0f)
+    if (limitEnabled && motorMass > 0.0f && limitState != LimitState::Inactive)
+    {
+        const float cDot =
+            bodyB->getAngularVelocity() - bodyA->getAngularVelocity();
+
+        if (limitState == LimitState::Equal)
         {
-            bodyA->setAngularVelocity(
-                bodyA->getAngularVelocity() -
-                appliedMotor * bodyA->getInverseMomentOfInertia()
-            );
+            const float impulse = -motorMass * cDot;
+            lowerImpulse += impulse;
+            applyAngularImpulse(*bodyA, *bodyB, impulse);
         }
-        if (bodyB->getInverseMomentOfInertia() > 0.0f)
+        else if (limitState == LimitState::AtLower)
         {
-            bodyB->setAngularVelocity(
-                bodyB->getAngularVelocity() +
-                appliedMotor * bodyB->getInverseMomentOfInertia()
-            );
+            const float impulse = -motorMass * cDot;
+            const float oldImpulse = lowerImpulse;
+            lowerImpulse = std::max(oldImpulse + impulse, 0.0f);
+            applyAngularImpulse(*bodyA, *bodyB, lowerImpulse - oldImpulse);
+        }
+        else if (limitState == LimitState::AtUpper)
+        {
+            const float impulse = motorMass * cDot;
+            const float oldImpulse = upperImpulse;
+            upperImpulse = std::max(oldImpulse + impulse, 0.0f);
+            applyAngularImpulse(*bodyA, *bodyB, -(upperImpulse - oldImpulse));
         }
     }
 
@@ -231,6 +307,62 @@ void RevoluteJoint::solveVelocity()
 
 void RevoluteJoint::solvePosition()
 {
+    const float invInertiaSum =
+        bodyA->getInverseMomentOfInertia() + bodyB->getInverseMomentOfInertia();
+
+    if (limitEnabled && invInertiaSum > 0.0f)
+    {
+        constexpr float kAngularSlop = 0.005f;
+        constexpr float kMaxAngularCorrection = 0.14f;
+
+        const float angle = getJointAngle();
+        float angularError = 0.0f;
+
+        if (std::fabs(upperAngle - lowerAngle) < 2.0f * kAngularSlop)
+        {
+            angularError = std::clamp(
+                angle - lowerAngle,
+                -kMaxAngularCorrection,
+                kMaxAngularCorrection
+            );
+        }
+        else if (angle <= lowerAngle)
+        {
+            angularError = std::clamp(
+                angle - lowerAngle + kAngularSlop,
+                -kMaxAngularCorrection,
+                0.0f
+            );
+        }
+        else if (angle >= upperAngle)
+        {
+            angularError = std::clamp(
+                angle - upperAngle - kAngularSlop,
+                0.0f,
+                kMaxAngularCorrection
+            );
+        }
+
+        if (angularError != 0.0f)
+        {
+            const float angularCorrection = -angularError / invInertiaSum;
+            if (bodyA->getInverseMomentOfInertia() > 0.0f)
+            {
+                bodyA->setRotation(
+                    bodyA->getRotation() -
+                    angularCorrection * bodyA->getInverseMomentOfInertia()
+                );
+            }
+            if (bodyB->getInverseMomentOfInertia() > 0.0f)
+            {
+                bodyB->setRotation(
+                    bodyB->getRotation() +
+                    angularCorrection * bodyB->getInverseMomentOfInertia()
+                );
+            }
+        }
+    }
+
     const Vector2 armA = rotateVector(localAnchorA, bodyA->getRotation());
     const Vector2 armB = rotateVector(localAnchorB, bodyB->getRotation());
 
@@ -293,6 +425,16 @@ Vector2 RevoluteJoint::getWorldAnchorB() const
     return bodyB->getPosition() + rotateVector(localAnchorB, bodyB->getRotation());
 }
 
+float RevoluteJoint::getJointAngle() const
+{
+    return bodyB->getRotation() - bodyA->getRotation() - referenceAngle;
+}
+
+float RevoluteJoint::getReferenceAngle() const
+{
+    return referenceAngle;
+}
+
 bool RevoluteJoint::shouldCollideConnected() const { return collideConnected; }
 
 void RevoluteJoint::enableMotor(bool enabled) { motorEnabled = enabled; }
@@ -311,6 +453,31 @@ void RevoluteJoint::setMaxMotorTorque(float torque)
 }
 
 float RevoluteJoint::getMaxMotorTorque() const { return maxMotorTorque; }
+
+void RevoluteJoint::enableLimit(bool enabled) { limitEnabled = enabled; }
+bool RevoluteJoint::isLimitEnabled() const { return limitEnabled; }
+
+void RevoluteJoint::setLimits(float lowerRadians, float upperRadians)
+{
+    if (lowerRadians > upperRadians)
+    {
+        throw std::invalid_argument(
+            "RevoluteJoint lower limit cannot exceed upper limit"
+        );
+    }
+
+    if (lowerRadians != lowerAngle || upperRadians != upperAngle)
+    {
+        lowerImpulse = 0.0f;
+        upperImpulse = 0.0f;
+    }
+
+    lowerAngle = lowerRadians;
+    upperAngle = upperRadians;
+}
+
+float RevoluteJoint::getLowerLimit() const { return lowerAngle; }
+float RevoluteJoint::getUpperLimit() const { return upperAngle; }
 
 Vector2 RevoluteJoint::getAccumulatedImpulse() const { return accumulatedImpulse; }
 float RevoluteJoint::getMotorImpulse() const { return motorImpulse; }
