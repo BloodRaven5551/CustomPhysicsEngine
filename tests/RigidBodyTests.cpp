@@ -361,6 +361,47 @@ int main()
         assert(nearlyEqual(shifted.getChildren()[1].localPosition.x, 2.0f));
     }
 
+    // Test 20: BodyType switching (Static / Kinematic / Dynamic) and local/point impulses
+    {
+        RigidBody rocket(2.0f, Vector2(0.0f, 0.0f), OBBCollider(0.5f, 1.0f), 1.57079632679f, 0.2f);
+        assert(rocket.isDynamic());
+
+        // Local up vector (0, -1) rotated by +90 deg becomes (+1, 0) in world space
+        const Vector2 worldDir = rocket.getWorldVector(Vector2(0.0f, -1.0f));
+        assert(nearlyEqual(worldDir.x, 1.0f));
+        assert(nearlyEqual(worldDir.y, 0.0f));
+
+        // Impulse at off-center point produces both linear and angular velocity deltas
+        rocket.applyImpulseAtPoint(Vector2(0.0f, -4.0f), rocket.getPosition() + Vector2(0.5f, 0.0f));
+        assert(nearlyEqual(rocket.getVelocity().y, -2.0f));
+        assert(rocket.getAngularVelocity() < 0.0f);
+
+        // Local thruster force at local offset builds force & torque cleanly
+        rocket.applyLocalForceAtLocalPoint(Vector2(10.0f, 0.0f), Vector2(0.0f, 0.5f));
+        rocket.integrateVelocities(1.0f);
+        assert(rocket.getVelocity().magnitude() > 2.0f);
+
+        // Switching to Kinematic zeroes inverse mass/inertia while keeping velocity control
+        rocket.setBodyType(BodyType::Kinematic);
+        assert(rocket.isKinematic());
+        assert(nearlyEqual(rocket.getInverseMass(), 0.0f));
+        assert(nearlyEqual(rocket.getInverseMomentOfInertia(), 0.0f));
+        assert(rocket.isAwake());
+
+        // Switching back to Dynamic restores original mass & box inertia cleanly
+        rocket.setBodyType(BodyType::Dynamic);
+        assert(rocket.isDynamic());
+        assert(nearlyEqual(rocket.getMass(), 2.0f));
+        assert(nearlyEqual(rocket.getInverseMass(), 0.5f));
+        assert(rocket.getInverseMomentOfInertia() > 0.0f);
+
+        // Switching to Static zeroes velocities and sleeps
+        rocket.setBodyType(BodyType::Static);
+        assert(rocket.isStatic());
+        assert(!rocket.isAwake());
+        assert(nearlyEqual(rocket.getVelocity().magnitude(), 0.0f));
+    }
+
     std::cout << "All RigidBody tests passed!" << std::endl;
 
     return 0;

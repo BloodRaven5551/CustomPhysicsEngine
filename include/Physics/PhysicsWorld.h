@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <unordered_map>
 #include <vector>
 
@@ -104,12 +105,30 @@ public:
         bool operator==(const SensorOverlapEvent& otherEvent) const = default;
     };
 
+    struct CollisionEvent
+    {
+        RigidBody* bodyA = nullptr;
+        RigidBody* bodyB = nullptr;
+        const PlaneCollider* plane = nullptr;
+        Vector2 contactPoint;
+        Vector2 normal;
+        float normalImpulse = 0.0f;
+        float tangentImpulse = 0.0f;
+    };
+
+    using CollisionCallback =
+        std::function<void(const CollisionEvent&, bool isBegin)>;
+
 private:
     StepStats lastStepStats;
     std::vector<ContactDebugInfo> lastContactDebugInfo;
     std::vector<SensorOverlapEvent> activeSensorOverlaps;
     std::vector<SensorOverlapEvent> sensorBeginEvents;
     std::vector<SensorOverlapEvent> sensorEndEvents;
+    std::vector<CollisionEvent> activeCollisionEvents;
+    std::vector<CollisionEvent> collisionBeginEvents;
+    std::vector<CollisionEvent> collisionEndEvents;
+    CollisionCallback collisionCallback;
 
     void applyRollingResistance(
         RigidBody& body,
@@ -166,6 +185,10 @@ public:
     const std::vector<SensorOverlapEvent>& getActiveSensorOverlaps() const;
     const std::vector<SensorOverlapEvent>& getSensorBeginEvents() const;
     const std::vector<SensorOverlapEvent>& getSensorEndEvents() const;
+    const std::vector<CollisionEvent>& getCollisionBeginEvents() const;
+    const std::vector<CollisionEvent>& getCollisionStayEvents() const;
+    const std::vector<CollisionEvent>& getCollisionEndEvents() const;
+    void setCollisionCallback(CollisionCallback callback);
 
     RigidBody* findBodyAtPoint(
         const Vector2& worldPoint,

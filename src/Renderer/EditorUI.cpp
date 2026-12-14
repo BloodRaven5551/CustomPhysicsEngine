@@ -660,22 +660,31 @@ void EditorUI::renderCreateTab(
     sy += 35;
 
     // 3. Clean Core Properties
-    drawSectionLabel(sdl, sx, sy, sw, "PROPERTIES");
-    sy += 23;
-    drawSwitchRow(
+    drawSectionLabel(
         sdl,
         sx,
         sy,
         sw,
-        "Static (Fixed Platform)",
-        state.spawn.isStatic,
-        "Static Body",
-        "Static bodies have infinite mass and never move from gravity or impacts (ideal for ramps & walls).",
-        SDL_Color{ 218, 138, 32, 255 }
+        "BODY MOTION & PROPERTIES",
+        "Body Motion Types",
+        "Dynamic reacts to gravity & hits. Kinematic moves at fixed speed ignoring gravity/hits. Static never moves."
     );
-    sy += 27;
+    sy += 23;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 23 }, "Dynamic", state.spawn.bodyType == BodyType::Dynamic, SDL_Color{ 46, 124, 246, 255 }, true))
+    {
+        state.spawn.bodyType = BodyType::Dynamic;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 23 }, "Kinematic", state.spawn.bodyType == BodyType::Kinematic, SDL_Color{ 24, 165, 148, 255 }, true))
+    {
+        state.spawn.bodyType = BodyType::Kinematic;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 23 }, "Static", state.spawn.bodyType == BodyType::Static, SDL_Color{ 218, 138, 32, 255 }, true))
+    {
+        state.spawn.bodyType = BodyType::Static;
+    }
+    sy += 28;
 
-    drawSlider(sdl, 101, sx, sy, sw, "Mass", state.spawn.mass, 0.2f, 25.0f, " kg", 1, !state.spawn.isStatic);
+    drawSlider(sdl, 101, sx, sy, sw, "Mass", state.spawn.mass, 0.2f, 25.0f, " kg", 1, state.spawn.bodyType == BodyType::Dynamic);
     sy += 34;
     drawSlider(
         sdl,
@@ -758,7 +767,7 @@ void EditorUI::renderCreateTab(
             SDL_Color{ 24, 165, 148, 255 }
         );
         sy += 26;
-        drawSlider(sdl, 106, sx, sy, sw, "Initial Spin", state.spawn.initialSpin, -15.0f, 15.0f, " r/s", 1, !state.spawn.isStatic);
+        drawSlider(sdl, 106, sx, sy, sw, "Initial Spin", state.spawn.initialSpin, -15.0f, 15.0f, " r/s", 1, state.spawn.bodyType != BodyType::Static);
         sy += 34;
     }
 
@@ -965,8 +974,25 @@ void EditorUI::renderJointsTab(
         "Spring Frequency (Hz)",
         "Oscillation stiffness in cycles/sec. 0.0 Hz acts as a rigid non-stretching rod; 2-6 Hz acts like a bouncy spring."
     );
-    sy += 36;
+    sy += 34;
     drawSlider(sdl, 221, sx, sy, sw, "Motor Speed", state.jointBuild.motorSpeed, -15.0f, 15.0f, " r/s", 1, state.jointBuild.enableMotor);
+    sy += 34;
+    drawSlider(
+        sdl,
+        222,
+        sx,
+        sy,
+        sw,
+        "Break Force (0 = Safe)",
+        state.jointBuild.maxForce,
+        0.0f,
+        250.0f,
+        " N",
+        0,
+        true,
+        "Breakable Threshold",
+        "Maximum force (Newtons) a Spring, Hinge, or Weld can hold before snapping! Leave at 0 N for unbreakable."
+    );
 }
 
 void EditorUI::renderWorldTab(
@@ -1183,15 +1209,32 @@ void EditorUI::renderInspectTab(
 
     if (selectedBody != nullptr)
     {
-        const bool isDynamic = selectedBody->getInverseMass() > 0.0f;
+        const bool isDynamic = selectedBody->isDynamic();
+        const bool canMove = !selectedBody->isStatic();
         const Vector2 pos = selectedBody->getPosition();
         const Vector2 vel = selectedBody->getVelocity();
 
+        const char* typeTag = isDynamic ? "Dynamic" : (selectedBody->isKinematic() ? "Kinematic" : "Static");
         const std::string header =
             getColliderName(selectedBody->getColliderType()) +
-            (isDynamic ? ("  (" + fmtFloat(selectedBody->getMass(), 2) + " kg)") : "  (Static)");
+            (isDynamic ? ("  (" + fmtFloat(selectedBody->getMass(), 2) + " kg)") : (std::string("  (") + typeTag + ")"));
         textRenderer.drawText(sx, sy, header, SDL_Color{ 245, 200, 90, 255 }, TextStyle::Header);
         sy += 20;
+
+        const int thirdW = (sw - 8) / 3;
+        if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 22 }, "Dynamic", selectedBody->isDynamic(), blue, true))
+        {
+            selectedBody->setBodyType(BodyType::Dynamic);
+        }
+        if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 22 }, "Kinematic", selectedBody->isKinematic(), SDL_Color{ 24, 165, 148, 255 }, true))
+        {
+            selectedBody->setBodyType(BodyType::Kinematic);
+        }
+        if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 22 }, "Static", selectedBody->isStatic(), SDL_Color{ 218, 138, 32, 255 }, true))
+        {
+            selectedBody->setBodyType(BodyType::Static);
+        }
+        sy += 26;
 
         textRenderer.drawText(
             sx,
@@ -1200,7 +1243,7 @@ void EditorUI::renderInspectTab(
             SDL_Color{ 198, 210, 228, 255 },
             TextStyle::Mono
         );
-        sy += 18;
+        sy += 17;
         textRenderer.drawText(
             sx,
             sy,
@@ -1208,29 +1251,29 @@ void EditorUI::renderInspectTab(
             SDL_Color{ 175, 194, 218, 255 },
             TextStyle::Mono
         );
-        sy += 24;
+        sy += 21;
 
         float vx = vel.x;
         float vy = vel.y;
         float w = selectedBody->getAngularVelocity();
-        if (drawSlider(sdl, 401, sx, sy, sw, "Velocity X", vx, -35.0f, 35.0f, " m/s", 1, isDynamic))
+        if (drawSlider(sdl, 401, sx, sy, sw, "Velocity X", vx, -35.0f, 35.0f, " m/s", 1, canMove))
         {
             selectedBody->setVelocity(Vector2(vx, vy));
             selectedBody->setAwake(true);
         }
-        sy += 34;
-        if (drawSlider(sdl, 402, sx, sy, sw, "Velocity Y", vy, -35.0f, 35.0f, " m/s", 1, isDynamic))
+        sy += 33;
+        if (drawSlider(sdl, 402, sx, sy, sw, "Velocity Y", vy, -35.0f, 35.0f, " m/s", 1, canMove))
         {
             selectedBody->setVelocity(Vector2(vx, vy));
             selectedBody->setAwake(true);
         }
-        sy += 34;
-        if (drawSlider(sdl, 403, sx, sy, sw, "Angular Velocity", w, -20.0f, 20.0f, " r/s", 1, isDynamic))
+        sy += 33;
+        if (drawSlider(sdl, 403, sx, sy, sw, "Angular Velocity", w, -20.0f, 20.0f, " r/s", 1, canMove))
         {
             selectedBody->setAngularVelocity(w);
             selectedBody->setAwake(true);
         }
-        sy += 34;
+        sy += 33;
 
         float rest = selectedBody->getRestitution();
         if (drawSlider(sdl, 404, sx, sy, sw, "Bounce", rest, 0.0f, 1.0f, "", 2, true))

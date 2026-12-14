@@ -11,6 +11,13 @@
 #include "Collision/PolygonCollider.h"
 #include "Physics/Material.h"
 
+enum class BodyType
+{
+    Static,
+    Kinematic,
+    Dynamic
+};
+
 enum class ColliderType
 {
     Circle,
@@ -32,6 +39,9 @@ private:
 
     float mass;
     float inverseMass;
+    BodyType bodyType;
+    float dynamicMass;
+    float dynamicMomentOfInertia;
 
     float rotation;
     float angularVelocity;
@@ -114,7 +124,23 @@ public:
         const Vector2& appliedForce,
         const Vector2& worldPoint
     );
+    void applyLocalForce(const Vector2& localForce);
+    void applyLocalForceAtLocalPoint(
+        const Vector2& localForce,
+        const Vector2& localPoint
+    );
     void applyTorque(float appliedTorque);
+
+    void applyImpulse(const Vector2& impulse);
+    void applyAngularImpulse(float angularImpulse);
+    void applyImpulseAtPoint(
+        const Vector2& impulse,
+        const Vector2& worldPoint
+    );
+
+    Vector2 getWorldPoint(const Vector2& localPoint) const;
+    Vector2 getWorldVector(const Vector2& localVector) const;
+    Vector2 getVelocityAtWorldPoint(const Vector2& worldPoint) const;
 
     void integrateVelocities(float deltaTime);
     void integratePositions(float deltaTime);
@@ -126,6 +152,12 @@ public:
 
     float getMass() const;
     float getInverseMass() const;
+
+    BodyType getBodyType() const;
+    void setBodyType(BodyType type);
+    bool isStatic() const;
+    bool isKinematic() const;
+    bool isDynamic() const;
 
     float getRotation() const;
     float getAngularVelocity() const;

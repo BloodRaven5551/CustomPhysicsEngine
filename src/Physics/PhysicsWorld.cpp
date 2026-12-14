@@ -299,6 +299,20 @@ void PhysicsWorld::removeBody(RigidBody* body)
     removeOverlap(sensorBeginEvents);
     removeOverlap(sensorEndEvents);
 
+    auto removeCollision = [body](std::vector<CollisionEvent>& events)
+    {
+        std::erase_if(
+            events,
+            [body](const CollisionEvent& ev)
+            {
+                return ev.bodyA == body || ev.bodyB == body;
+            }
+        );
+    };
+    removeCollision(activeCollisionEvents);
+    removeCollision(collisionBeginEvents);
+    removeCollision(collisionEndEvents);
+
     std::erase(bodies, body);
 }
 
@@ -665,9 +679,59 @@ void PhysicsWorld::update(float deltaTime)
             ignoredPairs.end();
     };
 
-    // Collect all contacts and sensor overlaps for this physics step.
+    // Collect all contacts, collision events, and sensor overlaps for this physics step.
     std::vector<Contact> contacts;
     std::vector<SensorOverlapEvent> currentSensorOverlaps;
+    std::vector<CollisionEvent> currentCollisionEvents;
+
+    auto sameCollisionPair = [](
+        const CollisionEvent& a,
+        const CollisionEvent& b
+    )
+    {
+        if (a.plane != b.plane)
+        {
+            return false;
+        }
+        if (a.plane != nullptr)
+        {
+            return a.bodyA == b.bodyA;
+        }
+        return (a.bodyA == b.bodyA && a.bodyB == b.bodyB) ||
+               (a.bodyA == b.bodyB && a.bodyB == b.bodyA);
+    };
+
+    auto recordCollisionContact = [&](const Contact& contact)
+    {
+        if (!contact.collision.isColliding || contact.bodyA == nullptr)
+        {
+            return;
+        }
+
+        CollisionEvent candidate{
+            contact.bodyA,
+            contact.bodyB,
+            contact.plane,
+            contact.collision.contactPoint,
+            contact.collision.normal,
+            contact.accumulatedNormalImpulse,
+            contact.accumulatedTangentImpulse
+        };
+
+        for (CollisionEvent& existing : currentCollisionEvents)
+        {
+            if (sameCollisionPair(existing, candidate))
+            {
+                if (std::fabs(candidate.normalImpulse) >=
+                    std::fabs(existing.normalImpulse))
+                {
+                    existing = candidate;
+                }
+                return;
+            }
+        }
+        currentCollisionEvents.push_back(candidate);
+    };
 
     // Broad-phase sweep-and-prune followed by narrow-phase body-body checks,
     // propagating wake-ups across colliding chains on the same step.
@@ -701,6 +765,14 @@ void PhysicsWorld::update(float deltaTime)
 
             const bool involvesSensor =
                 pair.bodyA->isSensor() || pair.bodyB->isSensor();
+            if (!involvesSensor &&
+                !pair.bodyA->isDynamic() &&
+                !pair.bodyB->isDynamic())
+            {
+                pairProcessed[i] = true;
+                continue;
+            }
+
             const bool aAwake = pair.bodyA->isAwake();
             const bool bAwake = pair.bodyB->isAwake();
 
@@ -925,13 +997,47 @@ void PhysicsWorld::update(float deltaTime)
             ContactSolver::solveFrictionImpulse(contact);
         }
 
-        for (DistanceJoint* joint : activeDistanceJoints) { joint->solveVelocity(); }
+            for (DistanceJoint* joint : activeDistanceJoints) { joint->solveVelocity(); }
         for (RevoluteJoint* joint : activeRevoluteJoints) { joint->solveVelocity(); }
         for (WeldJoint* joint : activeWeldJoints) { joint->solveVelocity(); }
         for (PrismaticJoint* joint : activePrismaticJoints) { joint->solveVelocity(); }
         for (PulleyJoint* joint : activePulleyJoints) { joint->solveVelocity(); }
         for (WheelJoint* joint : activeWheelJoints) { joint->solveVelocity(); }
         for (GearJoint* joint : activeGearJoints) { joint->solveVelocity(); }
+    }
+
+    auto wakeJointPair = [](RigidBody* bodyA, RigidBody* bodyB)
+    {
+        if (bodyA != nullptr && bodyA->isDynamic())
+        {
+            bodyA->setAwake(true);
+        }
+        if (bodyB != nullptr && bodyB->isDynamic())
+        {
+            bodyB->setAwake(true);
+        }
+    };
+
+    for (DistanceJoint* joint : activeDistanceJoints)
+    {
+        if (joint->evaluateBreakage(deltaTime))
+        {
+            wakeJointPair(joint->getBodyA(), joint->getBodyB());
+        }
+    }
+    for (RevoluteJoint* joint : activeRevoluteJoints)
+    {
+        if (joint->evaluateBreakage(deltaTime))
+        {
+            wakeJointPair(joint->getBodyA(), joint->getBodyB());
+        }
+    }
+    for (WeldJoint* joint : activeWeldJoints)
+    {
+        if (joint->evaluateBreakage(deltaTime))
+        {
+            wakeJointPair(joint->getBodyA(), joint->getBodyB());
+        }
     }
 
     lastContactDebugInfo.clear();
@@ -946,6 +1052,7 @@ void PhysicsWorld::update(float deltaTime)
                 contact.collision.penetration,
                 contact.accumulatedNormalImpulse
             });
+            recordCollisionContact(contact);
         }
     }
 
@@ -1125,9 +1232,9 @@ void PhysicsWorld::update(float deltaTime)
             if (bestIdxB != kInvalidIndex)
             {
                 hitB = bodies[bestIdxB];
-                if (hitB->getInverseMass() > 0.0f)
+                if (!hitB->isStatic())
                 {
-                    if (sleepingEnabled && !hitB->isAwake())
+                    if (hitB->isDynamic() && sleepingEnabled && !hitB->isAwake())
                     {
                         hitB->setAwake(true);
                     }
@@ -1182,6 +1289,7 @@ void PhysicsWorld::update(float deltaTime)
                     contact.collision.penetration,
                     contact.accumulatedNormalImpulse
                 });
+                recordCollisionContact(contact);
             }
 
             stepStats.continuousCollisionCount++;
@@ -1193,8 +1301,8 @@ void PhysicsWorld::update(float deltaTime)
     for (std::size_t i = 0; i < bodies.size(); ++i)
     {
         RigidBody* body = bodies[i];
-        if (body->getInverseMass() == 0.0f ||
-            (sleepingEnabled && !body->isAwake()))
+        if (body->isStatic() ||
+            (body->isDynamic() && sleepingEnabled && !body->isAwake()))
         {
             continue;
         }
@@ -1674,6 +1782,84 @@ void PhysicsWorld::update(float deltaTime)
     activeSensorOverlaps = std::move(currentSensorOverlaps);
     stepStats.activeSensorOverlapCount = activeSensorOverlaps.size();
 
+    // Diff current vs previous physical collisions to emit Begin and End impact events.
+    collisionBeginEvents.clear();
+    collisionEndEvents.clear();
+
+    auto containsCollisionPair = [&sameCollisionPair](
+        const std::vector<CollisionEvent>& list,
+        const CollisionEvent& target
+    )
+    {
+        return std::any_of(
+            list.begin(),
+            list.end(),
+            [&](const CollisionEvent& entry)
+            {
+                return sameCollisionPair(entry, target);
+            }
+        );
+    };
+
+    auto shouldPersistWhileAsleep = [&](const CollisionEvent& ev)
+    {
+        if (!sleepingEnabled || ev.bodyA == nullptr)
+        {
+            return false;
+        }
+        if (ev.plane != nullptr &&
+            std::find(planes.begin(), planes.end(), ev.plane) == planes.end())
+        {
+            return false;
+        }
+        const bool aResting = ev.bodyA->isDynamic() && !ev.bodyA->isAwake();
+        const bool bRestingOrStatic =
+            (ev.bodyB == nullptr) ||
+            ev.bodyB->isStatic() ||
+            (ev.bodyB->isDynamic() && !ev.bodyB->isAwake());
+        const bool bAsleepDynamic =
+            (ev.bodyB != nullptr && ev.bodyB->isDynamic() && !ev.bodyB->isAwake());
+        const bool aStatic = ev.bodyA->isStatic();
+        return (aResting && bRestingOrStatic) || (bAsleepDynamic && aStatic);
+    };
+
+    // Preserve active contacts for resting sleeping pairs skipped by awake-only narrow phase.
+    for (const CollisionEvent& ev : activeCollisionEvents)
+    {
+        if (!containsCollisionPair(currentCollisionEvents, ev) &&
+            shouldPersistWhileAsleep(ev))
+        {
+            CollisionEvent persisted = ev;
+            persisted.normalImpulse = 0.0f;
+            persisted.tangentImpulse = 0.0f;
+            currentCollisionEvents.push_back(persisted);
+        }
+    }
+
+    for (const CollisionEvent& ev : currentCollisionEvents)
+    {
+        if (!containsCollisionPair(activeCollisionEvents, ev))
+        {
+            collisionBeginEvents.push_back(ev);
+            if (collisionCallback)
+            {
+                collisionCallback(ev, true);
+            }
+        }
+    }
+    for (const CollisionEvent& ev : activeCollisionEvents)
+    {
+        if (!containsCollisionPair(currentCollisionEvents, ev))
+        {
+            collisionEndEvents.push_back(ev);
+            if (collisionCallback)
+            {
+                collisionCallback(ev, false);
+            }
+        }
+    }
+    activeCollisionEvents = std::move(currentCollisionEvents);
+
     lastStepStats = stepStats;
     previousDeltaTime = deltaTime;
 }
@@ -1791,6 +1977,29 @@ const std::vector<PhysicsWorld::SensorOverlapEvent>&
 PhysicsWorld::getSensorEndEvents() const
 {
     return sensorEndEvents;
+}
+
+const std::vector<PhysicsWorld::CollisionEvent>&
+PhysicsWorld::getCollisionBeginEvents() const
+{
+    return collisionBeginEvents;
+}
+
+const std::vector<PhysicsWorld::CollisionEvent>&
+PhysicsWorld::getCollisionStayEvents() const
+{
+    return activeCollisionEvents;
+}
+
+const std::vector<PhysicsWorld::CollisionEvent>&
+PhysicsWorld::getCollisionEndEvents() const
+{
+    return collisionEndEvents;
+}
+
+void PhysicsWorld::setCollisionCallback(CollisionCallback callback)
+{
+    collisionCallback = std::move(callback);
 }
 
 RigidBody* PhysicsWorld::findBodyAtPoint(

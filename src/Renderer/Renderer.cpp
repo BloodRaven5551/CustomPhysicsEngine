@@ -202,6 +202,11 @@ SDL_Color Renderer::getBodyColor(const RigidBody& body) const
         return SDL_Color{ 255, 205, 70, 72 };
     }
 
+    if (body.isKinematic())
+    {
+        return SDL_Color{ 65, 165, 190, 255 };
+    }
+
     if (body.getInverseMass() == 0.0f)
     {
         return SDL_Color{ 110, 125, 145, 255 };
@@ -678,6 +683,11 @@ void Renderer::drawBody(const RigidBody& body) const
 
 void Renderer::drawDistanceJoint(const DistanceJoint& joint) const
 {
+    if (joint.isBroken())
+    {
+        return;
+    }
+
     const Vector2 a = joint.getWorldAnchorA();
     const Vector2 b = joint.getWorldAnchorB();
 
@@ -733,6 +743,11 @@ void Renderer::drawDistanceJoint(const DistanceJoint& joint) const
 
 void Renderer::drawRevoluteJoint(const RevoluteJoint& joint) const
 {
+    if (joint.isBroken())
+    {
+        return;
+    }
+
     const SDL_Color pinColor = joint.isMotorEnabled()
         ? SDL_Color{ 90, 240, 190, 255 }
         : SDL_Color{ 255, 180, 70, 255 };
@@ -742,6 +757,11 @@ void Renderer::drawRevoluteJoint(const RevoluteJoint& joint) const
 
 void Renderer::drawWeldJoint(const WeldJoint& joint) const
 {
+    if (joint.isBroken())
+    {
+        return;
+    }
+
     const Vector2 center = worldToScreen(joint.getWorldAnchorA());
     const int cx = static_cast<int>(center.x);
     const int cy = static_cast<int>(center.y);

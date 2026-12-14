@@ -58,7 +58,7 @@ enum class SpawnPresetShape : int
 struct SpawnConfig
 {
     SpawnPresetShape shape = SpawnPresetShape::Circle;
-    bool isStatic = false;
+    BodyType bodyType = BodyType::Dynamic;
     bool isBullet = false;
     bool isSensor = false;
     float mass = 1.5f;
@@ -76,6 +76,7 @@ struct JointBuildConfig
     bool collideConnected = false;
     float frequencyHz = 3.5f;
     float motorSpeed = 4.0f;
+    float maxForce = 0.0f;
 };
 
 struct ForceFieldConfig

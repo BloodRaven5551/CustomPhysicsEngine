@@ -851,9 +851,13 @@ namespace
             return nullptr;
         }
 
-        const bool forceStatic =
-            cfg.isStatic || (cfg.shape == SpawnPresetShape::Platform);
-        const float mass = forceStatic ? 0.0f : std::max(0.1f, cfg.mass);
+        const BodyType targetType =
+            (cfg.shape == SpawnPresetShape::Platform && cfg.bodyType == BodyType::Dynamic)
+                ? BodyType::Static
+                : cfg.bodyType;
+        const float mass = (targetType == BodyType::Dynamic)
+            ? std::max(0.1f, cfg.mass)
+            : 0.0f;
         const float s = std::clamp(cfg.scale, 0.3f, 2.5f);
         const float rest = std::clamp(cfg.restitution, 0.0f, 1.0f);
 
@@ -912,12 +916,16 @@ namespace
         }
 
         RigidBody& created = bodies.back();
+        if (targetType == BodyType::Kinematic)
+        {
+            created.setBodyType(BodyType::Kinematic);
+        }
         applySafeFriction(created, cfg.friction);
         created.setLinearDamping(0.05f);
         created.setAngularDamping(0.25f);
         created.setBullet(cfg.isBullet);
         created.setSensor(cfg.isSensor);
-        if (mass > 0.0f)
+        if (targetType != BodyType::Static)
         {
             created.setVelocity(initialVelocity);
             created.setAngularVelocity(cfg.initialSpin);
@@ -975,7 +983,11 @@ namespace
         copy.setBullet(src.isBullet());
         copy.setSensor(src.isSensor());
         copy.setCollisionFilter(src.getCollisionFilter());
-        if (mass > 0.0f)
+        if (src.isKinematic())
+        {
+            copy.setBodyType(BodyType::Kinematic);
+        }
+        if (!src.isStatic())
         {
             copy.setVelocity(src.getVelocity());
             copy.setAngularVelocity(src.getAngularVelocity());
@@ -1602,6 +1614,10 @@ int main()
                                                 revoluteJoints.back().setMotorSpeed(jcfg.motorSpeed);
                                                 revoluteJoints.back().setMaxMotorTorque(25.0f);
                                             }
+                                            if (jcfg.maxForce > 0.0f)
+                                            {
+                                                revoluteJoints.back().setMaxForce(jcfg.maxForce);
+                                            }
                                             world.addRevoluteJoint(&revoluteJoints.back());
                                         }
                                         break;
@@ -1616,6 +1632,10 @@ int main()
                                                 0.7f,
                                                 jcfg.collideConnected
                                             );
+                                            if (jcfg.maxForce > 0.0f)
+                                            {
+                                                weldJoints.back().setMaxForce(jcfg.maxForce);
+                                            }
                                             world.addWeldJoint(&weldJoints.back());
                                         }
                                         break;
@@ -1680,6 +1700,10 @@ int main()
                                                 0.65f,
                                                 jcfg.collideConnected
                                             );
+                                            if (jcfg.maxForce > 0.0f)
+                                            {
+                                                distanceJoints.back().setMaxForce(jcfg.maxForce);
+                                            }
                                             world.addDistanceJoint(&distanceJoints.back());
                                         }
                                         break;
@@ -2154,7 +2178,7 @@ int main()
             {
                 SpawnConfig crateCfg = viewState.spawn;
                 crateCfg.shape = SpawnPresetShape::BoxOBB;
-                crateCfg.isStatic = false;
+                crateCfg.bodyType = BodyType::Dynamic;
                 for (int i = 0; i < 4; ++i)
                 {
                     selectedBody = spawnConfiguredBody(

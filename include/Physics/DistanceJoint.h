@@ -17,6 +17,9 @@ private:
     float dampingRatio;
     bool collideConnected;
 
+    float maxForce = 0.0f;
+    bool broken = false;
+
     float accumulatedImpulse;
     float gamma;
     float bias;
@@ -58,4 +61,10 @@ public:
 
     bool shouldCollideConnected() const;
     float getAccumulatedImpulse() const;
+
+    void setMaxForce(float force);
+    float getMaxForce() const;
+    bool isBroken() const;
+    void resetBroken();
+    bool evaluateBreakage(float deltaTime);
 };

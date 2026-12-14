@@ -225,6 +225,13 @@ void WeldJoint::prepare(float deltaTime)
 
 void WeldJoint::warmStart(float dtScale)
 {
+    if (broken)
+    {
+        accumulatedLinearImpulse = Vector2(0.0f, 0.0f);
+        accumulatedAngularImpulse = 0.0f;
+        return;
+    }
+
     accumulatedLinearImpulse *= dtScale;
     accumulatedAngularImpulse *= dtScale;
 
@@ -240,6 +247,11 @@ void WeldJoint::warmStart(float dtScale)
 
 void WeldJoint::solveVelocity()
 {
+    if (broken)
+    {
+        return;
+    }
+
     const EffectiveMass3x3 k{ kXX, kXY, kYY, kXZ, kYZ, kZZ };
 
     if (frequencyHz > 0.0f)
@@ -329,6 +341,11 @@ void WeldJoint::solveVelocity()
 
 void WeldJoint::solvePosition()
 {
+    if (broken)
+    {
+        return;
+    }
+
     const Vector2 armA = rotateVector(localAnchorA, bodyA->getRotation());
     const Vector2 armB = rotateVector(localAnchorB, bodyB->getRotation());
 
@@ -471,4 +488,54 @@ Vector2 WeldJoint::getAccumulatedLinearImpulse() const
 float WeldJoint::getAccumulatedAngularImpulse() const
 {
     return accumulatedAngularImpulse;
+}
+
+void WeldJoint::setMaxForce(float force)
+{
+    if (force < 0.0f)
+    {
+        throw std::invalid_argument("WeldJoint max force cannot be negative");
+    }
+    maxForce = force;
+}
+
+float WeldJoint::getMaxForce() const { return maxForce; }
+
+void WeldJoint::setMaxTorque(float torque)
+{
+    if (torque < 0.0f)
+    {
+        throw std::invalid_argument("WeldJoint max torque cannot be negative");
+    }
+    maxTorque = torque;
+}
+
+float WeldJoint::getMaxTorque() const { return maxTorque; }
+bool WeldJoint::isBroken() const { return broken; }
+
+void WeldJoint::resetBroken()
+{
+    broken = false;
+    accumulatedLinearImpulse = Vector2(0.0f, 0.0f);
+    accumulatedAngularImpulse = 0.0f;
+}
+
+bool WeldJoint::evaluateBreakage(float deltaTime)
+{
+    if (broken || deltaTime <= 0.0f)
+    {
+        return false;
+    }
+
+    const float reactionForce = accumulatedLinearImpulse.magnitude() / deltaTime;
+    const float reactionTorque = std::fabs(accumulatedAngularImpulse) / deltaTime;
+    if ((maxForce > 0.0f && reactionForce > maxForce) ||
+        (maxTorque > 0.0f && reactionTorque > maxTorque))
+    {
+        broken = true;
+        accumulatedLinearImpulse = Vector2(0.0f, 0.0f);
+        accumulatedAngularImpulse = 0.0f;
+        return true;
+    }
+    return false;
 }

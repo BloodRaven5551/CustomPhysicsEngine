@@ -1755,6 +1755,81 @@ int main()
         assert(hanging.getVelocity().y > 0.0f);
     }
 
+    // Test 45: Kinematic platform lifts & wakes a resting dynamic box without being deflected
+    {
+        PhysicsWorld kinWorld;
+        kinWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody elevator(0.0f, Vector2(0.0f, 5.0f), OBBCollider(2.0f, 0.3f), 0.0f, 0.0f);
+        elevator.setBodyType(BodyType::Kinematic);
+        elevator.setVelocity(Vector2(0.0f, -2.0f));
+
+        RigidBody crate(3.0f, Vector2(0.0f, 4.3f), OBBCollider(0.4f, 0.4f), 0.0f, 0.0f);
+        crate.setAwake(false);
+
+        kinWorld.addBody(&elevator);
+        kinWorld.addBody(&crate);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            kinWorld.update(1.0f / 60.0f);
+        }
+
+        // Elevator moves strictly by v * 1s = -2.0 m regardless of crate weight,
+        // wakes crate on contact, and lifts it upward cleanly.
+        assert(nearlyEqual(elevator.getPosition().y, 3.0f));
+        assert(nearlyEqual(elevator.getVelocity().y, -2.0f));
+        assert(crate.isAwake());
+        assert(crate.getPosition().y < 2.9f);
+    }
+
+    // Test 46: CollisionEvent Begin / Stay / End lifecycle and impact impulse reporting
+    {
+        PhysicsWorld eventWorld;
+        eventWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -2.0f, 0.0f, 0.5f, 0.3f);
+        RigidBody ball(1.0f, Vector2(0.0f, 0.0f), 0.4f, 0.0f);
+        eventWorld.addPlane(&floor);
+        eventWorld.addBody(&ball);
+
+        int beginCount = 0;
+        int endCount = 0;
+        float impactImpulse = 0.0f;
+        eventWorld.setCollisionCallback(
+            [&](const PhysicsWorld::CollisionEvent& ev, bool isBegin)
+            {
+                if (isBegin)
+                {
+                    ++beginCount;
+                    impactImpulse = std::max(impactImpulse, ev.normalImpulse);
+                }
+                else
+                {
+                    ++endCount;
+                }
+            }
+        );
+
+        for (int step = 0; step < 90; ++step)
+        {
+            eventWorld.update(1.0f / 60.0f);
+        }
+
+        assert(beginCount == 1);
+        assert(impactImpulse > 0.5f);
+        assert(eventWorld.getCollisionStayEvents().size() == 1);
+
+        // Lifting the ball clear of the floor triggers an End collision event cleanly
+        ball.setPosition(Vector2(0.0f, -5.0f));
+        ball.setVelocity(Vector2(0.0f, 0.0f));
+        eventWorld.update(1.0f / 60.0f);
+
+        assert(endCount == 1);
+        assert(eventWorld.getCollisionStayEvents().empty());
+        assert(eventWorld.getCollisionEndEvents().size() == 1);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

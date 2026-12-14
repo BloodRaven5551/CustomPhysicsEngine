@@ -17,6 +17,10 @@ private:
     float dampingRatio;
     bool collideConnected;
 
+    float maxForce = 0.0f;
+    float maxTorque = 0.0f;
+    bool broken = false;
+
     Vector2 accumulatedLinearImpulse;
     float accumulatedAngularImpulse;
 
@@ -64,4 +68,12 @@ public:
 
     Vector2 getAccumulatedLinearImpulse() const;
     float getAccumulatedAngularImpulse() const;
+
+    void setMaxForce(float force);
+    float getMaxForce() const;
+    void setMaxTorque(float torque);
+    float getMaxTorque() const;
+    bool isBroken() const;
+    void resetBroken();
+    bool evaluateBreakage(float deltaTime);
 };

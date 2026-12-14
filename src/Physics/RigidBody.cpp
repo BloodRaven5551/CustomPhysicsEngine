@@ -18,6 +18,13 @@ RigidBody::RigidBody(
       force(0.0f, 0.0f),
       mass(mass),
       inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      bodyType(mass > 0.0f ? BodyType::Dynamic : BodyType::Static),
+      dynamicMass(mass),
+      dynamicMomentOfInertia(
+          mass > 0.0f
+              ? 0.5f * mass * radius * radius
+              : 0.0f
+      ),
       rotation(0.0f),
       angularVelocity(0.0f),
       angularAcceleration(0.0f),
@@ -65,6 +72,9 @@ RigidBody::RigidBody(
       force(0.0f, 0.0f),
       mass(mass),
       inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      bodyType(mass > 0.0f ? BodyType::Dynamic : BodyType::Static),
+      dynamicMass(mass),
+      dynamicMomentOfInertia(0.0f),
       rotation(0.0f),
       angularVelocity(0.0f),
       angularAcceleration(0.0f),
@@ -105,6 +115,15 @@ RigidBody::RigidBody(
       force(0.0f, 0.0f),
       mass(mass),
       inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      bodyType(mass > 0.0f ? BodyType::Dynamic : BodyType::Static),
+      dynamicMass(mass),
+      dynamicMomentOfInertia(
+          mass > 0.0f
+              ? (1.0f / 3.0f) * mass *
+                    (obb.getHalfWidth() * obb.getHalfWidth() +
+                     obb.getHalfHeight() * obb.getHalfHeight())
+              : 0.0f
+      ),
       rotation(rotation),
       angularVelocity(0.0f),
       angularAcceleration(0.0f),
@@ -158,6 +177,13 @@ RigidBody::RigidBody(
       force(0.0f, 0.0f),
       mass(mass),
       inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      bodyType(mass > 0.0f ? BodyType::Dynamic : BodyType::Static),
+      dynamicMass(mass),
+      dynamicMomentOfInertia(
+          mass > 0.0f
+              ? mass * polygon.getUnitMomentOfInertia()
+              : 0.0f
+      ),
       rotation(rotation),
       angularVelocity(0.0f),
       angularAcceleration(0.0f),
@@ -206,6 +232,13 @@ RigidBody::RigidBody(
       force(0.0f, 0.0f),
       mass(mass),
       inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      bodyType(mass > 0.0f ? BodyType::Dynamic : BodyType::Static),
+      dynamicMass(mass),
+      dynamicMomentOfInertia(
+          mass > 0.0f
+              ? mass * capsule.getUnitMomentOfInertia()
+              : 0.0f
+      ),
       rotation(rotation),
       angularVelocity(0.0f),
       angularAcceleration(0.0f),
@@ -254,6 +287,13 @@ RigidBody::RigidBody(
       force(0.0f, 0.0f),
       mass(mass),
       inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      bodyType(mass > 0.0f ? BodyType::Dynamic : BodyType::Static),
+      dynamicMass(mass),
+      dynamicMomentOfInertia(
+          mass > 0.0f
+              ? mass * compound.getUnitMomentOfInertia()
+              : 0.0f
+      ),
       rotation(rotation),
       angularVelocity(0.0f),
       angularAcceleration(0.0f),
@@ -415,7 +455,7 @@ const Material& RigidBody::getMaterial() const
 
 void RigidBody::setPosition(const Vector2& newPosition)
 {
-    if (!awake && inverseMass > 0.0f &&
+    if (!awake && bodyType != BodyType::Static &&
         (newPosition - position).squaredMagnitude() > 0.0f)
     {
         setAwake(true);
@@ -426,7 +466,7 @@ void RigidBody::setPosition(const Vector2& newPosition)
 
 void RigidBody::setVelocity(const Vector2& newVelocity)
 {
-    if (!awake && inverseMass > 0.0f &&
+    if (!awake && bodyType != BodyType::Static &&
         newVelocity.squaredMagnitude() > 0.0f)
     {
         setAwake(true);
@@ -437,7 +477,7 @@ void RigidBody::setVelocity(const Vector2& newVelocity)
 
 void RigidBody::setRotation(float newRotation)
 {
-    if (!awake && inverseMass > 0.0f && newRotation != rotation)
+    if (!awake && bodyType != BodyType::Static && newRotation != rotation)
     {
         setAwake(true);
     }
@@ -447,7 +487,7 @@ void RigidBody::setRotation(float newRotation)
 
 void RigidBody::setAngularVelocity(float newAngularVelocity)
 {
-    if (!awake && inverseMomentOfInertia > 0.0f &&
+    if (!awake && (inverseMomentOfInertia > 0.0f || bodyType == BodyType::Kinematic) &&
         newAngularVelocity != 0.0f)
     {
         setAwake(true);
@@ -487,9 +527,16 @@ bool RigidBody::isAwake() const
 
 void RigidBody::setAwake(bool isAwakeNow)
 {
-    if (inverseMass <= 0.0f)
+    if (bodyType == BodyType::Static)
     {
         awake = false;
+        sleepTimer = 0.0f;
+        return;
+    }
+
+    if (bodyType == BodyType::Kinematic)
+    {
+        awake = isAwakeNow;
         sleepTimer = 0.0f;
         return;
     }
@@ -724,4 +771,189 @@ void RigidBody::applyForceAtPoint(
     float appliedTorque = radiusVector.cross(appliedForce);
 
     applyTorque(appliedTorque);
+}
+
+void RigidBody::applyLocalForce(const Vector2& localForce)
+{
+    applyForce(getWorldVector(localForce));
+}
+
+void RigidBody::applyLocalForceAtLocalPoint(
+    const Vector2& localForce,
+    const Vector2& localPoint
+)
+{
+    applyForceAtPoint(getWorldVector(localForce), getWorldPoint(localPoint));
+}
+
+void RigidBody::applyImpulse(const Vector2& impulse)
+{
+    if (inverseMass <= 0.0f)
+    {
+        return;
+    }
+    if (!awake && impulse.squaredMagnitude() > 0.0f)
+    {
+        setAwake(true);
+    }
+    velocity += impulse * inverseMass;
+}
+
+void RigidBody::applyAngularImpulse(float angularImpulse)
+{
+    if (inverseMomentOfInertia <= 0.0f)
+    {
+        return;
+    }
+    if (!awake && angularImpulse != 0.0f)
+    {
+        setAwake(true);
+    }
+    angularVelocity += angularImpulse * inverseMomentOfInertia;
+}
+
+void RigidBody::applyImpulseAtPoint(
+    const Vector2& impulse,
+    const Vector2& worldPoint
+)
+{
+    if (inverseMass <= 0.0f)
+    {
+        return;
+    }
+    if (!awake && impulse.squaredMagnitude() > 0.0f)
+    {
+        setAwake(true);
+    }
+    velocity += impulse * inverseMass;
+    const Vector2 r = worldPoint - position;
+    angularVelocity += r.cross(impulse) * inverseMomentOfInertia;
+}
+
+Vector2 RigidBody::getWorldVector(const Vector2& localVector) const
+{
+    const float c = std::cos(rotation);
+    const float s = std::sin(rotation);
+    return Vector2(
+        localVector.x * c - localVector.y * s,
+        localVector.x * s + localVector.y * c
+    );
+}
+
+Vector2 RigidBody::getWorldPoint(const Vector2& localPoint) const
+{
+    return position + getWorldVector(localPoint);
+}
+
+Vector2 RigidBody::getVelocityAtWorldPoint(const Vector2& worldPoint) const
+{
+    const Vector2 r = worldPoint - position;
+    return velocity + Vector2(-r.y * angularVelocity, r.x * angularVelocity);
+}
+
+BodyType RigidBody::getBodyType() const
+{
+    return bodyType;
+}
+
+bool RigidBody::isStatic() const
+{
+    return bodyType == BodyType::Static;
+}
+
+bool RigidBody::isKinematic() const
+{
+    return bodyType == BodyType::Kinematic;
+}
+
+bool RigidBody::isDynamic() const
+{
+    return bodyType == BodyType::Dynamic;
+}
+
+void RigidBody::setBodyType(BodyType type)
+{
+    if (type == bodyType)
+    {
+        return;
+    }
+
+    if (mass > 0.0f)
+    {
+        dynamicMass = mass;
+        dynamicMomentOfInertia = momentOfInertia;
+    }
+
+    bodyType = type;
+
+    if (bodyType == BodyType::Static)
+    {
+        mass = 0.0f;
+        inverseMass = 0.0f;
+        momentOfInertia = 0.0f;
+        inverseMomentOfInertia = 0.0f;
+        velocity = Vector2(0.0f, 0.0f);
+        acceleration = Vector2(0.0f, 0.0f);
+        force = Vector2(0.0f, 0.0f);
+        angularVelocity = 0.0f;
+        angularAcceleration = 0.0f;
+        torque = 0.0f;
+        awake = false;
+        sleepTimer = 0.0f;
+    }
+    else if (bodyType == BodyType::Kinematic)
+    {
+        mass = 0.0f;
+        inverseMass = 0.0f;
+        momentOfInertia = 0.0f;
+        inverseMomentOfInertia = 0.0f;
+        acceleration = Vector2(0.0f, 0.0f);
+        force = Vector2(0.0f, 0.0f);
+        angularAcceleration = 0.0f;
+        torque = 0.0f;
+        allowSleep = false;
+        awake = true;
+        sleepTimer = 0.0f;
+    }
+    else
+    {
+        const float targetMass = (dynamicMass > 0.0f) ? dynamicMass : 1.0f;
+        float targetInertia = dynamicMomentOfInertia;
+        if (targetInertia <= 0.0f)
+        {
+            switch (colliderType)
+            {
+            case ColliderType::Circle:
+                targetInertia = 0.5f * targetMass * collider.getRadius() * collider.getRadius();
+                break;
+            case ColliderType::OBB:
+                targetInertia = (1.0f / 3.0f) * targetMass *
+                    (obbCollider.getHalfWidth() * obbCollider.getHalfWidth() +
+                     obbCollider.getHalfHeight() * obbCollider.getHalfHeight());
+                break;
+            case ColliderType::Polygon:
+                targetInertia = targetMass * polygonCollider.getUnitMomentOfInertia();
+                break;
+            case ColliderType::Capsule:
+                targetInertia = targetMass * capsuleCollider.getUnitMomentOfInertia();
+                break;
+            case ColliderType::Compound:
+                targetInertia = targetMass * compoundCollider.getUnitMomentOfInertia();
+                break;
+            case ColliderType::AABB:
+            default:
+                targetInertia = 0.0f;
+                break;
+            }
+        }
+
+        mass = targetMass;
+        inverseMass = 1.0f / targetMass;
+        momentOfInertia = targetInertia;
+        inverseMomentOfInertia = targetInertia > 0.0f ? (1.0f / targetInertia) : 0.0f;
+        dynamicMass = mass;
+        dynamicMomentOfInertia = momentOfInertia;
+        allowSleep = true;
+        setAwake(true);
+    }
 }

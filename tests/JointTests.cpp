@@ -573,6 +573,68 @@ int main()
         assert(!chassis.isAwake() && !wheel.isAwake());
     }
 
+    // Test 18: Breakable DistanceJoint snaps under excessive weight and releases sleeping body
+    {
+        PhysicsWorld breakWorld;
+        breakWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody ceiling(0.0f, Vector2(0.0f, 0.0f), 0.2f);
+        RigidBody weight(10.0f, Vector2(0.0f, 2.0f), 0.4f); // Weight = 98 N
+
+        DistanceJoint cable(
+            &ceiling,
+            &weight,
+            Vector2(0.0f, 0.0f),
+            Vector2(0.0f, 2.0f)
+        );
+        cable.setMaxForce(50.0f); // Should snap cleanly under 98 N load
+
+        breakWorld.addBody(&ceiling);
+        breakWorld.addBody(&weight);
+        breakWorld.addDistanceJoint(&cable);
+
+        for (int step = 0; step < 15; ++step)
+        {
+            breakWorld.update(1.0f / 60.0f);
+        }
+
+        assert(cable.isBroken());
+        assert(weight.isAwake());
+        assert(weight.getPosition().y > 2.05f);
+        assert(weight.getVelocity().y > 0.5f);
+    }
+
+    // Test 19: Breakable RevoluteJoint and WeldJoint stay intact below threshold, snap above it
+    {
+        PhysicsWorld jointBreakWorld;
+        jointBreakWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody anchor(0.0f, Vector2(0.0f, 0.0f), 0.2f);
+        RigidBody beamA(5.0f, Vector2(2.0f, 0.0f), OBBCollider(1.0f, 0.2f), 0.0f, 0.2f);
+        RigidBody beamB(5.0f, Vector2(4.0f, 0.0f), OBBCollider(1.0f, 0.2f), 0.0f, 0.2f);
+
+        RevoluteJoint strongHinge(&anchor, &beamA, Vector2(0.0f, 0.0f));
+        strongHinge.setMaxForce(500.0f);
+
+        WeldJoint weakWeld(&beamA, &beamB, Vector2(3.0f, 0.0f));
+        weakWeld.setMaxTorque(1.0f); // Too weak to hold cantilevered 5kg beam at 1m arm
+
+        jointBreakWorld.addBody(&anchor);
+        jointBreakWorld.addBody(&beamA);
+        jointBreakWorld.addBody(&beamB);
+        jointBreakWorld.addRevoluteJoint(&strongHinge);
+        jointBreakWorld.addWeldJoint(&weakWeld);
+
+        for (int step = 0; step < 30; ++step)
+        {
+            jointBreakWorld.update(1.0f / 60.0f);
+        }
+
+        assert(!strongHinge.isBroken());
+        assert(weakWeld.isBroken());
+        assert(beamB.getPosition().y > 0.1f);
+    }
+
     std::cout << "All Joint tests passed!" << std::endl;
     return 0;
 }

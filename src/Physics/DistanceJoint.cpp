@@ -105,6 +105,13 @@ DistanceJoint::DistanceJoint(
 
 void DistanceJoint::prepare(float deltaTime)
 {
+    if (broken)
+    {
+        effectiveMass = 0.0f;
+        accumulatedImpulse = 0.0f;
+        return;
+    }
+
     gamma = 0.0f;
     bias = 0.0f;
     effectiveMass = 0.0f;
@@ -163,7 +170,7 @@ void DistanceJoint::prepare(float deltaTime)
 
 void DistanceJoint::warmStart(float dtScale)
 {
-    if (effectiveMass <= 0.0f)
+    if (broken || effectiveMass <= 0.0f)
     {
         accumulatedImpulse = 0.0f;
         return;
@@ -181,7 +188,7 @@ void DistanceJoint::warmStart(float dtScale)
 
 void DistanceJoint::solveVelocity()
 {
-    if (effectiveMass <= 0.0f)
+    if (broken || effectiveMass <= 0.0f)
     {
         return;
     }
@@ -207,7 +214,7 @@ void DistanceJoint::solveVelocity()
 void DistanceJoint::solvePosition()
 {
     // Soft springs resolve compliance dynamically via velocity solver.
-    if (frequencyHz > 0.0f)
+    if (broken || frequencyHz > 0.0f)
     {
         return;
     }
@@ -316,3 +323,38 @@ float DistanceJoint::getDampingRatio() const { return dampingRatio; }
 
 bool DistanceJoint::shouldCollideConnected() const { return collideConnected; }
 float DistanceJoint::getAccumulatedImpulse() const { return accumulatedImpulse; }
+
+void DistanceJoint::setMaxForce(float force)
+{
+    if (force < 0.0f)
+    {
+        throw std::invalid_argument("DistanceJoint max force cannot be negative");
+    }
+    maxForce = force;
+}
+
+float DistanceJoint::getMaxForce() const { return maxForce; }
+bool DistanceJoint::isBroken() const { return broken; }
+
+void DistanceJoint::resetBroken()
+{
+    broken = false;
+    accumulatedImpulse = 0.0f;
+}
+
+bool DistanceJoint::evaluateBreakage(float deltaTime)
+{
+    if (broken || deltaTime <= 0.0f || maxForce <= 0.0f)
+    {
+        return false;
+    }
+
+    const float reactionForce = std::fabs(accumulatedImpulse) / deltaTime;
+    if (reactionForce > maxForce)
+    {
+        broken = true;
+        accumulatedImpulse = 0.0f;
+        return true;
+    }
+    return false;
+}

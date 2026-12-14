@@ -226,6 +226,15 @@ void RevoluteJoint::prepare(float deltaTime)
 
 void RevoluteJoint::warmStart(float dtScale)
 {
+    if (broken)
+    {
+        accumulatedImpulse = Vector2(0.0f, 0.0f);
+        motorImpulse = 0.0f;
+        lowerImpulse = 0.0f;
+        upperImpulse = 0.0f;
+        return;
+    }
+
     accumulatedImpulse *= dtScale;
     motorImpulse *= dtScale;
     lowerImpulse *= dtScale;
@@ -249,6 +258,11 @@ void RevoluteJoint::warmStart(float dtScale)
 
 void RevoluteJoint::solveVelocity()
 {
+    if (broken)
+    {
+        return;
+    }
+
     if (motorEnabled && motorMass > 0.0f && limitState != LimitState::Equal)
     {
         const float cDot =
@@ -307,6 +321,11 @@ void RevoluteJoint::solveVelocity()
 
 void RevoluteJoint::solvePosition()
 {
+    if (broken)
+    {
+        return;
+    }
+
     const float invInertiaSum =
         bodyA->getInverseMomentOfInertia() + bodyB->getInverseMomentOfInertia();
 
@@ -481,3 +500,60 @@ float RevoluteJoint::getUpperLimit() const { return upperAngle; }
 
 Vector2 RevoluteJoint::getAccumulatedImpulse() const { return accumulatedImpulse; }
 float RevoluteJoint::getMotorImpulse() const { return motorImpulse; }
+
+void RevoluteJoint::setMaxForce(float force)
+{
+    if (force < 0.0f)
+    {
+        throw std::invalid_argument("RevoluteJoint max force cannot be negative");
+    }
+    maxForce = force;
+}
+
+float RevoluteJoint::getMaxForce() const { return maxForce; }
+
+void RevoluteJoint::setMaxTorque(float torque)
+{
+    if (torque < 0.0f)
+    {
+        throw std::invalid_argument("RevoluteJoint max torque cannot be negative");
+    }
+    maxTorque = torque;
+}
+
+float RevoluteJoint::getMaxTorque() const { return maxTorque; }
+bool RevoluteJoint::isBroken() const { return broken; }
+
+void RevoluteJoint::resetBroken()
+{
+    broken = false;
+    accumulatedImpulse = Vector2(0.0f, 0.0f);
+    motorImpulse = 0.0f;
+    lowerImpulse = 0.0f;
+    upperImpulse = 0.0f;
+}
+
+bool RevoluteJoint::evaluateBreakage(float deltaTime)
+{
+    if (broken || deltaTime <= 0.0f)
+    {
+        return false;
+    }
+
+    const float linearForce = accumulatedImpulse.magnitude() / deltaTime;
+    const float angularImpulseSum =
+        std::fabs(motorImpulse) + std::fabs(lowerImpulse) + std::fabs(upperImpulse);
+    const float angularTorque = angularImpulseSum / deltaTime;
+
+    if ((maxForce > 0.0f && linearForce > maxForce) ||
+        (maxTorque > 0.0f && angularTorque > maxTorque))
+    {
+        broken = true;
+        accumulatedImpulse = Vector2(0.0f, 0.0f);
+        motorImpulse = 0.0f;
+        lowerImpulse = 0.0f;
+        upperImpulse = 0.0f;
+        return true;
+    }
+    return false;
+}

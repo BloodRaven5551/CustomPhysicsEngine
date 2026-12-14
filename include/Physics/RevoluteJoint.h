@@ -15,6 +15,10 @@ private:
     float referenceAngle;
     bool collideConnected;
 
+    float maxForce = 0.0f;
+    float maxTorque = 0.0f;
+    bool broken = false;
+
     bool motorEnabled;
     float motorSpeed;
     float maxMotorTorque;
@@ -86,4 +90,12 @@ public:
 
     Vector2 getAccumulatedImpulse() const;
     float getMotorImpulse() const;
+
+    void setMaxForce(float force);
+    float getMaxForce() const;
+    void setMaxTorque(float torque);
+    float getMaxTorque() const;
+    bool isBroken() const;
+    void resetBroken();
+    bool evaluateBreakage(float deltaTime);
 };
