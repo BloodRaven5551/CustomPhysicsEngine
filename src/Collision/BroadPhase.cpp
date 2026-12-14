@@ -101,6 +101,56 @@ WorldAABB BroadPhase::computeBodyAABB(const RigidBody& body)
         };
     }
 
+    if (body.getColliderType() == ColliderType::Compound)
+    {
+        const CompoundCollider& compound = body.getCompoundCollider();
+        const std::size_t count = compound.getChildCount();
+        if (count == 0)
+        {
+            return WorldAABB{ pos, pos };
+        }
+
+        WorldAABB merged{};
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const CompoundChildShape& child = compound.getChildren()[i];
+            Vector2 cPos;
+            float cRot = 0.0f;
+            compound.getChildWorldPose(i, pos, body.getRotation(), cPos, cRot);
+
+            WorldAABB childBox{};
+            switch (child.type)
+            {
+            case CompoundChildShape::Type::OBB:
+                childBox = computeBodyAABB(RigidBody(0.0f, cPos, child.obb, cRot));
+                break;
+            case CompoundChildShape::Type::Polygon:
+                childBox = computeBodyAABB(RigidBody(0.0f, cPos, child.polygon, cRot));
+                break;
+            case CompoundChildShape::Type::Capsule:
+                childBox = computeBodyAABB(RigidBody(0.0f, cPos, child.capsule, cRot));
+                break;
+            case CompoundChildShape::Type::Circle:
+            default:
+                childBox = computeBodyAABB(RigidBody(0.0f, cPos, child.circle.getRadius()));
+                break;
+            }
+
+            if (i == 0)
+            {
+                merged = childBox;
+            }
+            else
+            {
+                merged.min.x = std::min(merged.min.x, childBox.min.x);
+                merged.min.y = std::min(merged.min.y, childBox.min.y);
+                merged.max.x = std::max(merged.max.x, childBox.max.x);
+                merged.max.y = std::max(merged.max.y, childBox.max.y);
+            }
+        }
+        return merged;
+    }
+
     const float radius = body.getCollider().getRadius();
     const Vector2 extent(radius, radius);
 

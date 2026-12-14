@@ -6,6 +6,7 @@
 #include "Collision/CapsuleCollider.h"
 #include "Collision/CircleCollider.h"
 #include "Collision/CollisionFilter.h"
+#include "Collision/CompoundCollider.h"
 #include "Collision/OBBCollider.h"
 #include "Collision/PolygonCollider.h"
 #include "Physics/Material.h"
@@ -16,7 +17,8 @@ enum class ColliderType
     AABB,
     OBB,
     Polygon,
-    Capsule
+    Capsule,
+    Compound
 };
 
 class RigidBody
@@ -58,6 +60,7 @@ private:
     OBBCollider obbCollider;
     PolygonCollider polygonCollider;
     CapsuleCollider capsuleCollider;
+    CompoundCollider compoundCollider;
 
 public:
     RigidBody(
@@ -94,6 +97,14 @@ public:
         float mass,
         Vector2 position,
         const CapsuleCollider& capsule,
+        float rotation = 0.0f,
+        float restitution = 0.2f
+    );
+
+    RigidBody(
+        float mass,
+        Vector2 position,
+        const CompoundCollider& compound,
         float rotation = 0.0f,
         float restitution = 0.2f
     );
@@ -187,4 +198,7 @@ public:
 
     CapsuleCollider& getCapsuleCollider();
     const CapsuleCollider& getCapsuleCollider() const;
+
+    CompoundCollider& getCompoundCollider();
+    const CompoundCollider& getCompoundCollider() const;
 };

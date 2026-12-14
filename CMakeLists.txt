@@ -24,12 +24,14 @@ add_executable(CustomPhysicsEngine
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/SoftBody.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
     src/Collision/ContactSolver.cpp
     src/Collision/PlaneCollider.cpp
     src/Collision/CapsuleCollider.cpp
+    src/Collision/CompoundCollider.cpp
     src/Collision/PolygonCollider.cpp
     src/Physics/PhysicsDiagnostics.cpp
     src/Renderer/Renderer.cpp
@@ -72,6 +74,7 @@ add_executable(RigidBodyTests
     src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
     src/Collision/CapsuleCollider.cpp
+    src/Collision/CompoundCollider.cpp
     src/Collision/PolygonCollider.cpp
 )
 
@@ -96,11 +99,13 @@ add_executable(PhysicsWorldTests
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/SoftBody.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
     src/Collision/PlaneCollider.cpp
     src/Collision/CapsuleCollider.cpp
+    src/Collision/CompoundCollider.cpp
     src/Collision/PolygonCollider.cpp
     src/Collision/ContactSolver.cpp
 )
@@ -123,6 +128,7 @@ add_executable(CollisionTests
     src/Collision/CollisionResolver.cpp
     src/Collision/PlaneCollider.cpp
     src/Collision/CapsuleCollider.cpp
+    src/Collision/CompoundCollider.cpp
     src/Collision/PolygonCollider.cpp
 )
 
@@ -153,6 +159,7 @@ add_executable(
     src/Math/Vector2.cpp
     src/Collision/PlaneCollider.cpp
     src/Collision/CapsuleCollider.cpp
+    src/Collision/CompoundCollider.cpp
     src/Collision/PolygonCollider.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
@@ -178,6 +185,7 @@ add_executable(
     src/Physics/RigidBody.cpp
     src/Collision/PlaneCollider.cpp
     src/Collision/CapsuleCollider.cpp
+    src/Collision/CompoundCollider.cpp
     src/Collision/PolygonCollider.cpp
     src/Collision/ContactSolver.cpp
 )
@@ -208,10 +216,12 @@ add_executable(
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/SoftBody.cpp
     src/Physics/PhysicsDiagnostics.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/PlaneCollider.cpp
     src/Collision/CapsuleCollider.cpp
+    src/Collision/CompoundCollider.cpp
     src/Collision/PolygonCollider.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/ContactSolver.cpp
@@ -243,9 +253,11 @@ add_executable(
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/SoftBody.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/PlaneCollider.cpp
     src/Collision/CapsuleCollider.cpp
+    src/Collision/CompoundCollider.cpp
     src/Collision/PolygonCollider.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/ContactSolver.cpp

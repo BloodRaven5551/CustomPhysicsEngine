@@ -322,6 +322,45 @@ int main()
         assert(nearlyEqual(b.x, 1.0f) && nearlyEqual(b.y, 2.7f));
     }
 
+    // Test 19: CompoundCollider CoM recentering and parallel-axis composite inertia
+    {
+        bool threwOnEmpty = false;
+        try
+        {
+            const CompoundCollider emptyComp(std::vector<CompoundChildShape>{});
+            (void)emptyComp;
+        }
+        catch (const std::invalid_argument&)
+        {
+            threwOnEmpty = true;
+        }
+        assert(threwOnEmpty);
+
+        // Two equal disks at (-2, 0) and (+2, 0) of radius 1 -> I_unit = 0.5*1^2 + 2^2 = 4.5
+        const CompoundCollider dumbbell({
+            CompoundCollider::makeCircle(1.0f, Vector2(-2.0f, 0.0f)),
+            CompoundCollider::makeCircle(1.0f, Vector2(2.0f, 0.0f))
+        });
+        assert(dumbbell.getChildCount() == 2);
+        assert(nearlyEqual(dumbbell.getCentroidShift().x, 0.0f));
+        assert(nearlyEqual(dumbbell.getUnitMomentOfInertia(), 4.5f));
+        assert(nearlyEqual(dumbbell.getBoundingRadius(), 3.0f));
+        assert(nearlyEqual(dumbbell.getMinimumExtent(), 1.0f));
+
+        RigidBody dumbBody(4.0f, Vector2(0.0f, 0.0f), dumbbell, 0.0f, 0.3f);
+        assert(dumbBody.getColliderType() == ColliderType::Compound);
+        assert(nearlyEqual(dumbBody.getMomentOfInertia(), 18.0f));
+
+        // Unequal boxes recenter around weighted CoM: 1x1 box (area 1) at (0,0) + 1x1 box (area 1) at (4,0) -> shift (2,0)
+        const CompoundCollider shifted({
+            CompoundCollider::makeBox(0.5f, 0.5f, Vector2(0.0f, 0.0f)),
+            CompoundCollider::makeBox(0.5f, 0.5f, Vector2(4.0f, 0.0f))
+        });
+        assert(nearlyEqual(shifted.getCentroidShift().x, 2.0f));
+        assert(nearlyEqual(shifted.getChildren()[0].localPosition.x, -2.0f));
+        assert(nearlyEqual(shifted.getChildren()[1].localPosition.x, 2.0f));
+    }
+
     std::cout << "All RigidBody tests passed!" << std::endl;
 
     return 0;

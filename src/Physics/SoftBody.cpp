@@ -1,0 +1,478 @@
+#include "Physics/SoftBody.h"
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace
+{
+    constexpr float kTwoPi = 6.28318530717958647692f;
+}
+
+std::size_t SoftBody::addParticle(
+    const Vector2& position,
+    float mass,
+    float radius
+)
+{
+    if (mass < 0.0f)
+    {
+        throw std::invalid_argument("SoftBody particle mass cannot be negative");
+    }
+    if (radius <= 0.0f)
+    {
+        throw std::invalid_argument("SoftBody particle radius must be positive");
+    }
+
+    SoftBodyParticle particle;
+    particle.position = position;
+    particle.previousPosition = position;
+    particle.stepImpulseVelocity = Vector2(0.0f, 0.0f);
+    particle.mass = mass;
+    particle.inverseMass = mass > 0.0f ? (1.0f / mass) : 0.0f;
+    particle.radius = radius;
+
+    particles.push_back(particle);
+    return particles.size() - 1;
+}
+
+void SoftBody::addDistanceConstraint(
+    std::size_t indexA,
+    std::size_t indexB,
+    float stiffness
+)
+{
+    if (indexA >= particles.size() || indexB >= particles.size() || indexA == indexB)
+    {
+        throw std::invalid_argument("Invalid particle indices for SoftBody constraint");
+    }
+
+    const float clampedStiffness = std::clamp(stiffness, 0.01f, 1.0f);
+    const float rest =
+        (particles[indexB].position - particles[indexA].position).magnitude();
+
+    distanceConstraints.push_back(SoftBodyDistanceConstraint{
+        indexA,
+        indexB,
+        rest,
+        clampedStiffness
+    });
+}
+
+void SoftBody::enableAreaPreservation(
+    const std::vector<std::size_t>& orderedBoundaryIndices,
+    float pressureRatio,
+    float stiffness
+)
+{
+    if (orderedBoundaryIndices.size() < 3)
+    {
+        throw std::invalid_argument(
+            "Area preservation requires at least 3 boundary particles"
+        );
+    }
+
+    for (std::size_t idx : orderedBoundaryIndices)
+    {
+        if (idx >= particles.size())
+        {
+            throw std::invalid_argument("Boundary index out of range");
+        }
+    }
+
+    boundaryIndices = orderedBoundaryIndices;
+    closedShape = true;
+    restArea = computeSignedArea();
+    pressure = std::max(pressureRatio, 0.1f);
+    areaStiffness = std::clamp(stiffness, 0.0f, 1.0f);
+}
+
+void SoftBody::integrateVerlet(const Vector2& gravity, float deltaTime)
+{
+    if (deltaTime <= 0.0f)
+    {
+        return;
+    }
+
+    const float dtSq = deltaTime * deltaTime;
+    for (SoftBodyParticle& particle : particles)
+    {
+        if (particle.inverseMass <= 0.0f)
+        {
+            particle.previousPosition = particle.position;
+            continue;
+        }
+
+        const Vector2 displacement =
+            (particle.position - particle.previousPosition) * damping;
+        particle.previousPosition = particle.position;
+        particle.position += displacement + gravity * dtSq;
+    }
+}
+
+void SoftBody::solveConstraints(int iterations)
+{
+    const int solverPasses = std::max(iterations, 1);
+
+    for (int iter = 0; iter < solverPasses; ++iter)
+    {
+        for (const SoftBodyDistanceConstraint& constraint : distanceConstraints)
+        {
+            SoftBodyParticle& a = particles[constraint.indexA];
+            SoftBodyParticle& b = particles[constraint.indexB];
+
+            const float invMassSum = a.inverseMass + b.inverseMass;
+            if (invMassSum <= 0.0f)
+            {
+                continue;
+            }
+
+            const Vector2 delta = b.position - a.position;
+            const float currentLength = delta.magnitude();
+            if (currentLength <= 1e-6f)
+            {
+                continue;
+            }
+
+            const float diff = (currentLength - constraint.restLength) / currentLength;
+            const Vector2 correction = delta * (constraint.stiffness * diff);
+
+            if (a.inverseMass > 0.0f)
+            {
+                a.position += correction * (a.inverseMass / invMassSum);
+            }
+            if (b.inverseMass > 0.0f)
+            {
+                b.position -= correction * (b.inverseMass / invMassSum);
+            }
+        }
+
+        if (closedShape && boundaryIndices.size() >= 3 && areaStiffness > 0.0f)
+        {
+            const std::size_t count = boundaryIndices.size();
+            const float currentArea = computeSignedArea();
+            const float targetArea = restArea * pressure;
+            const float areaError = currentArea - targetArea;
+
+            std::vector<Vector2> grads(count);
+            float denom = 0.0f;
+
+            for (std::size_t i = 0; i < count; ++i)
+            {
+                const std::size_t prevIdx = boundaryIndices[(i + count - 1) % count];
+                const std::size_t currIdx = boundaryIndices[i];
+                const std::size_t nextIdx = boundaryIndices[(i + 1) % count];
+
+                const Vector2& pPrev = particles[prevIdx].position;
+                const Vector2& pNext = particles[nextIdx].position;
+
+                grads[i] = Vector2(
+                    0.5f * (pNext.y - pPrev.y),
+                    0.5f * (pPrev.x - pNext.x)
+                );
+
+                denom += particles[currIdx].inverseMass * grads[i].squaredMagnitude();
+            }
+
+            if (denom > 1e-8f)
+            {
+                const float lambda = areaStiffness * areaError / denom;
+                for (std::size_t i = 0; i < count; ++i)
+                {
+                    SoftBodyParticle& p = particles[boundaryIndices[i]];
+                    if (p.inverseMass > 0.0f)
+                    {
+                        p.position -= grads[i] * (p.inverseMass * lambda);
+                    }
+                }
+            }
+        }
+    }
+}
+
+void SoftBody::pinParticle(std::size_t index, bool pinned)
+{
+    SoftBodyParticle& p = particles.at(index);
+    if (pinned)
+    {
+        p.inverseMass = 0.0f;
+        p.previousPosition = p.position;
+    }
+    else
+    {
+        p.inverseMass = p.mass > 0.0f ? (1.0f / p.mass) : 0.0f;
+    }
+}
+
+void SoftBody::setParticlePosition(std::size_t index, const Vector2& position)
+{
+    SoftBodyParticle& p = particles.at(index);
+    p.position = position;
+    p.previousPosition = position;
+}
+
+std::vector<SoftBodyParticle>& SoftBody::getParticles() { return particles; }
+const std::vector<SoftBodyParticle>& SoftBody::getParticles() const { return particles; }
+
+const std::vector<SoftBodyDistanceConstraint>&
+SoftBody::getDistanceConstraints() const
+{
+    return distanceConstraints;
+}
+
+const std::vector<std::size_t>& SoftBody::getBoundaryIndices() const
+{
+    return boundaryIndices;
+}
+
+bool SoftBody::isClosedShape() const { return closedShape; }
+
+float SoftBody::computeSignedArea() const
+{
+    if (boundaryIndices.size() < 3)
+    {
+        return 0.0f;
+    }
+
+    float twiceArea = 0.0f;
+    const std::size_t count = boundaryIndices.size();
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const Vector2& a = particles[boundaryIndices[i]].position;
+        const Vector2& b = particles[boundaryIndices[(i + 1) % count]].position;
+        twiceArea += a.cross(b);
+    }
+    return 0.5f * twiceArea;
+}
+
+float SoftBody::getRestArea() const { return restArea; }
+
+Vector2 SoftBody::getCenterOfMass() const
+{
+    Vector2 weightedSum(0.0f, 0.0f);
+    float totalMass = 0.0f;
+    for (const SoftBodyParticle& p : particles)
+    {
+        weightedSum += p.position * p.mass;
+        totalMass += p.mass;
+    }
+    if (totalMass > 0.0f)
+    {
+        return weightedSum / totalMass;
+    }
+    if (!particles.empty())
+    {
+        Vector2 sum(0.0f, 0.0f);
+        for (const SoftBodyParticle& p : particles)
+        {
+            sum += p.position;
+        }
+        return sum / static_cast<float>(particles.size());
+    }
+    return Vector2(0.0f, 0.0f);
+}
+
+void SoftBody::setPressure(float newPressure)
+{
+    pressure = std::max(newPressure, 0.1f);
+}
+float SoftBody::getPressure() const { return pressure; }
+
+void SoftBody::setDamping(float newDamping)
+{
+    damping = std::clamp(newDamping, 0.0f, 1.0f);
+}
+float SoftBody::getDamping() const { return damping; }
+
+void SoftBody::setFriction(float newFriction)
+{
+    friction = std::clamp(newFriction, 0.0f, 1.0f);
+}
+float SoftBody::getFriction() const { return friction; }
+
+void SoftBody::setRestitution(float newRestitution)
+{
+    restitution = std::clamp(newRestitution, 0.0f, 1.0f);
+}
+float SoftBody::getRestitution() const { return restitution; }
+
+const CollisionFilter& SoftBody::getCollisionFilter() const { return filter; }
+void SoftBody::setCollisionFilter(const CollisionFilter& newFilter) { filter = newFilter; }
+
+SoftBody SoftBody::makeRope(
+    const Vector2& start,
+    const Vector2& end,
+    int segments,
+    float totalMass,
+    bool pinStart,
+    bool pinEnd,
+    float particleRadius,
+    float stiffness
+)
+{
+    if (segments < 1 || totalMass <= 0.0f)
+    {
+        throw std::invalid_argument("SoftBody::makeRope invalid arguments");
+    }
+
+    SoftBody rope;
+    const int nodeCount = segments + 1;
+    const float nodeMass = totalMass / static_cast<float>(nodeCount);
+
+    for (int i = 0; i < nodeCount; ++i)
+    {
+        const float t = static_cast<float>(i) / static_cast<float>(segments);
+        const Vector2 pos = start + (end - start) * t;
+        const bool isPinned = (pinStart && i == 0) || (pinEnd && i == segments);
+        const std::size_t idx = rope.addParticle(pos, nodeMass, particleRadius);
+        if (isPinned)
+        {
+            rope.pinParticle(idx, true);
+        }
+    }
+
+    for (int i = 0; i < segments; ++i)
+    {
+        rope.addDistanceConstraint(
+            static_cast<std::size_t>(i),
+            static_cast<std::size_t>(i + 1),
+            stiffness
+        );
+    }
+
+    return rope;
+}
+
+SoftBody SoftBody::makeClothGrid(
+    const Vector2& topLeft,
+    int rows,
+    int cols,
+    float spacingX,
+    float spacingY,
+    float totalMass,
+    bool pinTopCorners,
+    float particleRadius,
+    float stiffness
+)
+{
+    if (rows < 2 || cols < 2 || spacingX <= 0.0f || spacingY <= 0.0f || totalMass <= 0.0f)
+    {
+        throw std::invalid_argument("SoftBody::makeClothGrid invalid arguments");
+    }
+
+    SoftBody cloth;
+    const float nodeMass = totalMass / static_cast<float>(rows * cols);
+
+    auto idxAt = [cols](int r, int c) -> std::size_t
+    {
+        return static_cast<std::size_t>(r * cols + c);
+    };
+
+    for (int r = 0; r < rows; ++r)
+    {
+        for (int c = 0; c < cols; ++c)
+        {
+            const Vector2 pos(
+                topLeft.x + static_cast<float>(c) * spacingX,
+                topLeft.y + static_cast<float>(r) * spacingY
+            );
+            const std::size_t idx = cloth.addParticle(pos, nodeMass, particleRadius);
+            if (pinTopCorners && r == 0 && (c == 0 || c == cols - 1))
+            {
+                cloth.pinParticle(idx, true);
+            }
+        }
+    }
+
+    // Structural links
+    for (int r = 0; r < rows; ++r)
+    {
+        for (int c = 0; c < cols; ++c)
+        {
+            if (c + 1 < cols)
+            {
+                cloth.addDistanceConstraint(idxAt(r, c), idxAt(r, c + 1), stiffness);
+            }
+            if (r + 1 < rows)
+            {
+                cloth.addDistanceConstraint(idxAt(r, c), idxAt(r + 1, c), stiffness);
+            }
+            // Shear links
+            if (r + 1 < rows && c + 1 < cols)
+            {
+                cloth.addDistanceConstraint(
+                    idxAt(r, c),
+                    idxAt(r + 1, c + 1),
+                    stiffness * 0.7f
+                );
+                cloth.addDistanceConstraint(
+                    idxAt(r, c + 1),
+                    idxAt(r + 1, c),
+                    stiffness * 0.7f
+                );
+            }
+        }
+    }
+
+    return cloth;
+}
+
+SoftBody SoftBody::makeSquishyRing(
+    const Vector2& center,
+    float radius,
+    int segments,
+    float totalMass,
+    float pressureRatio,
+    float perimeterStiffness,
+    float areaStiff,
+    float particleRadius
+)
+{
+    if (segments < 6 || radius <= 0.0f || totalMass <= 0.0f)
+    {
+        throw std::invalid_argument("SoftBody::makeSquishyRing invalid arguments");
+    }
+
+    SoftBody blob;
+    const float nodeMass = totalMass / static_cast<float>(segments);
+    std::vector<std::size_t> ring;
+    ring.reserve(static_cast<std::size_t>(segments));
+
+    for (int i = 0; i < segments; ++i)
+    {
+        const float angle = kTwoPi * static_cast<float>(i) / static_cast<float>(segments);
+        const Vector2 pos(
+            center.x + radius * std::cos(angle),
+            center.y + radius * std::sin(angle)
+        );
+        ring.push_back(blob.addParticle(pos, nodeMass, particleRadius));
+    }
+
+    for (int i = 0; i < segments; ++i)
+    {
+        const std::size_t a = static_cast<std::size_t>(i);
+        const std::size_t b = static_cast<std::size_t>((i + 1) % segments);
+        blob.addDistanceConstraint(a, b, perimeterStiffness);
+
+        // 2-hop bending stabilization
+        const std::size_t c = static_cast<std::size_t>((i + 2) % segments);
+        blob.addDistanceConstraint(a, c, perimeterStiffness * 0.6f);
+    }
+
+    // Soft cross-spokes prevent ring inversion under heavy impacts while letting it squish
+    if (segments >= 8)
+    {
+        const int half = segments / 2;
+        for (int i = 0; i < half; ++i)
+        {
+            blob.addDistanceConstraint(
+                static_cast<std::size_t>(i),
+                static_cast<std::size_t>(i + half),
+                perimeterStiffness * 0.2f
+            );
+        }
+    }
+
+    blob.enableAreaPreservation(ring, pressureRatio, areaStiff);
+    return blob;
+}

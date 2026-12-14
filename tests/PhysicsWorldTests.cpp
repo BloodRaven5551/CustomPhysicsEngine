@@ -1601,6 +1601,131 @@ int main()
         assert(sensorWorld.queryPoint(Vector2(0.0f, 3.0f), true, 0xFFFFU, false).empty());
     }
 
+    // Test 41: CompoundCollider rigid dynamics, multi-foot stability, and island sleeping
+    {
+        PhysicsWorld compWorld;
+        compWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f, 0.0f, 0.8f, 0.6f);
+        compWorld.addPlane(&floor);
+
+        // Symmetric 2-foot dumbbell rests flat on floor and sleeps coherently
+        const CompoundCollider dumbbell({
+            CompoundCollider::makeCircle(0.35f, Vector2(-0.9f, 0.0f)),
+            CompoundCollider::makeBox(0.8f, 0.12f, Vector2(0.0f, 0.0f)),
+            CompoundCollider::makeCircle(0.35f, Vector2(0.9f, 0.0f))
+        });
+        RigidBody barbell(2.0f, Vector2(0.0f, 4.3f), dumbbell, 0.0f, 0.0f);
+        barbell.setLinearDamping(0.2f);
+        barbell.setAngularDamping(0.2f);
+        compWorld.addBody(&barbell);
+
+        for (int step = 0; step < 120; ++step)
+        {
+            compWorld.update(1.0f / 60.0f);
+        }
+
+        assert(!barbell.isAwake());
+        assert(std::fabs(barbell.getPosition().y - 4.65f) < 0.03f);
+        assert(std::fabs(barbell.getRotation()) < 0.05f);
+    }
+
+    // Test 42: Verlet/PBD SoftBody hanging rope + area-preserving squishy ring
+    {
+        PhysicsWorld softWorld;
+        softWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -6.0f);
+        softWorld.addPlane(&floor);
+
+        SoftBody rope = SoftBody::makeRope(
+            Vector2(-4.0f, 1.0f),
+            Vector2(-1.5f, 1.0f),
+            8,
+            1.0f,
+            true,
+            false
+        );
+        SoftBody blob = SoftBody::makeSquishyRing(
+            Vector2(3.0f, 3.0f),
+            0.8f,
+            14,
+            2.0f,
+            1.0f,
+            0.9f,
+            0.85f,
+            0.05f
+        );
+
+        softWorld.addSoftBody(&rope);
+        softWorld.addSoftBody(&blob);
+
+        for (int step = 0; step < 120; ++step)
+        {
+            softWorld.update(1.0f / 60.0f);
+        }
+
+        // Pinned rope root never moves; free end swings downward while keeping length bounded
+        assert(nearlyEqual(rope.getParticles().front().position.x, -4.0f));
+        assert(nearlyEqual(rope.getParticles().front().position.y, 1.0f));
+        assert(rope.getParticles().back().position.y > 2.5f);
+
+        // Squishy ring lands on floor y = 6.0 without crossing below it and preserves area
+        float minY = 1e9f;
+        float maxY = -1e9f;
+        float minX = 1e9f;
+        float maxX = -1e9f;
+        for (const SoftBodyParticle& p : blob.getParticles())
+        {
+            assert(p.position.y <= 6.0f + p.radius + 1e-3f);
+            minY = std::min(minY, p.position.y);
+            maxY = std::max(maxY, p.position.y);
+            minX = std::min(minX, p.position.x);
+            maxX = std::max(maxX, p.position.x);
+        }
+        assert((maxX - minX) > (maxY - minY)); // Flattens horizontally under gravity
+        const float areaRatio = std::fabs(blob.computeSignedArea()) /
+            std::max(std::fabs(blob.getRestArea()), 1e-4f);
+        assert(areaRatio > 0.85f && areaRatio < 1.15f);
+    }
+
+    // Test 43: Two-way Rigid-Soft coupling (cloth trampoline catches & bounces a falling ball)
+    {
+        PhysicsWorld coupleWorld;
+        coupleWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        SoftBody trampoline = SoftBody::makeClothGrid(
+            Vector2(-2.0f, 3.0f),
+            3,
+            9,
+            0.5f,
+            0.35f,
+            1.5f,
+            true,
+            0.06f,
+            0.95f
+        );
+        trampoline.setRestitution(0.4f);
+
+        RigidBody ball(1.0f, Vector2(0.0f, 1.0f), 0.45f, 0.4f);
+        coupleWorld.addSoftBody(&trampoline);
+        coupleWorld.addBody(&ball);
+
+        float maxClothSag = 3.0f;
+        for (int step = 0; step < 90; ++step)
+        {
+            coupleWorld.update(1.0f / 60.0f);
+            for (const SoftBodyParticle& p : trampoline.getParticles())
+            {
+                maxClothSag = std::max(maxClothSag, p.position.y);
+            }
+        }
+
+        // Cloth visibly deflected downward from weight of ball, yet held ball above y = 5.5!
+        assert(maxClothSag > 3.6f);
+        assert(ball.getPosition().y < 5.0f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

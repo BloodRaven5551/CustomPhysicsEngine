@@ -208,7 +208,7 @@ This document tracks the development progress of the custom 2D physics engine fr
 - [x] Explore pulley, gear, and wheel suspension constraints (`PulleyJoint` with mechanical-advantage ratio, `GearJoint` coupling any two `RevoluteJoint`/`PrismaticJoint` coordinates, and `WheelJoint` damped suspension spring + travel limits + drive motor).
 - [x] Implement raycasting and AABB / point / shape overlap queries (`CollisionDetector::raycastBody`/`raycastPlane`/`checkAABBOverlap`/`checkShapeOverlap`, `PhysicsWorld::raycast`/`raycastAll`/`queryAABB`/`queryPoint`/`queryShape`, plus live `L` cursor laser).
 - [x] Implement collision filtering (`categoryBits`, `maskBits`, `groupIndex` in `CollisionFilter`) and non-resolving sensor/trigger colliders (`RigidBody::setSensor`, `SensorOverlapEvent` Begin/Active/End lifecycle, translucent sensor rendering).
-- [ ] Explore Verlet / position-based soft bodies and composite compound shapes (multiple colliders attached to one `RigidBody`).
+- [x] Explore Verlet / position-based soft bodies and composite compound shapes (multiple colliders attached to one `RigidBody`: `CompoundCollider` with CoM recentering & parallel-axis inertia, `SoftBody` Verlet + PBD distance/area constraints + two-way rigid coupling, and Preset `F5`).
 
 ## Phase 16 — Future 3D Expansion
 
@@ -242,9 +242,10 @@ Completed milestones:
 15. Extended constraint joints (`PulleyJoint` block-and-tackle, `GearJoint` coupled revolute/prismatic coordinates, `WheelJoint` damped suspension + limits + motor).
 16. Shape/world raycasting (`raycast`, `raycastAll`) and spatial queries (`queryAABB`, `queryPoint`, `queryShape`) across all collider shapes and planes, with live `L` raycast laser.
 17. Collision filtering (`CollisionFilter` with `categoryBits`, `maskBits`, `groupIndex`) across bodies/planes/CCD/spatial queries and non-resolving sensor triggers (`Begin`/`Active`/`End` events).
+18. Composite `CompoundCollider` (multi-child rigid shapes with parallel-axis CoM/inertia) and Verlet/Position-Based `SoftBody` (ropes, cloth grids, area-preserving squishy blobs with two-way rigid coupling) showcased in Preset `F5`.
 
 All **9** current test suites pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWorldTests`, `CollisionTests`, `MaterialTests`, `RotationalPhysicsTests`, `ContactSolverTests`, `PhysicsDiagnosticsTests`, `JointTests`).
 
 Current focus:
 
-**Phase 15 (remaining item) — Verlet / position-based soft bodies and composite compound shapes.**
+**Phase 15 is complete! Ready for Phase 16 (3D Mathematics & Architecture) or further 2D polish.**

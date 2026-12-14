@@ -19,7 +19,8 @@ struct CollisionInfo
 
 struct ContactManifold
 {
-    std::array<CollisionInfo, 2> points{};
+    static constexpr int kMaxPoints = 8;
+    std::array<CollisionInfo, kMaxPoints> points{};
     int count = 0;
 };
 

@@ -167,6 +167,7 @@ PhysicsWorld::PhysicsWorld()
       previousDeltaTime(0.0f),
       solverIterations(10),
       positionIterations(4),
+      softBodyIterations(8),
       warmStartingEnabled(true),
       sleepingEnabled(true),
       continuousCollisionEnabled(true),
@@ -256,6 +257,22 @@ void PhysicsWorld::addWheelJoint(WheelJoint* joint)
     }
 }
 
+void PhysicsWorld::addSoftBody(SoftBody* softBody)
+{
+    if (softBody != nullptr)
+    {
+        softBodies.push_back(softBody);
+    }
+}
+
+void PhysicsWorld::removeSoftBody(SoftBody* softBody)
+{
+    if (softBody != nullptr)
+    {
+        std::erase(softBodies, softBody);
+    }
+}
+
 const std::vector<DistanceJoint*>& PhysicsWorld::getDistanceJoints() const
 {
     return distanceJoints;
@@ -289,6 +306,11 @@ const std::vector<GearJoint*>& PhysicsWorld::getGearJoints() const
 const std::vector<WheelJoint*>& PhysicsWorld::getWheelJoints() const
 {
     return wheelJoints;
+}
+
+const std::vector<SoftBody*>& PhysicsWorld::getSoftBodies() const
+{
+    return softBodies;
 }
 
 void PhysicsWorld::applyRollingResistance(
@@ -1152,6 +1174,174 @@ void PhysicsWorld::update(float deltaTime)
         contactCache.clear();
     }
 
+    // Update Verlet / Position-Based soft bodies and two-way rigid coupling.
+    if (!softBodies.empty() && deltaTime > 0.0f)
+    {
+        for (SoftBody* sb : softBodies)
+        {
+            if (sb != nullptr)
+            {
+                sb->integrateVerlet(gravity, deltaTime);
+            }
+        }
+
+        std::vector<WorldAABB> rigidBounds;
+        rigidBounds.reserve(bodies.size());
+        for (const RigidBody* body : bodies)
+        {
+            rigidBounds.push_back(
+                body != nullptr ? BroadPhase::computeBodyAABB(*body) : WorldAABB{}
+            );
+        }
+
+        const int sbPasses = std::max(softBodyIterations, 1);
+        for (int sbIter = 0; sbIter < sbPasses; ++sbIter)
+        {
+            for (SoftBody* sb : softBodies)
+            {
+                if (sb == nullptr)
+                {
+                    continue;
+                }
+
+                sb->solveConstraints(1);
+
+                auto& particles = sb->getParticles();
+                const CollisionFilter& sbFilter = sb->getCollisionFilter();
+                const float sbFriction = sb->getFriction();
+                const float sbRestitution = sb->getRestitution();
+
+                for (SoftBodyParticle& p : particles)
+                {
+                    if (p.inverseMass <= 0.0f)
+                    {
+                        continue;
+                    }
+
+                    // Collide soft particle against filtered static planes.
+                    for (const PlaneCollider* plane : planes)
+                    {
+                        if (plane == nullptr ||
+                            !shouldFiltersCollide(sbFilter, plane->getCollisionFilter()))
+                        {
+                            continue;
+                        }
+
+                        const Vector2 n = plane->getNormal();
+                        const float sd = p.position.dot(n) - plane->getDistance();
+                        if (sd < p.radius)
+                        {
+                            const float pen = p.radius - sd;
+                            p.position += n * pen;
+
+                            if (sbIter == 0 && sbFriction > 0.0f)
+                            {
+                                const Vector2 disp = p.position - p.previousPosition;
+                                const Vector2 tangent(-n.y, n.x);
+                                const float tDisp = disp.dot(tangent);
+                                p.previousPosition += tangent * (tDisp * sbFriction);
+                            }
+                        }
+                    }
+
+                    // Two-way coupling against rigid bodies (skipping sensors/filtered pairs).
+                    for (std::size_t bIdx = 0; bIdx < bodies.size(); ++bIdx)
+                    {
+                        RigidBody* rigidBody = bodies[bIdx];
+                        if (rigidBody == nullptr ||
+                            rigidBody->isSensor() ||
+                            !shouldFiltersCollide(sbFilter, rigidBody->getCollisionFilter()))
+                        {
+                            continue;
+                        }
+
+                        const WorldAABB& box = rigidBounds[bIdx];
+                        if (p.position.x + p.radius < box.min.x ||
+                            p.position.x - p.radius > box.max.x ||
+                            p.position.y + p.radius < box.min.y ||
+                            p.position.y - p.radius > box.max.y)
+                        {
+                            continue;
+                        }
+
+                        const RigidBody probeSphere(p.mass, p.position, p.radius);
+                        const CollisionInfo info =
+                            CollisionDetector::getCollisionInfo(probeSphere, *rigidBody);
+                        if (!info.isColliding || info.penetration <= 0.0f)
+                        {
+                            continue;
+                        }
+
+                        const Vector2 armB = info.contactPoint - rigidBody->getPosition();
+                        const float crB = armB.cross(info.normal);
+                        const float effInvMassB =
+                            rigidBody->getInverseMass() +
+                            crB * crB * rigidBody->getInverseMomentOfInertia();
+                        const float totalInv = p.inverseMass + effInvMassB;
+                        if (totalInv <= 0.0f)
+                        {
+                            continue;
+                        }
+
+                        if (sleepingEnabled &&
+                            rigidBody->getInverseMass() > 0.0f &&
+                            !rigidBody->isAwake())
+                        {
+                            rigidBody->setAwake(true);
+                        }
+
+                        if (sbIter == 0 && rigidBody->getInverseMass() > 0.0f)
+                        {
+                            const Vector2 vP = (p.position - p.previousPosition) / deltaTime;
+                            const Vector2 vB = rigidBody->getVelocity() +
+                                Vector2(-armB.y, armB.x) * rigidBody->getAngularVelocity();
+                            const float vRel = (vP - vB).dot(info.normal);
+
+                            if (vRel > 0.0f)
+                            {
+                                const float e = std::min(sbRestitution, rigidBody->getRestitution());
+                                const float impulseMag = (1.0f + e) * vRel / totalInv;
+                                const Vector2 impulse = info.normal * impulseMag;
+
+                                rigidBody->setVelocity(
+                                    rigidBody->getVelocity() +
+                                    impulse * rigidBody->getInverseMass()
+                                );
+                                rigidBody->setAngularVelocity(
+                                    rigidBody->getAngularVelocity() +
+                                    armB.cross(impulse) *
+                                        rigidBody->getInverseMomentOfInertia()
+                                );
+                            }
+                        }
+
+                        p.position -= info.normal *
+                            (info.penetration * (p.inverseMass / totalInv));
+
+                        if (rigidBody->getInverseMass() > 0.0f)
+                        {
+                            const float pushB =
+                                info.penetration * (rigidBody->getInverseMass() / totalInv) * 0.25f;
+                            rigidBody->setPosition(
+                                rigidBody->getPosition() + info.normal * pushB
+                            );
+                            rigidBounds[bIdx].min += info.normal * pushB;
+                            rigidBounds[bIdx].max += info.normal * pushB;
+                        }
+
+                        if (sbIter == 0 && sbFriction > 0.0f)
+                        {
+                            const Vector2 disp = p.position - p.previousPosition;
+                            const Vector2 tangent(-info.normal.y, info.normal.x);
+                            const float tDisp = disp.dot(tangent);
+                            p.previousPosition += tangent * (tDisp * sbFriction);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // Update sleep timers and sleep connected contact islands together so
     // resting stacks cannot wake themselves up in an alternating cycle.
     if (sleepingEnabled && deltaTime > 0.0f && !bodies.empty())
@@ -1370,6 +1560,16 @@ void PhysicsWorld::setPositionIterations(int iterations)
 int PhysicsWorld::getPositionIterations() const
 {
     return positionIterations;
+}
+
+void PhysicsWorld::setSoftBodyIterations(int iterations)
+{
+    softBodyIterations = std::max(iterations, 1);
+}
+
+int PhysicsWorld::getSoftBodyIterations() const
+{
+    return softBodyIterations;
 }
 
 void PhysicsWorld::setWarmStarting(bool enabled)

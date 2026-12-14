@@ -16,7 +16,8 @@ namespace
         HighSpeedCCD = 1,
         PyramidStacking = 2,
         JointsShowcase = 3,
-        Count = 4
+        CompoundAndSoft = 4,
+        Count = 5
     };
 
     const char* getPresetName(ScenePreset preset)
@@ -31,6 +32,8 @@ namespace
             return "Pyramid Stacking & Sleeping";
         case ScenePreset::JointsShowcase:
             return "Joints, Motors & Springs";
+        case ScenePreset::CompoundAndSoft:
+            return "Compound Shapes & Soft Bodies";
         default:
             return "Unknown Preset";
         }
@@ -46,6 +49,8 @@ namespace
             return "Pentagon";
         case ColliderType::Capsule:
             return "Capsule";
+        case ColliderType::Compound:
+            return "Compound L";
         case ColliderType::Circle:
         default:
             return "Circle";
@@ -56,7 +61,7 @@ namespace
     {
         std::cout
             << "\nControls:\n"
-            << "  F1-F4 / Tab : Switch scene preset\n"
+            << "  F1-F5 / Tab : Switch scene preset\n"
             << "  Space       : Pause / Resume\n"
             << "  N           : Step one frame (when paused)\n"
             << "  R           : Reset current preset\n"
@@ -68,7 +73,7 @@ namespace
             << "  C           : Toggle Center-of-mass markers\n"
             << "  S           : Toggle Sleeping body highlight\n"
             << "  K           : Toggle Contact points & normals\n"
-            << "  1/2/3/4     : Select spawn shape (Circle / OBB / Pentagon / Capsule)\n"
+            << "  1/2/3/4/5   : Select spawn shape (Circle / OBB / Pentagon / Capsule / Compound L)\n"
             << "  Left Drag   : Grab & drag dynamic body (empty space spawns)\n"
             << "  Right Click : Spawn selected shape at cursor\n\n";
     }
@@ -613,6 +618,93 @@ namespace
         world.addWheelJoint(&wheelJoints.back());
     }
 
+    void buildCompoundAndSoftScene(
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies,
+        std::vector<SoftBody>& softBodies
+    )
+    {
+        // Static tilted landing platform on the left.
+        bodies.emplace_back(0.0f, Vector2(4.6f, 8.8f), OBBCollider(2.2f, 0.28f), -0.18f, 0.2f);
+        bodies.back().getMaterial().setStaticFriction(0.75f);
+        bodies.back().getMaterial().setDynamicFriction(0.55f);
+
+        // Compound L-shaped tetromino dropping onto the tilted platform.
+        const CompoundCollider lTetromino({
+            CompoundCollider::makeBox(0.9f, 0.25f, Vector2(0.0f, 0.0f)),
+            CompoundCollider::makeBox(0.25f, 0.7f, Vector2(-0.65f, -0.8f))
+        });
+        bodies.emplace_back(2.6f, Vector2(4.5f, 4.0f), lTetromino, 0.25f, 0.2f);
+        bodies.back().getMaterial().setStaticFriction(0.7f);
+        bodies.back().getMaterial().setDynamicFriction(0.5f);
+
+        // Compound weighted dumbbell resting stably on two circular ends.
+        const float halfPi = 1.57079632679f;
+        const CompoundCollider dumbbell({
+            CompoundCollider::makeCircle(0.38f, Vector2(-0.9f, 0.0f), 1.8f),
+            CompoundCollider::makeCapsule(0.14f, 0.78f, Vector2(0.0f, 0.0f), halfPi, 1.0f),
+            CompoundCollider::makeCircle(0.38f, Vector2(0.9f, 0.0f), 1.0f)
+        });
+        bodies.emplace_back(2.4f, Vector2(5.2f, 10.6f), dumbbell, 0.0f, 0.25f);
+        bodies.back().getMaterial().setStaticFriction(0.75f);
+        bodies.back().getMaterial().setDynamicFriction(0.55f);
+
+        // Rigid objects dropping onto the PBD cloth trampoline & squishy ring.
+        bodies.emplace_back(1.4f, Vector2(10.8f, 3.0f), 0.5f, 0.35f);
+        bodies.emplace_back(1.6f, Vector2(12.2f, 2.2f), OBBCollider(0.45f, 0.35f), 0.3f, 0.25f);
+
+        for (RigidBody& body : bodies)
+        {
+            body.setLinearDamping(0.05f);
+            body.setAngularDamping(0.2f);
+            world.addBody(&body);
+        }
+
+        // Hanging Verlet rope anchored at upper-left.
+        softBodies.push_back(SoftBody::makeRope(
+            Vector2(2.2f, 2.0f),
+            Vector2(5.2f, 2.5f),
+            12,
+            1.2f,
+            true,
+            false,
+            0.05f,
+            0.96f
+        ));
+
+        // Pinned cloth trampoline across the center.
+        softBodies.push_back(SoftBody::makeClothGrid(
+            Vector2(8.2f, 7.6f),
+            4,
+            9,
+            0.65f,
+            0.45f,
+            1.8f,
+            true,
+            0.055f,
+            0.94f
+        ));
+        softBodies.back().setRestitution(0.35f);
+
+        // Inflatable squishy soft ring blob on the right.
+        softBodies.push_back(SoftBody::makeSquishyRing(
+            Vector2(16.2f, 5.2f),
+            0.95f,
+            16,
+            2.0f,
+            1.06f,
+            0.9f,
+            0.85f,
+            0.06f
+        ));
+        softBodies.back().setRestitution(0.35f);
+
+        for (SoftBody& sb : softBodies)
+        {
+            world.addSoftBody(&sb);
+        }
+    }
+
     void setupDemoScene(
         ScenePreset preset,
         PhysicsWorld& world,
@@ -624,6 +716,7 @@ namespace
         std::vector<PulleyJoint>& pulleyJoints,
         std::vector<GearJoint>& gearJoints,
         std::vector<WheelJoint>& wheelJoints,
+        std::vector<SoftBody>& softBodies,
         PlaneCollider& floor,
         PlaneCollider& leftWall,
         PlaneCollider& rightWall,
@@ -652,6 +745,8 @@ namespace
         gearJoints.reserve(16);
         wheelJoints.clear();
         wheelJoints.reserve(16);
+        softBodies.clear();
+        softBodies.reserve(16);
 
         bodies.clear();
         bodies.reserve(256);
@@ -676,6 +771,9 @@ namespace
                 gearJoints,
                 wheelJoints
             );
+            break;
+        case ScenePreset::CompoundAndSoft:
+            buildCompoundAndSoftScene(world, bodies, softBodies);
             break;
         case ScenePreset::MixedSandbox:
         default:
@@ -756,6 +854,18 @@ namespace
                 0.25f
             );
             break;
+        case ColliderType::Compound:
+            bodies.emplace_back(
+                1.8f,
+                worldPos,
+                CompoundCollider({
+                    CompoundCollider::makeBox(0.55f, 0.18f, Vector2(0.0f, 0.0f)),
+                    CompoundCollider::makeBox(0.18f, 0.45f, Vector2(-0.37f, -0.5f))
+                }),
+                0.15f,
+                0.25f
+            );
+            break;
         case ColliderType::Circle:
         default:
             bodies.emplace_back(1.0f, worldPos, 0.45f, 0.4f);
@@ -801,6 +911,7 @@ int main()
         std::vector<PulleyJoint> pulleyJoints;
         std::vector<GearJoint> gearJoints;
         std::vector<WheelJoint> wheelJoints;
+        std::vector<SoftBody> softBodies;
 
         RigidBody mouseAnchor(0.0f, Vector2(0.0f, 0.0f), 0.05f);
         std::unique_ptr<DistanceJoint> dragJoint;
@@ -842,6 +953,7 @@ int main()
                 pulleyJoints,
                 gearJoints,
                 wheelJoints,
+                softBodies,
                 floor,
                 leftWall,
                 rightWall,
@@ -884,6 +996,9 @@ int main()
                         break;
                     case SDLK_F4:
                         loadPreset(ScenePreset::JointsShowcase);
+                        break;
+                    case SDLK_F5:
+                        loadPreset(ScenePreset::CompoundAndSoft);
                         break;
                     case SDLK_TAB:
                     {
@@ -964,6 +1079,10 @@ int main()
                         spawnType = ColliderType::Capsule;
                         syncWindowTitle();
                         break;
+                    case SDLK_5:
+                        spawnType = ColliderType::Compound;
+                        syncWindowTitle();
+                        break;
                     default:
                         break;
                     }
@@ -988,7 +1107,10 @@ int main()
                             }
                         }
 
-                        if (event.button.x >= 208 && event.button.x <= 230)
+                        const int ccdStartX =
+                            24 + static_cast<int>(ScenePreset::Count) * 42 + 16;
+                        if (event.button.x >= ccdStartX &&
+                            event.button.x <= ccdStartX + 22)
                         {
                             ccdEnabled = !ccdEnabled;
                             world.setContinuousCollisionEnabled(ccdEnabled);
@@ -1062,6 +1184,18 @@ int main()
 
             if (!paused)
             {
+                // Apply a subtle upward air-current force to any body inside a sensor trigger.
+                for (const auto& overlap : world.getActiveSensorOverlaps())
+                {
+                    if (overlap.other != nullptr &&
+                        overlap.other->getInverseMass() > 0.0f)
+                    {
+                        overlap.other->applyForce(
+                            Vector2(0.0f, -15.5f * overlap.other->getMass())
+                        );
+                    }
+                }
+
                 world.step(deltaTime);
 
                 diagnosticTimer += deltaTime;
@@ -1080,6 +1214,11 @@ int main()
             for (const RigidBody& body : bodies)
             {
                 renderer.drawBody(body);
+            }
+
+            for (const SoftBody& sb : softBodies)
+            {
+                renderer.drawSoftBody(sb);
             }
 
             for (const DistanceJoint& joint : distanceJoints)

@@ -1196,5 +1196,49 @@ int main()
         assert(shouldFiltersCollide(a, b));
     }
 
+    // Test CompoundCollider BroadPhase, Point-in-Shape, Raycast, Multi-Child Manifold & TOI
+    {
+        // Concave U-like 2-foot compound table: two circles at (-2, 0) & (+2, 0), radius 0.5
+        const CompoundCollider twoFeet({
+            CompoundCollider::makeCircle(0.5f, Vector2(-2.0f, 0.0f)),
+            CompoundCollider::makeCircle(0.5f, Vector2(2.0f, 0.0f))
+        });
+        RigidBody table(2.0f, Vector2(0.0f, 4.6f), twoFeet, 0.0f);
+
+        // BroadPhase spans [-2.5, +2.5] x [4.1, 5.1]
+        const WorldAABB bounds = BroadPhase::computeBodyAABB(table);
+        assert(nearlyEqual(bounds.min.x, -2.5f) && nearlyEqual(bounds.max.x, 2.5f));
+
+        // Center (0, 4.6) is empty gap between feet; (-2, 4.6) and (+2, 4.6) are inside!
+        assert(!CollisionDetector::isPointInsideBody(table, Vector2(0.0f, 4.6f)));
+        assert(CollisionDetector::isPointInsideBody(table, Vector2(-2.1f, 4.6f)));
+        assert(CollisionDetector::isPointInsideBody(table, Vector2(2.2f, 4.6f)));
+
+        // Vertical ray down the middle gap (x = 0) misses; ray at x = 2 hits right foot
+        assert(!CollisionDetector::raycastBody(table, Vector2(0.0f, 0.0f), Vector2(0.0f, 8.0f)).hit);
+        const RaycastHit footHit =
+            CollisionDetector::raycastBody(table, Vector2(2.0f, 0.0f), Vector2(2.0f, 8.0f));
+        assert(footHit.hit && footHit.body == &table);
+        assert(nearlyEqual(footHit.point.y, 4.1f));
+
+        // Both feet touching floor y = 5.0 produce 2 distinct contacts with distinct featureIds
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f);
+        const ContactManifold footManifold =
+            CollisionDetector::getPlaneCollisionManifold(table, floor);
+        assert(footManifold.count == 2);
+        assert(footManifold.points[0].featureId != footManifold.points[1].featureId);
+
+        // Swept TOI against floor works cleanly for Compound shapes
+        RigidBody highCompound(2.0f, Vector2(0.0f, 0.0f), twoFeet, 0.0f);
+        const TimeOfImpactResult compToi = CollisionDetector::computePlaneTimeOfImpact(
+            highCompound,
+            Vector2(0.0f, 8.0f),
+            0.0f,
+            floor
+        );
+        assert(compToi.state == TimeOfImpactResult::State::Touching);
+        assert(std::fabs(compToi.t - (4.5f / 8.0f)) < 0.02f);
+    }
+
     return 0;
 }

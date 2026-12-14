@@ -12,6 +12,7 @@
 #include "Physics/PulleyJoint.h"
 #include "Physics/RevoluteJoint.h"
 #include "Physics/RigidBody.h"
+#include "Physics/SoftBody.h"
 #include "Physics/WeldJoint.h"
 #include "Physics/WheelJoint.h"
 #include "Collision/CollisionDetector.h"
@@ -50,6 +51,7 @@ private:
     std::vector<PulleyJoint*> pulleyJoints;
     std::vector<GearJoint*> gearJoints;
     std::vector<WheelJoint*> wheelJoints;
+    std::vector<SoftBody*> softBodies;
 
     std::unordered_map<ContactKey, CachedContactImpulse, ContactKeyHash>
         contactCache;
@@ -62,6 +64,7 @@ private:
 
     int solverIterations;
     int positionIterations;
+    int softBodyIterations;
     bool warmStartingEnabled;
     bool sleepingEnabled;
     bool continuousCollisionEnabled;
@@ -127,6 +130,8 @@ public:
     void addPulleyJoint(PulleyJoint* joint);
     void addGearJoint(GearJoint* joint);
     void addWheelJoint(WheelJoint* joint);
+    void addSoftBody(SoftBody* softBody);
+    void removeSoftBody(SoftBody* softBody);
 
     const std::vector<DistanceJoint*>& getDistanceJoints() const;
     const std::vector<RevoluteJoint*>& getRevoluteJoints() const;
@@ -135,6 +140,7 @@ public:
     const std::vector<PulleyJoint*>& getPulleyJoints() const;
     const std::vector<GearJoint*>& getGearJoints() const;
     const std::vector<WheelJoint*>& getWheelJoints() const;
+    const std::vector<SoftBody*>& getSoftBodies() const;
 
     void update(float deltaTime);
 
@@ -142,6 +148,8 @@ public:
     void setSolverIterations(int iterations);
     void setPositionIterations(int iterations);
     int getPositionIterations() const;
+    void setSoftBodyIterations(int iterations);
+    int getSoftBodyIterations() const;
     void setWarmStarting(bool enabled);
     bool isWarmStartingEnabled() const;
     void setSleepingEnabled(bool enabled);

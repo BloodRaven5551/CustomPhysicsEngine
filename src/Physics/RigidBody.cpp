@@ -241,6 +241,55 @@ RigidBody::RigidBody(
     }
 }
 
+RigidBody::RigidBody(
+    float mass,
+    Vector2 position,
+    const CompoundCollider& compound,
+    float rotation,
+    float restitution
+)
+    : position(position),
+      velocity(0.0f, 0.0f),
+      acceleration(0.0f, 0.0f),
+      force(0.0f, 0.0f),
+      mass(mass),
+      inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      rotation(rotation),
+      angularVelocity(0.0f),
+      angularAcceleration(0.0f),
+      torque(0.0f),
+      momentOfInertia(
+          mass > 0.0f
+              ? mass * compound.getUnitMomentOfInertia()
+              : 0.0f
+      ),
+      inverseMomentOfInertia(
+          mass > 0.0f && compound.getUnitMomentOfInertia() > 0.0f
+              ? 1.0f / (mass * compound.getUnitMomentOfInertia())
+              : 0.0f
+      ),
+      linearDamping(0.0f),
+      angularDamping(0.0f),
+      awake(mass > 0.0f),
+      allowSleep(true),
+      sleepTimer(0.0f),
+      material(restitution),
+      colliderType(ColliderType::Compound),
+      collider(0.5f),
+      aabbCollider(0.5f, 0.5f),
+      obbCollider(0.5f, 0.5f),
+      polygonCollider(PolygonCollider::makeRegular(3, 0.5f)),
+      capsuleCollider(0.25f, 0.5f),
+      compoundCollider(compound)
+{
+    if (mass < 0.0f)
+    {
+        throw std::invalid_argument(
+            "Mass cannot be negative"
+        );
+    }
+}
+
 void RigidBody::applyForce(const Vector2& appliedForce)
 {
     if (!awake && inverseMass > 0.0f &&
@@ -554,6 +603,8 @@ float RigidBody::getBoundingRadius() const
         return polygonCollider.getBoundingRadius();
     case ColliderType::Capsule:
         return capsuleCollider.getBoundingRadius();
+    case ColliderType::Compound:
+        return compoundCollider.getBoundingRadius();
     default:
         return 0.0f;
     }
@@ -584,6 +635,8 @@ float RigidBody::getMinimumExtent() const
     }
     case ColliderType::Capsule:
         return capsuleCollider.getRadius();
+    case ColliderType::Compound:
+        return compoundCollider.getMinimumExtent();
     default:
         return 0.0f;
     }
@@ -647,6 +700,16 @@ CapsuleCollider& RigidBody::getCapsuleCollider()
 const CapsuleCollider& RigidBody::getCapsuleCollider() const
 {
     return capsuleCollider;
+}
+
+CompoundCollider& RigidBody::getCompoundCollider()
+{
+    return compoundCollider;
+}
+
+const CompoundCollider& RigidBody::getCompoundCollider() const
+{
+    return compoundCollider;
 }
 
 void RigidBody::applyForceAtPoint(

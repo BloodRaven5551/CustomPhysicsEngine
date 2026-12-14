@@ -205,10 +205,22 @@ namespace
 
     void ensureDistinctManifoldFeatureIds(ContactManifold& manifold)
     {
-        if (manifold.count == 2 &&
-            manifold.points[1].featureId == manifold.points[0].featureId)
+        for (int i = 1; i < manifold.count; ++i)
         {
-            manifold.points[1].featureId ^= 0xFFU;
+            bool duplicate = true;
+            while (duplicate)
+            {
+                duplicate = false;
+                for (int j = 0; j < i; ++j)
+                {
+                    if (manifold.points[i].featureId == manifold.points[j].featureId)
+                    {
+                        manifold.points[i].featureId ^= 0x9e3779b1U;
+                        duplicate = true;
+                        break;
+                    }
+                }
+            }
         }
     }
 
@@ -216,7 +228,7 @@ namespace
     {
         ensureDistinctManifoldFeatureIds(manifold);
 
-        if (manifold.count != 2)
+        if (manifold.count <= 1)
         {
             return;
         }
@@ -224,11 +236,14 @@ namespace
         const Vector2 n = manifold.points[0].normal;
         const Vector2 tangent(-n.y, n.x);
 
-        if (manifold.points[1].contactPoint.dot(tangent) <
-            manifold.points[0].contactPoint.dot(tangent))
-        {
-            std::swap(manifold.points[0], manifold.points[1]);
-        }
+        std::sort(
+            manifold.points.begin(),
+            manifold.points.begin() + manifold.count,
+            [&tangent](const CollisionInfo& a, const CollisionInfo& b)
+            {
+                return a.contactPoint.dot(tangent) < b.contactPoint.dot(tangent);
+            }
+        );
     }
 
     ContactManifold makeSingleManifold(const CollisionInfo& info)
@@ -543,13 +558,79 @@ namespace
         }
 
         CollisionInfo combined = manifold.points[0];
-        combined.penetration = std::max(
-            manifold.points[0].penetration,
-            manifold.points[1].penetration
-        );
+        Vector2 sumPoint = manifold.points[0].contactPoint;
+        for (int i = 1; i < manifold.count; ++i)
+        {
+            combined.penetration = std::max(
+                combined.penetration,
+                manifold.points[i].penetration
+            );
+            sumPoint += manifold.points[i].contactPoint;
+        }
         combined.contactPoint =
-            (manifold.points[0].contactPoint + manifold.points[1].contactPoint) * 0.5f;
+            sumPoint / static_cast<float>(manifold.count);
         return combined;
+    }
+
+    RigidBody makeCompoundChildProxy(
+        const CompoundCollider& compound,
+        std::size_t index,
+        const Vector2& parentPos,
+        float parentRot
+    )
+    {
+        const CompoundChildShape& child = compound.getChildren()[index];
+        Vector2 cPos;
+        float cRot = 0.0f;
+        compound.getChildWorldPose(index, parentPos, parentRot, cPos, cRot);
+
+        switch (child.type)
+        {
+        case CompoundChildShape::Type::OBB:
+            return RigidBody(0.0f, cPos, child.obb, cRot);
+        case CompoundChildShape::Type::Polygon:
+            return RigidBody(0.0f, cPos, child.polygon, cRot);
+        case CompoundChildShape::Type::Capsule:
+            return RigidBody(0.0f, cPos, child.capsule, cRot);
+        case CompoundChildShape::Type::Circle:
+        default:
+        {
+            RigidBody b(0.0f, cPos, child.circle.getRadius());
+            b.setRotation(cRot);
+            return b;
+        }
+        }
+    }
+
+    void appendCompoundPoint(
+        ContactManifold& manifold,
+        CollisionInfo point,
+        std::size_t childIdxA,
+        std::size_t childIdxB
+    )
+    {
+        point.featureId ^=
+            static_cast<std::uint32_t>((childIdxA + 1U) * 0x9e3779b1U) ^
+            static_cast<std::uint32_t>((childIdxB + 1U) * 0x85ebca77U);
+
+        if (manifold.count < ContactManifold::kMaxPoints)
+        {
+            manifold.points[manifold.count++] = point;
+            return;
+        }
+
+        int shallowest = 0;
+        for (int i = 1; i < manifold.count; ++i)
+        {
+            if (manifold.points[i].penetration < manifold.points[shallowest].penetration)
+            {
+                shallowest = i;
+            }
+        }
+        if (point.penetration > manifold.points[shallowest].penetration)
+        {
+            manifold.points[shallowest] = point;
+        }
     }
 
     CollisionInfo detectBoxVsBoxSAT(
@@ -1728,6 +1809,11 @@ CollisionInfo CollisionDetector::getCollisionInfo(
     const ColliderType typeA = bodyA.getColliderType();
     const ColliderType typeB = bodyB.getColliderType();
 
+    if (typeA == ColliderType::Compound || typeB == ColliderType::Compound)
+    {
+        return combineManifoldToSingle(getCollisionManifold(bodyA, bodyB));
+    }
+
     if (typeA == ColliderType::Circle && typeB == ColliderType::Circle)
     {
         return getCircleCollisionInfo(bodyA, bodyB);
@@ -1811,6 +1897,82 @@ ContactManifold CollisionDetector::getCollisionManifold(
     const ColliderType typeA = bodyA.getColliderType();
     const ColliderType typeB = bodyB.getColliderType();
 
+    if (typeA == ColliderType::Compound && typeB == ColliderType::Compound)
+    {
+        const CompoundCollider& compA = bodyA.getCompoundCollider();
+        const CompoundCollider& compB = bodyB.getCompoundCollider();
+        ContactManifold merged;
+        for (std::size_t i = 0; i < compA.getChildCount(); ++i)
+        {
+            const RigidBody childA = makeCompoundChildProxy(
+                compA,
+                i,
+                bodyA.getPosition(),
+                bodyA.getRotation()
+            );
+            for (std::size_t j = 0; j < compB.getChildCount(); ++j)
+            {
+                const RigidBody childB = makeCompoundChildProxy(
+                    compB,
+                    j,
+                    bodyB.getPosition(),
+                    bodyB.getRotation()
+                );
+                const ContactManifold sub = getCollisionManifold(childA, childB);
+                for (int k = 0; k < sub.count; ++k)
+                {
+                    appendCompoundPoint(merged, sub.points[k], i, j);
+                }
+            }
+        }
+        ensureDistinctManifoldFeatureIds(merged);
+        return merged;
+    }
+
+    if (typeA == ColliderType::Compound)
+    {
+        const CompoundCollider& compA = bodyA.getCompoundCollider();
+        ContactManifold merged;
+        for (std::size_t i = 0; i < compA.getChildCount(); ++i)
+        {
+            const RigidBody childA = makeCompoundChildProxy(
+                compA,
+                i,
+                bodyA.getPosition(),
+                bodyA.getRotation()
+            );
+            const ContactManifold sub = getCollisionManifold(childA, bodyB);
+            for (int k = 0; k < sub.count; ++k)
+            {
+                appendCompoundPoint(merged, sub.points[k], i, 0U);
+            }
+        }
+        ensureDistinctManifoldFeatureIds(merged);
+        return merged;
+    }
+
+    if (typeB == ColliderType::Compound)
+    {
+        const CompoundCollider& compB = bodyB.getCompoundCollider();
+        ContactManifold merged;
+        for (std::size_t j = 0; j < compB.getChildCount(); ++j)
+        {
+            const RigidBody childB = makeCompoundChildProxy(
+                compB,
+                j,
+                bodyB.getPosition(),
+                bodyB.getRotation()
+            );
+            const ContactManifold sub = getCollisionManifold(bodyA, childB);
+            for (int k = 0; k < sub.count; ++k)
+            {
+                appendCompoundPoint(merged, sub.points[k], 0U, j);
+            }
+        }
+        ensureDistinctManifoldFeatureIds(merged);
+        return merged;
+    }
+
     if (typeA == ColliderType::Circle || typeB == ColliderType::Circle)
     {
         return makeSingleManifold(getCollisionInfo(bodyA, bodyB));
@@ -1888,6 +2050,11 @@ CollisionInfo CollisionDetector::getPlaneCollisionInfo(
     const PlaneCollider& plane
 )
 {
+    if (body.getColliderType() == ColliderType::Compound)
+    {
+        return combineManifoldToSingle(getPlaneCollisionManifold(body, plane));
+    }
+
     if (body.getColliderType() == ColliderType::Circle)
     {
         return getCirclePlaneCollisionInfo(body, plane);
@@ -1911,6 +2078,28 @@ ContactManifold CollisionDetector::getPlaneCollisionManifold(
     const PlaneCollider& plane
 )
 {
+    if (body.getColliderType() == ColliderType::Compound)
+    {
+        const CompoundCollider& comp = body.getCompoundCollider();
+        ContactManifold merged;
+        for (std::size_t i = 0; i < comp.getChildCount(); ++i)
+        {
+            const RigidBody child = makeCompoundChildProxy(
+                comp,
+                i,
+                body.getPosition(),
+                body.getRotation()
+            );
+            const ContactManifold sub = getPlaneCollisionManifold(child, plane);
+            for (int k = 0; k < sub.count; ++k)
+            {
+                appendCompoundPoint(merged, sub.points[k], i, 255U);
+            }
+        }
+        ensureDistinctManifoldFeatureIds(merged);
+        return merged;
+    }
+
     if (body.getColliderType() == ColliderType::OBB)
     {
         return detectBoxVsPlaneManifold(makeBoxProxy(body), plane);
@@ -2038,6 +2227,24 @@ bool CollisionDetector::isPointInsideBody(
         const Vector2 closest = closestPointOnSegment(worldPoint, endA, endB);
         const float r = capsule.getRadius();
         return (worldPoint - closest).squaredMagnitude() <= r * r;
+    }
+    case ColliderType::Compound:
+    {
+        const CompoundCollider& comp = body.getCompoundCollider();
+        for (std::size_t i = 0; i < comp.getChildCount(); ++i)
+        {
+            const RigidBody child = makeCompoundChildProxy(
+                comp,
+                i,
+                pos,
+                body.getRotation()
+            );
+            if (isPointInsideBody(child, worldPoint))
+            {
+                return true;
+            }
+        }
+        return false;
     }
     default:
         return false;
@@ -2327,6 +2534,64 @@ namespace
         const ColliderType typeA = bodyA.getColliderType();
         const ColliderType typeB = bodyB.getColliderType();
 
+        if (typeA == ColliderType::Compound)
+        {
+            const CompoundCollider& compA = bodyA.getCompoundCollider();
+            DistanceResult best;
+            bool hasBest = false;
+            for (std::size_t i = 0; i < compA.getChildCount(); ++i)
+            {
+                const RigidBody childA = makeCompoundChildProxy(compA, i, posA, rotA);
+                const DistanceResult d = computeDistanceAtPose(
+                    childA,
+                    childA.getPosition(),
+                    childA.getRotation(),
+                    bodyB,
+                    posB,
+                    rotB
+                );
+                if (d.isOverlapping)
+                {
+                    return d;
+                }
+                if (!hasBest || d.distance < best.distance)
+                {
+                    best = d;
+                    hasBest = true;
+                }
+            }
+            return hasBest ? best : makeOverlappingDistance(posA, posB);
+        }
+
+        if (typeB == ColliderType::Compound)
+        {
+            const CompoundCollider& compB = bodyB.getCompoundCollider();
+            DistanceResult best;
+            bool hasBest = false;
+            for (std::size_t j = 0; j < compB.getChildCount(); ++j)
+            {
+                const RigidBody childB = makeCompoundChildProxy(compB, j, posB, rotB);
+                const DistanceResult d = computeDistanceAtPose(
+                    bodyA,
+                    posA,
+                    rotA,
+                    childB,
+                    childB.getPosition(),
+                    childB.getRotation()
+                );
+                if (d.isOverlapping)
+                {
+                    return d;
+                }
+                if (!hasBest || d.distance < best.distance)
+                {
+                    best = d;
+                    hasBest = true;
+                }
+            }
+            return hasBest ? best : makeOverlappingDistance(posA, posB);
+        }
+
         if (typeA == ColliderType::Circle && typeB == ColliderType::Circle)
         {
             const float rA = bodyA.getCollider().getRadius();
@@ -2485,6 +2750,32 @@ namespace
 
         switch (body.getColliderType())
         {
+        case ColliderType::Compound:
+        {
+            const CompoundCollider& comp = body.getCompoundCollider();
+            DistanceResult best;
+            bool hasBest = false;
+            for (std::size_t i = 0; i < comp.getChildCount(); ++i)
+            {
+                const RigidBody child = makeCompoundChildProxy(comp, i, pos, rot);
+                const DistanceResult d = computePlaneDistanceAtPose(
+                    child,
+                    child.getPosition(),
+                    child.getRotation(),
+                    plane
+                );
+                if (d.isOverlapping)
+                {
+                    return d;
+                }
+                if (!hasBest || d.distance < best.distance)
+                {
+                    best = d;
+                    hasBest = true;
+                }
+            }
+            return hasBest ? best : DistanceResult{ true, 0.0f, pos, pos, normal };
+        }
         case ColliderType::Circle:
         {
             const float r = body.getCollider().getRadius();
@@ -2937,6 +3228,25 @@ RaycastHit CollisionDetector::raycastBody(
     case ColliderType::Capsule:
         hit = raycastCapsuleGeometry(body, start, delta);
         break;
+    case ColliderType::Compound:
+    {
+        const CompoundCollider& comp = body.getCompoundCollider();
+        for (std::size_t i = 0; i < comp.getChildCount(); ++i)
+        {
+            const RigidBody child = makeCompoundChildProxy(
+                comp,
+                i,
+                body.getPosition(),
+                body.getRotation()
+            );
+            const RaycastHit sub = raycastBody(child, start, end);
+            if (sub.hit && (!hit.hit || sub.fraction < hit.fraction))
+            {
+                hit = sub;
+            }
+        }
+        break;
+    }
     case ColliderType::AABB:
     case ColliderType::OBB:
     case ColliderType::Polygon:

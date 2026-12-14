@@ -17,6 +17,7 @@
 #include "Physics/PulleyJoint.h"
 #include "Physics/RevoluteJoint.h"
 #include "Physics/RigidBody.h"
+#include "Physics/SoftBody.h"
 #include "Physics/WeldJoint.h"
 #include "Physics/WheelJoint.h"
 
@@ -56,6 +57,7 @@ private:
     void drawOBBBody(const RigidBody& body, SDL_Color fillColor) const;
     void drawPolygonBody(const RigidBody& body, SDL_Color fillColor) const;
     void drawCapsuleBody(const RigidBody& body, SDL_Color fillColor) const;
+    void drawCompoundBody(const RigidBody& body, SDL_Color fillColor) const;
 
     void drawBroadPhaseOverlay(const RigidBody& body) const;
     void drawVelocityOverlay(const RigidBody& body) const;
@@ -102,6 +104,7 @@ public:
     void drawPulleyJoint(const PulleyJoint& joint) const;
     void drawGearJoint(const GearJoint& joint) const;
     void drawWheelJoint(const WheelJoint& joint) const;
+    void drawSoftBody(const SoftBody& softBody) const;
     void drawContactGizmos(
         const std::vector<PhysicsWorld::ContactDebugInfo>& contacts
     ) const;

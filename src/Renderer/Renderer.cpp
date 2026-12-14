@@ -217,6 +217,9 @@ SDL_Color Renderer::getBodyColor(const RigidBody& body) const
     case ColliderType::Capsule:
         base = SDL_Color{ 70, 215, 210, 255 };
         break;
+    case ColliderType::Compound:
+        base = SDL_Color{ 245, 130, 110, 255 };
+        break;
     case ColliderType::Circle:
     default:
         base = SDL_Color{ 100, 200, 255, 255 };
@@ -535,6 +538,42 @@ void Renderer::drawCapsuleBody(
     SDL_RenderDrawLines(sdlRenderer, arc.data(), kArcSteps + 1);
 }
 
+void Renderer::drawCompoundBody(const RigidBody& body, SDL_Color fillColor) const
+{
+    const CompoundCollider& compound = body.getCompoundCollider();
+    const Vector2 pos = body.getPosition();
+    const float rot = body.getRotation();
+
+    for (std::size_t i = 0; i < compound.getChildCount(); ++i)
+    {
+        const CompoundChildShape& child = compound.getChildren()[i];
+        Vector2 cPos;
+        float cRot = 0.0f;
+        compound.getChildWorldPose(i, pos, rot, cPos, cRot);
+
+        switch (child.type)
+        {
+        case CompoundChildShape::Type::OBB:
+            drawOBBBody(RigidBody(0.0f, cPos, child.obb, cRot), fillColor);
+            break;
+        case CompoundChildShape::Type::Polygon:
+            drawPolygonBody(RigidBody(0.0f, cPos, child.polygon, cRot), fillColor);
+            break;
+        case CompoundChildShape::Type::Capsule:
+            drawCapsuleBody(RigidBody(0.0f, cPos, child.capsule, cRot), fillColor);
+            break;
+        case CompoundChildShape::Type::Circle:
+        default:
+        {
+            RigidBody circleProxy(0.0f, cPos, child.circle.getRadius());
+            circleProxy.setRotation(cRot);
+            drawCircleBody(circleProxy, fillColor);
+            break;
+        }
+        }
+    }
+}
+
 void Renderer::drawBroadPhaseOverlay(const RigidBody& body) const
 {
     const WorldAABB bounds = BroadPhase::computeBodyAABB(body);
@@ -606,6 +645,9 @@ void Renderer::drawBody(const RigidBody& body) const
         break;
     case ColliderType::Capsule:
         drawCapsuleBody(body, fillColor);
+        break;
+    case ColliderType::Compound:
+        drawCompoundBody(body, fillColor);
         break;
     case ColliderType::Circle:
     default:
@@ -824,6 +866,74 @@ void Renderer::drawWheelJoint(const WheelJoint& joint) const
         ? SDL_Color{ 90, 240, 190, 255 }
         : SDL_Color{ 140, 210, 255, 255 };
     drawFilledCircle(wheelPt, 0.08f, hubColor);
+}
+
+void Renderer::drawSoftBody(const SoftBody& softBody) const
+{
+    const auto& particles = softBody.getParticles();
+    const auto& constraints = softBody.getDistanceConstraints();
+
+    if (softBody.isClosedShape())
+    {
+        const auto& boundary = softBody.getBoundaryIndices();
+        if (boundary.size() >= 3)
+        {
+            const Vector2 center = softBody.getCenterOfMass();
+            const Vector2 sCenter = worldToScreen(center);
+            const std::size_t n = boundary.size();
+
+            std::vector<SDL_Vertex> verts(n + 1);
+            verts[0].position = SDL_FPoint{ sCenter.x, sCenter.y };
+            verts[0].color = SDL_Color{ 255, 130, 175, 110 };
+            verts[0].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+
+            std::vector<int> indices;
+            indices.reserve(n * 3);
+
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                const Vector2 sPt = worldToScreen(particles[boundary[i]].position);
+                verts[i + 1].position = SDL_FPoint{ sPt.x, sPt.y };
+                verts[i + 1].color = SDL_Color{ 255, 130, 175, 110 };
+                verts[i + 1].tex_coord = SDL_FPoint{ 0.0f, 0.0f };
+
+                indices.push_back(0);
+                indices.push_back(static_cast<int>(i + 1));
+                indices.push_back(static_cast<int>(((i + 1) % n) + 1));
+            }
+
+            SDL_RenderGeometry(
+                sdlRenderer,
+                nullptr,
+                verts.data(),
+                static_cast<int>(verts.size()),
+                indices.data(),
+                static_cast<int>(indices.size())
+            );
+        }
+    }
+
+    SDL_SetRenderDrawColor(sdlRenderer, 245, 165, 200, 220);
+    for (const SoftBodyDistanceConstraint& c : constraints)
+    {
+        const Vector2 sA = worldToScreen(particles[c.indexA].position);
+        const Vector2 sB = worldToScreen(particles[c.indexB].position);
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(sA.x),
+            static_cast<int>(sA.y),
+            static_cast<int>(sB.x),
+            static_cast<int>(sB.y)
+        );
+    }
+
+    for (const SoftBodyParticle& p : particles)
+    {
+        const SDL_Color nodeColor = (p.inverseMass <= 0.0f)
+            ? SDL_Color{ 255, 100, 100, 255 }
+            : SDL_Color{ 255, 210, 140, 255 };
+        drawFilledCircle(p.position, std::max(p.radius, 0.045f), nodeColor);
+    }
 }
 
 void Renderer::drawContactGizmos(

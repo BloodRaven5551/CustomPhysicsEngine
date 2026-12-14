@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 86,
+				"line" : 89,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 108,
+				"line" : 113,
 				"parent" : 0
 			}
 		]
@@ -89,7 +89,9 @@
 				15,
 				16,
 				17,
-				18
+				18,
+				19,
+				20
 			]
 		}
 	],
@@ -140,7 +142,9 @@
 				15,
 				16,
 				17,
-				18
+				18,
+				19,
+				20
 			]
 		}
 	],
@@ -273,6 +277,16 @@
 				1
 			],
 			"compileGroupIndex" : 0,
+			"path" : "src/Physics/SoftBody.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
 			"path" : "src/Collision/BroadPhase.cpp",
 			"sourceGroupIndex" : 0
 		},
@@ -314,6 +328,16 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Collision/CapsuleCollider.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CompoundCollider.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
