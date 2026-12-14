@@ -2,10 +2,10 @@
 	"artifacts" : 
 	[
 		{
-			"path" : "MaterialTests.exe"
+			"path" : "ContactSolverTests.exe"
 		},
 		{
-			"path" : "MaterialTests.pdb"
+			"path" : "ContactSolverTests.pdb"
 		}
 	],
 	"backtrace" : 1,
@@ -28,13 +28,13 @@
 			{
 				"command" : 0,
 				"file" : 0,
-				"line" : 141,
+				"line" : 188,
 				"parent" : 0
 			},
 			{
 				"command" : 1,
 				"file" : 0,
-				"line" : 146,
+				"line" : 201,
 				"parent" : 0
 			}
 		]
@@ -72,11 +72,18 @@
 			"sourceIndexes" : 
 			[
 				0,
-				1
+				1,
+				2,
+				3,
+				4,
+				5,
+				6,
+				7,
+				8
 			]
 		}
 	],
-	"id" : "MaterialTests::@6890427a1f51a3e7e1df",
+	"id" : "ContactSolverTests::@6890427a1f51a3e7e1df",
 	"link" : 
 	{
 		"commandFragments" : 
@@ -92,8 +99,8 @@
 		],
 		"language" : "CXX"
 	},
-	"name" : "MaterialTests",
-	"nameOnDisk" : "MaterialTests.exe",
+	"name" : "ContactSolverTests",
+	"nameOnDisk" : "ContactSolverTests.exe",
 	"paths" : 
 	{
 		"build" : ".",
@@ -106,7 +113,14 @@
 			"sourceIndexes" : 
 			[
 				0,
-				1
+				1,
+				2,
+				3,
+				4,
+				5,
+				6,
+				7,
+				8
 			]
 		}
 	],
@@ -119,7 +133,17 @@
 				1
 			],
 			"compileGroupIndex" : 0,
-			"path" : "tests/MaterialTests.cpp",
+			"path" : "tests/ContactSolverTests.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Math/Vector2.cpp",
 			"sourceGroupIndex" : 0
 		},
 		{
@@ -130,6 +154,66 @@
 			],
 			"compileGroupIndex" : 0,
 			"path" : "src/Physics/Material.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Physics/RigidBody.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/PlaneCollider.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CapsuleCollider.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/CompoundCollider.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/PolygonCollider.cpp",
+			"sourceGroupIndex" : 0
+		},
+		{
+			"backtrace" : 1,
+			"backtraces" : 
+			[
+				1
+			],
+			"compileGroupIndex" : 0,
+			"path" : "src/Collision/ContactSolver.cpp",
 			"sourceGroupIndex" : 0
 		}
 	],

@@ -185,11 +185,147 @@ void PhysicsWorld::addBody(RigidBody* body)
     }
 }
 
+void PhysicsWorld::removeBody(RigidBody* body)
+{
+    if (body == nullptr)
+    {
+        return;
+    }
+
+    auto touchesBody = [body](const auto* joint)
+    {
+        return joint == nullptr ||
+               joint->getBodyA() == body ||
+               joint->getBodyB() == body;
+    };
+
+    // Wake neighboring bodies attached via joints or active contacts before detaching.
+    auto wakeOther = [body](RigidBody* candidate)
+    {
+        if (candidate != nullptr &&
+            candidate != body &&
+            candidate->getInverseMass() > 0.0f)
+        {
+            candidate->setAwake(true);
+        }
+    };
+
+    for (const auto& entry : contactCache)
+    {
+        if (entry.first.bodyA == body)
+        {
+            wakeOther(const_cast<RigidBody*>(entry.first.bodyB));
+        }
+        else if (entry.first.bodyB == body)
+        {
+            wakeOther(const_cast<RigidBody*>(entry.first.bodyA));
+        }
+    }
+
+    for (auto it = contactCache.begin(); it != contactCache.end();)
+    {
+        if (it->first.bodyA == body || it->first.bodyB == body)
+        {
+            it = contactCache.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+
+    auto eraseJointList = [&](auto& jointList)
+    {
+        std::erase_if(
+            jointList,
+            [&](auto* joint)
+            {
+                if (touchesBody(joint))
+                {
+                    if (joint != nullptr)
+                    {
+                        wakeOther(joint->getBodyA());
+                        wakeOther(joint->getBodyB());
+                    }
+                    return true;
+                }
+                return false;
+            }
+        );
+    };
+
+    eraseJointList(distanceJoints);
+    eraseJointList(revoluteJoints);
+    eraseJointList(weldJoints);
+    eraseJointList(prismaticJoints);
+    eraseJointList(pulleyJoints);
+    eraseJointList(wheelJoints);
+
+    std::erase_if(
+        gearJoints,
+        [&](GearJoint* gear)
+        {
+            if (gear == nullptr)
+            {
+                return true;
+            }
+            const auto connected = gear->getConnectedBodies();
+            for (RigidBody* candidate : connected)
+            {
+                if (candidate == body)
+                {
+                    for (RigidBody* neighbor : connected)
+                    {
+                        wakeOther(neighbor);
+                    }
+                    return true;
+                }
+            }
+            return false;
+        }
+    );
+
+    auto removeOverlap = [body](std::vector<SensorOverlapEvent>& events)
+    {
+        std::erase_if(
+            events,
+            [body](const SensorOverlapEvent& ev)
+            {
+                return ev.sensor == body || ev.other == body;
+            }
+        );
+    };
+    removeOverlap(activeSensorOverlaps);
+    removeOverlap(sensorBeginEvents);
+    removeOverlap(sensorEndEvents);
+
+    std::erase(bodies, body);
+}
+
+void PhysicsWorld::wakeAllBodies()
+{
+    for (RigidBody* body : bodies)
+    {
+        if (body != nullptr && body->getInverseMass() > 0.0f)
+        {
+            body->setAwake(true);
+        }
+    }
+}
+
 void PhysicsWorld::addPlane(PlaneCollider* plane)
 {
     if (plane != nullptr)
     {
         planes.push_back(plane);
+    }
+}
+
+void PhysicsWorld::removePlane(PlaneCollider* plane)
+{
+    if (plane != nullptr)
+    {
+        std::erase(planes, plane);
     }
 }
 
@@ -1547,9 +1683,19 @@ void PhysicsWorld::setGravity(const Vector2& newGravity)
     gravity = newGravity;
 }
 
+const Vector2& PhysicsWorld::getGravity() const
+{
+    return gravity;
+}
+
 void PhysicsWorld::setSolverIterations(int iterations)
 {
     solverIterations = std::max(iterations, 1);
+}
+
+int PhysicsWorld::getSolverIterations() const
+{
+    return solverIterations;
 }
 
 void PhysicsWorld::setPositionIterations(int iterations)

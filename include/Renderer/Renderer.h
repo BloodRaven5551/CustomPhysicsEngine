@@ -112,11 +112,46 @@ public:
         const Vector2& bodyAnchor,
         const Vector2& cursorWorld
     ) const;
+    void drawSelectionHighlight(const RigidBody& body) const;
+    void drawLaunchPreview(
+        const Vector2& originWorld,
+        const Vector2& velocityWorld
+    ) const;
+    void drawLaunchTrajectory(
+        const Vector2& originWorld,
+        const Vector2& velocityWorld,
+        const Vector2& gravity
+    ) const;
+    void drawWorldGrid(
+        const SDL_Rect& canvasRect,
+        float minorStepMeters = 0.5f,
+        float majorStepMeters = 1.0f
+    ) const;
+    void drawShockwaveRing(
+        const Vector2& centerWorld,
+        float radiusMeters,
+        float alphaFactor
+    ) const;
+    void drawFieldCursor(
+        const Vector2& centerWorld,
+        float radiusMeters,
+        bool attractive
+    ) const;
+    void drawLineWorld(
+        const Vector2& a,
+        const Vector2& b,
+        SDL_Color color
+    ) const;
     void drawRaycast(
         const Vector2& start,
         const Vector2& end,
         const RaycastHit& hit
     ) const;
+
+    void setViewportClip(const SDL_Rect* clipRect) const;
+    SDL_Renderer* getSDLRenderer() const;
+    int getWindowWidth() const;
+    int getWindowHeight() const;
 
     Vector2 worldToScreen(const Vector2& worldPos) const;
     Vector2 screenToWorld(int screenX, int screenY) const;

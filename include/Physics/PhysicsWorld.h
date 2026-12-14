@@ -121,7 +121,10 @@ public:
     PhysicsWorld();
 
     void addBody(RigidBody* body);
+    void removeBody(RigidBody* body);
+    void wakeAllBodies();
     void addPlane(PlaneCollider* plane);
+    void removePlane(PlaneCollider* plane);
     void addDistanceJoint(DistanceJoint* joint);
     void removeDistanceJoint(DistanceJoint* joint);
     void addRevoluteJoint(RevoluteJoint* joint);
@@ -145,7 +148,9 @@ public:
     void update(float deltaTime);
 
     void setGravity(const Vector2& gravity);
+    const Vector2& getGravity() const;
     void setSolverIterations(int iterations);
+    int getSolverIterations() const;
     void setPositionIterations(int iterations);
     int getPositionIterations() const;
     void setSoftBodyIterations(int iterations);

@@ -1009,6 +1009,270 @@ void Renderer::drawDragTether(
     drawFilledCircle(cursorWorld, 0.06f, SDL_Color{ 255, 255, 255, 255 });
 }
 
+void Renderer::drawSelectionHighlight(const RigidBody& body) const
+{
+    const WorldAABB bounds = BroadPhase::computeBodyAABB(body);
+    const Vector2 sMin = worldToScreen(bounds.min);
+    const Vector2 sMax = worldToScreen(bounds.max);
+
+    const int pad = 5;
+    const int left = static_cast<int>(std::floor(sMin.x)) - pad;
+    const int top = static_cast<int>(std::floor(sMin.y)) - pad;
+    const int right = static_cast<int>(std::ceil(sMax.x)) + pad;
+    const int bottom = static_cast<int>(std::ceil(sMax.y)) + pad;
+    const int arm = std::min(12, std::max(5, std::min(right - left, bottom - top) / 3));
+
+    SDL_SetRenderDrawColor(sdlRenderer, 255, 220, 80, 240);
+    // Top-left corner
+    SDL_RenderDrawLine(sdlRenderer, left, top, left + arm, top);
+    SDL_RenderDrawLine(sdlRenderer, left, top, left, top + arm);
+    // Top-right corner
+    SDL_RenderDrawLine(sdlRenderer, right, top, right - arm, top);
+    SDL_RenderDrawLine(sdlRenderer, right, top, right, top + arm);
+    // Bottom-left corner
+    SDL_RenderDrawLine(sdlRenderer, left, bottom, left + arm, bottom);
+    SDL_RenderDrawLine(sdlRenderer, left, bottom, left, bottom - arm);
+    // Bottom-right corner
+    SDL_RenderDrawLine(sdlRenderer, right, bottom, right - arm, bottom);
+    SDL_RenderDrawLine(sdlRenderer, right, bottom, right, bottom - arm);
+
+    drawFilledCircle(body.getPosition(), 0.06f, SDL_Color{ 255, 220, 80, 255 });
+}
+
+void Renderer::drawLaunchPreview(
+    const Vector2& originWorld,
+    const Vector2& velocityWorld
+) const
+{
+    const float speed = velocityWorld.magnitude();
+    const Vector2 sStart = worldToScreen(originWorld);
+    drawFilledCircle(originWorld, 0.14f, SDL_Color{ 255, 195, 70, 140 });
+
+    if (speed <= 0.1f)
+    {
+        return;
+    }
+
+    // Scale visual arrow length comfortably in meters so high speeds stay readable on screen.
+    const float arrowMeters = std::min(speed * 0.25f, 8.0f);
+    const Vector2 dir = velocityWorld / speed;
+    const Vector2 tipWorld = originWorld + dir * arrowMeters;
+    const Vector2 perp(-dir.y, dir.x);
+    const Vector2 headA = tipWorld - dir * 0.22f + perp * 0.13f;
+    const Vector2 headB = tipWorld - dir * 0.22f - perp * 0.13f;
+
+    const Vector2 sTip = worldToScreen(tipWorld);
+    const Vector2 sHeadA = worldToScreen(headA);
+    const Vector2 sHeadB = worldToScreen(headB);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 255, 210, 85, 255);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sStart.x),
+        static_cast<int>(sStart.y),
+        static_cast<int>(sTip.x),
+        static_cast<int>(sTip.y)
+    );
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sTip.x),
+        static_cast<int>(sTip.y),
+        static_cast<int>(sHeadA.x),
+        static_cast<int>(sHeadA.y)
+    );
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sTip.x),
+        static_cast<int>(sTip.y),
+        static_cast<int>(sHeadB.x),
+        static_cast<int>(sHeadB.y)
+    );
+}
+
+void Renderer::drawLaunchTrajectory(
+    const Vector2& originWorld,
+    const Vector2& velocityWorld,
+    const Vector2& gravity
+) const
+{
+    if (velocityWorld.squaredMagnitude() < 0.04f)
+    {
+        return;
+    }
+
+    constexpr int kSteps = 18;
+    constexpr float kStepDt = 0.06f;
+    for (int i = 1; i <= kSteps; ++i)
+    {
+        const float t = static_cast<float>(i) * kStepDt;
+        const Vector2 pt =
+            originWorld + velocityWorld * t + gravity * (0.5f * t * t);
+        const float fade = 1.0f - static_cast<float>(i) / static_cast<float>(kSteps + 1);
+        const Uint8 alpha = static_cast<Uint8>(210.0f * fade);
+        drawFilledCircle(pt, 0.045f, SDL_Color{ 120, 210, 255, alpha });
+    }
+}
+
+void Renderer::drawWorldGrid(
+    const SDL_Rect& canvasRect,
+    float minorStepMeters,
+    float majorStepMeters
+) const
+{
+    const Vector2 worldMin = screenToWorld(canvasRect.x, canvasRect.y);
+    const Vector2 worldMax = screenToWorld(
+        canvasRect.x + canvasRect.w,
+        canvasRect.y + canvasRect.h
+    );
+
+    if (minorStepMeters > 0.0f)
+    {
+        SDL_SetRenderDrawColor(sdlRenderer, 25, 29, 38, 255);
+        const int startX = static_cast<int>(std::floor(worldMin.x / minorStepMeters));
+        const int endX = static_cast<int>(std::ceil(worldMax.x / minorStepMeters));
+        for (int i = startX; i <= endX; ++i)
+        {
+            const float wx = static_cast<float>(i) * minorStepMeters;
+            const int sx = static_cast<int>(std::round(worldToScreen(Vector2(wx, 0.0f)).x));
+            SDL_RenderDrawLine(sdlRenderer, sx, canvasRect.y, sx, canvasRect.y + canvasRect.h);
+        }
+
+        const int startY = static_cast<int>(std::floor(worldMin.y / minorStepMeters));
+        const int endY = static_cast<int>(std::ceil(worldMax.y / minorStepMeters));
+        for (int j = startY; j <= endY; ++j)
+        {
+            const float wy = static_cast<float>(j) * minorStepMeters;
+            const int sy = static_cast<int>(std::round(worldToScreen(Vector2(0.0f, wy)).y));
+            SDL_RenderDrawLine(sdlRenderer, canvasRect.x, sy, canvasRect.x + canvasRect.w, sy);
+        }
+    }
+
+    if (majorStepMeters > 0.0f)
+    {
+        SDL_SetRenderDrawColor(sdlRenderer, 36, 42, 54, 255);
+        const int startX = static_cast<int>(std::floor(worldMin.x / majorStepMeters));
+        const int endX = static_cast<int>(std::ceil(worldMax.x / majorStepMeters));
+        for (int i = startX; i <= endX; ++i)
+        {
+            const float wx = static_cast<float>(i) * majorStepMeters;
+            const int sx = static_cast<int>(std::round(worldToScreen(Vector2(wx, 0.0f)).x));
+            SDL_RenderDrawLine(sdlRenderer, sx, canvasRect.y, sx, canvasRect.y + canvasRect.h);
+        }
+
+        const int startY = static_cast<int>(std::floor(worldMin.y / majorStepMeters));
+        const int endY = static_cast<int>(std::ceil(worldMax.y / majorStepMeters));
+        for (int j = startY; j <= endY; ++j)
+        {
+            const float wy = static_cast<float>(j) * majorStepMeters;
+            const int sy = static_cast<int>(std::round(worldToScreen(Vector2(0.0f, wy)).y));
+            SDL_RenderDrawLine(sdlRenderer, canvasRect.x, sy, canvasRect.x + canvasRect.w, sy);
+        }
+    }
+}
+
+void Renderer::drawShockwaveRing(
+    const Vector2& centerWorld,
+    float radiusMeters,
+    float alphaFactor
+) const
+{
+    if (radiusMeters <= 0.01f || alphaFactor <= 0.0f)
+    {
+        return;
+    }
+
+    const Uint8 a = static_cast<Uint8>(std::clamp(alphaFactor, 0.0f, 1.0f) * 235.0f);
+    SDL_SetRenderDrawColor(sdlRenderer, 255, 165, 65, a);
+
+    constexpr int kRingSegments = 40;
+    for (int i = 0; i < kRingSegments; ++i)
+    {
+        const float t0 = (kTwoPi * static_cast<float>(i)) / kRingSegments;
+        const float t1 = (kTwoPi * static_cast<float>(i + 1)) / kRingSegments;
+        const Vector2 p0 = worldToScreen(centerWorld + Vector2(std::cos(t0), std::sin(t0)) * radiusMeters);
+        const Vector2 p1 = worldToScreen(centerWorld + Vector2(std::cos(t1), std::sin(t1)) * radiusMeters);
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(p0.x),
+            static_cast<int>(p0.y),
+            static_cast<int>(p1.x),
+            static_cast<int>(p1.y)
+        );
+    }
+}
+
+void Renderer::drawFieldCursor(
+    const Vector2& centerWorld,
+    float radiusMeters,
+    bool attractive
+) const
+{
+    const SDL_Color col = attractive
+        ? SDL_Color{ 85, 200, 255, 150 }
+        : SDL_Color{ 255, 115, 100, 150 };
+    SDL_SetRenderDrawColor(sdlRenderer, col.r, col.g, col.b, col.a);
+
+    constexpr int kRingSegments = 36;
+    for (int i = 0; i < kRingSegments; ++i)
+    {
+        if ((i % 2) != 0)
+        {
+            continue;
+        }
+        const float t0 = (kTwoPi * static_cast<float>(i)) / kRingSegments;
+        const float t1 = (kTwoPi * static_cast<float>(i + 1)) / kRingSegments;
+        const Vector2 p0 = worldToScreen(centerWorld + Vector2(std::cos(t0), std::sin(t0)) * radiusMeters);
+        const Vector2 p1 = worldToScreen(centerWorld + Vector2(std::cos(t1), std::sin(t1)) * radiusMeters);
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(p0.x),
+            static_cast<int>(p0.y),
+            static_cast<int>(p1.x),
+            static_cast<int>(p1.y)
+        );
+    }
+
+    drawFilledCircle(centerWorld, 0.08f, col);
+}
+
+void Renderer::drawLineWorld(
+    const Vector2& a,
+    const Vector2& b,
+    SDL_Color color
+) const
+{
+    const Vector2 sA = worldToScreen(a);
+    const Vector2 sB = worldToScreen(b);
+    SDL_SetRenderDrawColor(sdlRenderer, color.r, color.g, color.b, color.a);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sA.x),
+        static_cast<int>(sA.y),
+        static_cast<int>(sB.x),
+        static_cast<int>(sB.y)
+    );
+}
+
+void Renderer::setViewportClip(const SDL_Rect* clipRect) const
+{
+    SDL_RenderSetClipRect(sdlRenderer, clipRect);
+}
+
+SDL_Renderer* Renderer::getSDLRenderer() const
+{
+    return sdlRenderer;
+}
+
+int Renderer::getWindowWidth() const
+{
+    return windowWidth;
+}
+
+int Renderer::getWindowHeight() const
+{
+    return windowHeight;
+}
+
 void Renderer::drawRaycast(
     const Vector2& start,
     const Vector2& end,

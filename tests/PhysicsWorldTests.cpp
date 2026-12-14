@@ -1726,6 +1726,35 @@ int main()
         assert(ball.getPosition().y < 5.0f);
     }
 
+    // Test 44: Workbench body deletion (removeBody), getGravity, and wakeAllBodies
+    {
+        PhysicsWorld editWorld;
+        editWorld.setGravity(Vector2(2.5f, 12.0f));
+        assert(nearlyEqual(editWorld.getGravity().x, 2.5f));
+        assert(nearlyEqual(editWorld.getGravity().y, 12.0f));
+
+        RigidBody anchor(0.0f, Vector2(0.0f, 0.0f), 0.3f);
+        RigidBody hanging(1.0f, Vector2(0.0f, 2.0f), 0.4f);
+        hanging.setAwake(false);
+
+        DistanceJoint rope(&anchor, &hanging, Vector2(0.0f, 0.0f), Vector2(0.0f, 2.0f));
+        editWorld.addBody(&anchor);
+        editWorld.addBody(&hanging);
+        editWorld.addDistanceJoint(&rope);
+
+        editWorld.wakeAllBodies();
+        assert(hanging.isAwake());
+
+        hanging.setAwake(false);
+        editWorld.removeBody(&anchor);
+        assert(editWorld.getDistanceJoints().empty());
+        assert(hanging.isAwake());
+        assert(editWorld.findBodyAtPoint(Vector2(0.0f, 0.0f), true) == nullptr);
+
+        editWorld.update(1.0f / 60.0f);
+        assert(hanging.getVelocity().y > 0.0f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

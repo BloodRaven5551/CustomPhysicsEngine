@@ -1,29 +1,37 @@
 #include <algorithm>
+#include <cmath>
+#include <iomanip>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "Physics/PhysicsDiagnostics.h"
 #include "Physics/PhysicsWorld.h"
+#include "Renderer/EditorUI.h"
 #include "Renderer/Renderer.h"
 
 namespace
 {
     enum class ScenePreset : int
     {
-        MixedSandbox = 0,
-        HighSpeedCCD = 1,
-        PyramidStacking = 2,
-        JointsShowcase = 3,
-        CompoundAndSoft = 4,
-        Count = 5
+        EmptySandbox = 0,
+        MixedSandbox = 1,
+        HighSpeedCCD = 2,
+        PyramidStacking = 3,
+        JointsShowcase = 4,
+        CompoundAndSoft = 5,
+        Count = 6
     };
 
     const char* getPresetName(ScenePreset preset)
     {
         switch (preset)
         {
+        case ScenePreset::EmptySandbox:
+            return "Blank Sandbox";
         case ScenePreset::MixedSandbox:
             return "Mixed Sandbox & Joints";
         case ScenePreset::HighSpeedCCD:
@@ -720,11 +728,12 @@ namespace
         PlaneCollider& floor,
         PlaneCollider& leftWall,
         PlaneCollider& rightWall,
-        bool ccdEnabled
+        bool ccdEnabled,
+        const Vector2& gravity
     )
     {
         world = PhysicsWorld();
-        world.setGravity(Vector2(0.0f, 9.8f));
+        world.setGravity(gravity);
         world.setContinuousCollisionEnabled(ccdEnabled);
 
         world.addPlane(&floor);
@@ -732,27 +741,29 @@ namespace
         world.addPlane(&rightWall);
 
         distanceJoints.clear();
-        distanceJoints.reserve(16);
+        distanceJoints.reserve(128);
         revoluteJoints.clear();
-        revoluteJoints.reserve(16);
+        revoluteJoints.reserve(128);
         weldJoints.clear();
-        weldJoints.reserve(16);
+        weldJoints.reserve(128);
         prismaticJoints.clear();
-        prismaticJoints.reserve(16);
+        prismaticJoints.reserve(128);
         pulleyJoints.clear();
-        pulleyJoints.reserve(16);
+        pulleyJoints.reserve(64);
         gearJoints.clear();
-        gearJoints.reserve(16);
+        gearJoints.reserve(64);
         wheelJoints.clear();
-        wheelJoints.reserve(16);
+        wheelJoints.reserve(128);
         softBodies.clear();
-        softBodies.reserve(16);
+        softBodies.reserve(64);
 
         bodies.clear();
-        bodies.reserve(256);
+        bodies.reserve(512);
 
         switch (preset)
         {
+        case ScenePreset::EmptySandbox:
+            break;
         case ScenePreset::HighSpeedCCD:
             buildHighSpeedCCDScene(world, bodies);
             break;
@@ -789,6 +800,15 @@ namespace
         }
     }
 
+    void applySafeFriction(RigidBody& body, float friction)
+    {
+        const float dyn = std::clamp(friction, 0.0f, 1.0f);
+        const float stat = std::min(1.0f, dyn + 0.05f);
+        body.getMaterial().setDynamicFriction(0.0f);
+        body.getMaterial().setStaticFriction(stat);
+        body.getMaterial().setDynamicFriction(dyn);
+    }
+
     void fireProjectileToward(
         PhysicsWorld& world,
         std::vector<RigidBody>& bodies,
@@ -814,70 +834,283 @@ namespace
         bodies.emplace_back(0.9f, origin, 0.18f, 0.75f);
         bodies.back().setBullet(true);
         bodies.back().setVelocity(dir * 95.0f);
-        bodies.back().getMaterial().setDynamicFriction(0.15f);
-        bodies.back().getMaterial().setStaticFriction(0.25f);
+        applySafeFriction(bodies.back(), 0.15f);
         world.addBody(&bodies.back());
     }
 
-    void spawnShapeAt(
+    RigidBody* spawnConfiguredBody(
         PhysicsWorld& world,
         std::vector<RigidBody>& bodies,
-        ColliderType shapeType,
-        const Vector2& worldPos
+        const SpawnConfig& cfg,
+        const Vector2& worldPos,
+        const Vector2& initialVelocity = Vector2(0.0f, 0.0f)
     )
     {
         if (bodies.size() >= bodies.capacity())
         {
-            return;
+            return nullptr;
         }
 
-        switch (shapeType)
+        const bool forceStatic =
+            cfg.isStatic || (cfg.shape == SpawnPresetShape::Platform);
+        const float mass = forceStatic ? 0.0f : std::max(0.1f, cfg.mass);
+        const float s = std::clamp(cfg.scale, 0.3f, 2.5f);
+        const float rest = std::clamp(cfg.restitution, 0.0f, 1.0f);
+
+        switch (cfg.shape)
         {
-        case ColliderType::OBB:
-            bodies.emplace_back(1.2f, worldPos, OBBCollider(0.55f, 0.35f), 0.3f, 0.25f);
+        case SpawnPresetShape::BoxOBB:
+            bodies.emplace_back(mass, worldPos, OBBCollider(0.55f * s, 0.35f * s), 0.0f, rest);
             break;
-        case ColliderType::Polygon:
+        case SpawnPresetShape::Polygon:
             bodies.emplace_back(
-                1.3f,
+                mass,
                 worldPos,
-                PolygonCollider::makeRegular(5, 0.5f),
-                0.2f,
-                0.25f
+                PolygonCollider::makeRegular(
+                    std::clamp(cfg.polygonSides, 3, 8),
+                    0.52f * s
+                ),
+                0.0f,
+                rest
             );
             break;
-        case ColliderType::Capsule:
+        case SpawnPresetShape::Capsule:
             bodies.emplace_back(
-                1.2f,
+                mass,
                 worldPos,
-                CapsuleCollider(0.3f, 0.5f),
-                0.4f,
-                0.25f
+                CapsuleCollider(0.28f * s, 0.5f * s),
+                0.0f,
+                rest
             );
             break;
-        case ColliderType::Compound:
+        case SpawnPresetShape::CompoundL:
             bodies.emplace_back(
-                1.8f,
+                mass,
                 worldPos,
                 CompoundCollider({
-                    CompoundCollider::makeBox(0.55f, 0.18f, Vector2(0.0f, 0.0f)),
-                    CompoundCollider::makeBox(0.18f, 0.45f, Vector2(-0.37f, -0.5f))
+                    CompoundCollider::makeBox(0.55f * s, 0.18f * s, Vector2(0.0f, 0.0f)),
+                    CompoundCollider::makeBox(0.18f * s, 0.45f * s, Vector2(-0.37f * s, -0.5f * s))
                 }),
-                0.15f,
-                0.25f
+                0.0f,
+                rest
             );
             break;
-        case ColliderType::Circle:
+        case SpawnPresetShape::Platform:
+            bodies.emplace_back(
+                mass,
+                worldPos,
+                OBBCollider(2.2f * s, 0.22f),
+                0.0f,
+                rest
+            );
+            break;
+        case SpawnPresetShape::Circle:
         default:
-            bodies.emplace_back(1.0f, worldPos, 0.45f, 0.4f);
+            bodies.emplace_back(mass, worldPos, 0.45f * s, rest);
             bodies.back().getMaterial().setRollingResistance(0.02f);
             break;
         }
 
-        bodies.back().getMaterial().setStaticFriction(0.7f);
-        bodies.back().getMaterial().setDynamicFriction(0.5f);
-        bodies.back().setLinearDamping(0.05f);
-        bodies.back().setAngularDamping(0.25f);
-        world.addBody(&bodies.back());
+        RigidBody& created = bodies.back();
+        applySafeFriction(created, cfg.friction);
+        created.setLinearDamping(0.05f);
+        created.setAngularDamping(0.25f);
+        created.setBullet(cfg.isBullet);
+        created.setSensor(cfg.isSensor);
+        if (mass > 0.0f)
+        {
+            created.setVelocity(initialVelocity);
+            created.setAngularVelocity(cfg.initialSpin);
+        }
+        world.addBody(&created);
+        return &created;
+    }
+
+    RigidBody* duplicateBodyCopy(
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies,
+        const RigidBody& src
+    )
+    {
+        if (bodies.size() >= bodies.capacity())
+        {
+            return nullptr;
+        }
+
+        const float mass = src.getInverseMass() > 0.0f ? src.getMass() : 0.0f;
+        const Vector2 pos = src.getPosition() + Vector2(0.75f, -0.75f);
+        const float rest = src.getRestitution();
+        const float rot = src.getRotation();
+
+        switch (src.getColliderType())
+        {
+        case ColliderType::AABB:
+            bodies.emplace_back(mass, pos, src.getAABBCollider(), rest);
+            break;
+        case ColliderType::OBB:
+            bodies.emplace_back(mass, pos, src.getOBBCollider(), rot, rest);
+            break;
+        case ColliderType::Polygon:
+            bodies.emplace_back(mass, pos, src.getPolygonCollider(), rot, rest);
+            break;
+        case ColliderType::Capsule:
+            bodies.emplace_back(mass, pos, src.getCapsuleCollider(), rot, rest);
+            break;
+        case ColliderType::Compound:
+            bodies.emplace_back(mass, pos, src.getCompoundCollider(), rot, rest);
+            break;
+        case ColliderType::Circle:
+        default:
+            bodies.emplace_back(mass, pos, src.getCollider().getRadius(), rest);
+            break;
+        }
+
+        RigidBody& copy = bodies.back();
+        copy.getMaterial().setDynamicFriction(0.0f);
+        copy.getMaterial().setStaticFriction(src.getStaticFriction());
+        copy.getMaterial().setDynamicFriction(src.getDynamicFriction());
+        copy.getMaterial().setRollingResistance(src.getMaterial().getRollingResistance());
+        copy.setLinearDamping(src.getLinearDamping());
+        copy.setAngularDamping(src.getAngularDamping());
+        copy.setBullet(src.isBullet());
+        copy.setSensor(src.isSensor());
+        copy.setCollisionFilter(src.getCollisionFilter());
+        if (mass > 0.0f)
+        {
+            copy.setVelocity(src.getVelocity());
+            copy.setAngularVelocity(src.getAngularVelocity());
+        }
+        world.addBody(&copy);
+        return &copy;
+    }
+
+    struct ShockwaveFX
+    {
+        Vector2 center;
+        float age = 0.0f;
+        float duration = 0.45f;
+        float maxRadius = 4.5f;
+    };
+
+    void triggerRadialBlast(
+        std::vector<RigidBody>& bodies,
+        const std::unordered_set<const RigidBody*>& removedBodies,
+        std::vector<SoftBody>& softBodies,
+        std::vector<ShockwaveFX>& shockwaves,
+        const Vector2& origin,
+        float strength,
+        float radius
+    )
+    {
+        shockwaves.push_back(ShockwaveFX{ origin, 0.0f, 0.42f, radius });
+
+        const float radiusSq = radius * radius;
+        for (RigidBody& body : bodies)
+        {
+            if (removedBodies.contains(&body) || body.getInverseMass() <= 0.0f)
+            {
+                continue;
+            }
+            Vector2 delta = body.getPosition() - origin;
+            const float distSq = delta.squaredMagnitude();
+            if (distSq > radiusSq)
+            {
+                continue;
+            }
+            const float dist = std::sqrt(distSq);
+            const Vector2 dir = dist > 1e-4f ? (delta / dist) : Vector2(0.0f, -1.0f);
+            const float falloff = 1.0f - (dist / std::max(0.01f, radius));
+            const float impulseMag = strength * 0.28f * falloff;
+            body.setAwake(true);
+            body.setVelocity(body.getVelocity() + dir * (impulseMag * body.getInverseMass()));
+        }
+
+        for (SoftBody& sb : softBodies)
+        {
+            for (SoftBodyParticle& p : sb.getParticles())
+            {
+                if (p.inverseMass <= 0.0f)
+                {
+                    continue;
+                }
+                Vector2 delta = p.position - origin;
+                const float distSq = delta.squaredMagnitude();
+                if (distSq > radiusSq)
+                {
+                    continue;
+                }
+                const float dist = std::sqrt(distSq);
+                const Vector2 dir = dist > 1e-4f ? (delta / dist) : Vector2(0.0f, -1.0f);
+                const float falloff = 1.0f - (dist / std::max(0.01f, radius));
+                const float dv = strength * 0.03f * falloff;
+                p.previousPosition -= dir * dv;
+            }
+        }
+    }
+
+    void applyContinuousFieldForce(
+        std::vector<RigidBody>& bodies,
+        const std::unordered_set<const RigidBody*>& removedBodies,
+        const Vector2& origin,
+        float strength,
+        float radius,
+        bool vortexMode
+    )
+    {
+        const float radiusSq = radius * radius;
+        for (RigidBody& body : bodies)
+        {
+            if (removedBodies.contains(&body) || body.getInverseMass() <= 0.0f)
+            {
+                continue;
+            }
+            Vector2 toCenter = origin - body.getPosition();
+            const float distSq = toCenter.squaredMagnitude();
+            if (distSq > radiusSq)
+            {
+                continue;
+            }
+            const float dist = std::sqrt(distSq);
+            const Vector2 radial = dist > 1e-3f ? (toCenter / dist) : Vector2(0.0f, 0.0f);
+            const float falloff = 0.25f + 0.75f * (1.0f - dist / std::max(0.01f, radius));
+            body.setAwake(true);
+
+            if (vortexMode)
+            {
+                const Vector2 swirl(-radial.y, radial.x);
+                const Vector2 force =
+                    (radial * 0.85f + swirl * 0.75f) * (strength * falloff);
+                body.applyForce(force);
+            }
+            else
+            {
+                const Vector2 force = radial * (-strength * 1.15f * falloff);
+                body.applyForce(force);
+            }
+        }
+    }
+
+    void computeKineticEnergyBreakdown(
+        const std::vector<RigidBody>& bodies,
+        const std::unordered_set<const RigidBody*>& removedBodies,
+        float& outLinearKE,
+        float& outAngularKE
+    )
+    {
+        outLinearKE = 0.0f;
+        outAngularKE = 0.0f;
+        for (const RigidBody& body : bodies)
+        {
+            if (removedBodies.contains(&body) || body.getInverseMass() <= 0.0f)
+            {
+                continue;
+            }
+            outLinearKE +=
+                0.5f * body.getMass() * body.getVelocity().squaredMagnitude();
+            const float w = body.getAngularVelocity();
+            outAngularKE +=
+                0.5f * body.getMomentOfInertia() * w * w;
+        }
     }
 }
 
@@ -885,22 +1118,37 @@ int main()
 {
     try
     {
+        constexpr float kPixelsPerUnit = 46.0f;
         Renderer renderer(
-            "Custom Physics Engine - Circle, AABB, OBB, Polygon & Capsule Simulation",
-            1000,
-            700,
-            50.0f
+            "Custom Physics Engine - Studio Workbench",
+            EditorUI::kWindowWidth,
+            EditorUI::kWindowHeight,
+            kPixelsPerUnit
         );
+
+        const SDL_Rect canvasRect = EditorUI::getCanvasRect();
+        // Center the [1..19] x [0..12] meter chamber inside the right-hand canvas.
+        const float originScreenX =
+            static_cast<float>(canvasRect.x) +
+            (static_cast<float>(canvasRect.w) - 18.0f * kPixelsPerUnit) * 0.5f -
+            1.0f * kPixelsPerUnit;
+        const float originScreenY =
+            static_cast<float>(canvasRect.y) +
+            (static_cast<float>(canvasRect.h) - 12.0f * kPixelsPerUnit) * 0.5f;
+        renderer.setCameraOffset(Vector2(
+            -originScreenX / kPixelsPerUnit,
+            -originScreenY / kPixelsPerUnit
+        ));
 
         PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f, 0.2f, 0.8f, 0.6f);
         PlaneCollider leftWall(Vector2(1.0f, 0.0f), 1.0f, 0.2f, 0.8f, 0.6f);
         PlaneCollider rightWall(Vector2(-1.0f, 0.0f), -19.0f, 0.2f, 0.8f, 0.6f);
 
-        ScenePreset activePreset = ScenePreset::MixedSandbox;
-        bool ccdEnabled = true;
-        bool raycastLaserEnabled = false;
-        bool paused = false;
-        ColliderType spawnType = ColliderType::Circle;
+        EditorUI editorUI;
+        editorUI.init(renderer.getSDLRenderer());
+
+        EditorViewState viewState;
+        viewState.activeSceneIndex = static_cast<int>(ScenePreset::EmptySandbox);
 
         PhysicsWorld world;
         std::vector<RigidBody> bodies;
@@ -912,9 +1160,28 @@ int main()
         std::vector<GearJoint> gearJoints;
         std::vector<WheelJoint> wheelJoints;
         std::vector<SoftBody> softBodies;
+        std::unordered_set<const RigidBody*> removedBodies;
+        std::vector<ShockwaveFX> shockwaves;
 
         RigidBody mouseAnchor(0.0f, Vector2(0.0f, 0.0f), 0.05f);
+        RigidBody studioGroundAnchor(0.0f, Vector2(0.0f, 0.0f), 0.05f);
         std::unique_ptr<DistanceJoint> dragJoint;
+        RigidBody* selectedBody = nullptr;
+
+        RigidBody* pendingJointBodyA = nullptr;
+        Vector2 pendingJointAnchorA(0.0f, 0.0f);
+
+        bool isAimingLaunch = false;
+        Vector2 launchOriginWorld(0.0f, 0.0f);
+        Vector2 launchCurrentWorld(0.0f, 0.0f);
+        constexpr float kLaunchVelocityScale = 4.5f;
+
+        bool isMeasuringRay = false;
+        Vector2 measureStartWorld(0.0f, 0.0f);
+        Vector2 measureEndWorld(0.0f, 0.0f);
+
+        bool isFieldActive = false;
+        Vector2 fieldCursorWorld(0.0f, 0.0f);
 
         auto releaseDrag = [&]()
         {
@@ -925,15 +1192,47 @@ int main()
             }
         };
 
+        auto applyWorldBounds = [&]()
+        {
+            world.removePlane(&floor);
+            world.removePlane(&leftWall);
+            world.removePlane(&rightWall);
+            if (viewState.arenaBoundsEnabled)
+            {
+                world.addPlane(&floor);
+                world.addPlane(&leftWall);
+                world.addPlane(&rightWall);
+            }
+            world.wakeAllBodies();
+        };
+
+        auto applySolverSettings = [&]()
+        {
+            world.setContinuousCollisionEnabled(viewState.ccdEnabled);
+            world.setWarmStarting(viewState.warmStartingEnabled);
+            world.setSleepingEnabled(viewState.sleepingEnabled);
+            world.setSolverIterations(viewState.solverIterations);
+            world.setPositionIterations(viewState.positionIterations);
+        };
+
+        auto syncRendererOptions = [&]()
+        {
+            RenderOptions& opts = renderer.getOptions();
+            opts.drawContacts = viewState.drawContacts;
+            opts.drawBroadPhaseAABBs = viewState.drawBroadPhaseAABBs;
+            opts.drawVelocityVectors = viewState.drawVelocityVectors;
+            opts.drawCenterMarkers = viewState.drawCenterMarkers;
+            opts.highlightSleepingBodies = viewState.highlightSleepingBodies;
+        };
+
         auto syncWindowTitle = [&]()
         {
+            const ScenePreset preset = static_cast<ScenePreset>(viewState.activeSceneIndex);
             const std::string title =
-                std::string("Custom Physics Engine | [F") +
-                std::to_string(static_cast<int>(activePreset) + 1) +
-                "] " + getPresetName(activePreset) +
-                " | CCD: " + (ccdEnabled ? "ON" : "OFF") +
-                " | Spawn: " + getShapeName(spawnType) +
-                (paused ? " | PAUSED" : "");
+                std::string("Custom Physics Studio | ") +
+                getPresetName(preset) +
+                " | CCD: " + (viewState.ccdEnabled ? "ON" : "OFF") +
+                (viewState.paused ? " | PAUSED" : "");
             renderer.setWindowTitle(title);
         };
 
@@ -941,9 +1240,22 @@ int main()
         auto loadPreset = [&](ScenePreset preset)
         {
             releaseDrag();
-            activePreset = preset;
+            isAimingLaunch = false;
+            isMeasuringRay = false;
+            isFieldActive = false;
+            pendingJointBodyA = nullptr;
+            selectedBody = nullptr;
+            removedBodies.clear();
+            shockwaves.clear();
+
+            viewState.activeSceneIndex = static_cast<int>(preset);
+            if (preset != ScenePreset::EmptySandbox)
+            {
+                viewState.gravity = Vector2(0.0f, 9.8f);
+            }
+
             setupDemoScene(
-                activePreset,
+                preset,
                 world,
                 bodies,
                 distanceJoints,
@@ -957,18 +1269,42 @@ int main()
                 floor,
                 leftWall,
                 rightWall,
-                ccdEnabled
+                viewState.ccdEnabled,
+                viewState.gravity
             );
+            applyWorldBounds();
+            applySolverSettings();
             diagnosticTimer = 0.0f;
             syncWindowTitle();
-            std::cout << "\n[Preset F" << (static_cast<int>(activePreset) + 1)
-                      << "] " << getPresetName(activePreset) << "\n";
         };
 
-        loadPreset(ScenePreset::MixedSandbox);
+        auto deleteBody = [&](RigidBody* target)
+        {
+            if (target == nullptr)
+            {
+                return;
+            }
+            if (dragJoint && dragJoint->getBodyB() == target)
+            {
+                releaseDrag();
+            }
+            if (pendingJointBodyA == target)
+            {
+                pendingJointBodyA = nullptr;
+            }
+            world.removeBody(target);
+            removedBodies.insert(target);
+            if (selectedBody == target)
+            {
+                selectedBody = nullptr;
+            }
+        };
+
+        loadPreset(ScenePreset::EmptySandbox);
         printControls();
 
         Uint64 previousTime = SDL_GetPerformanceCounter();
+        float smoothedFps = 60.0f;
         bool running = true;
         SDL_Event event;
 
@@ -976,15 +1312,20 @@ int main()
         {
             while (SDL_PollEvent(&event))
             {
+                editorUI.handleEvent(event);
+
                 if (event.type == SDL_QUIT)
                 {
                     running = false;
                 }
                 else if (event.type == SDL_KEYDOWN)
                 {
-                    RenderOptions& opts = renderer.getOptions();
                     switch (event.key.keysym.sym)
                     {
+                    case SDLK_0:
+                    case SDLK_BACKQUOTE:
+                        loadPreset(ScenePreset::EmptySandbox);
+                        break;
                     case SDLK_F1:
                         loadPreset(ScenePreset::MixedSandbox);
                         break;
@@ -1003,32 +1344,28 @@ int main()
                     case SDLK_TAB:
                     {
                         const int nextIdx =
-                            (static_cast<int>(activePreset) + 1) %
+                            (viewState.activeSceneIndex + 1) %
                             static_cast<int>(ScenePreset::Count);
                         loadPreset(static_cast<ScenePreset>(nextIdx));
                         break;
                     }
                     case SDLK_SPACE:
-                        paused = !paused;
+                        viewState.paused = !viewState.paused;
                         syncWindowTitle();
                         break;
                     case SDLK_n:
-                        if (paused)
+                        if (viewState.paused)
                         {
                             world.update(1.0f / 60.0f);
-                            printDiagnostics(bodies, world.getLastStepStats());
                         }
                         break;
                     case SDLK_r:
-                        loadPreset(activePreset);
+                        loadPreset(static_cast<ScenePreset>(viewState.activeSceneIndex));
                         break;
                     case SDLK_t:
-                        ccdEnabled = !ccdEnabled;
-                        world.setContinuousCollisionEnabled(ccdEnabled);
+                        viewState.ccdEnabled = !viewState.ccdEnabled;
+                        applySolverSettings();
                         syncWindowTitle();
-                        std::cout << "\n[CCD] "
-                                  << (ccdEnabled ? "ENABLED" : "DISABLED")
-                                  << "\n";
                         break;
                     case SDLK_f:
                     {
@@ -1043,45 +1380,46 @@ int main()
                         break;
                     }
                     case SDLK_b:
-                        opts.drawBroadPhaseAABBs = !opts.drawBroadPhaseAABBs;
+                        viewState.drawBroadPhaseAABBs = !viewState.drawBroadPhaseAABBs;
                         break;
                     case SDLK_v:
-                        opts.drawVelocityVectors = !opts.drawVelocityVectors;
+                        viewState.drawVelocityVectors = !viewState.drawVelocityVectors;
                         break;
                     case SDLK_c:
-                        opts.drawCenterMarkers = !opts.drawCenterMarkers;
+                        viewState.drawCenterMarkers = !viewState.drawCenterMarkers;
                         break;
                     case SDLK_s:
-                        opts.highlightSleepingBodies = !opts.highlightSleepingBodies;
+                        viewState.highlightSleepingBodies = !viewState.highlightSleepingBodies;
                         break;
                     case SDLK_k:
-                        opts.drawContacts = !opts.drawContacts;
+                        viewState.drawContacts = !viewState.drawContacts;
                         break;
                     case SDLK_l:
-                        raycastLaserEnabled = !raycastLaserEnabled;
-                        std::cout << "\n[Raycast Laser] "
-                                  << (raycastLaserEnabled ? "ON" : "OFF")
-                                  << "\n";
+                        viewState.raycastLaserEnabled = !viewState.raycastLaserEnabled;
                         break;
                     case SDLK_1:
-                        spawnType = ColliderType::Circle;
-                        syncWindowTitle();
+                        viewState.spawn.shape = SpawnPresetShape::Circle;
                         break;
                     case SDLK_2:
-                        spawnType = ColliderType::OBB;
-                        syncWindowTitle();
+                        viewState.spawn.shape = SpawnPresetShape::BoxOBB;
                         break;
                     case SDLK_3:
-                        spawnType = ColliderType::Polygon;
-                        syncWindowTitle();
+                        viewState.spawn.shape = SpawnPresetShape::Polygon;
                         break;
                     case SDLK_4:
-                        spawnType = ColliderType::Capsule;
-                        syncWindowTitle();
+                        viewState.spawn.shape = SpawnPresetShape::Capsule;
                         break;
                     case SDLK_5:
-                        spawnType = ColliderType::Compound;
-                        syncWindowTitle();
+                        viewState.spawn.shape = SpawnPresetShape::CompoundL;
+                        break;
+                    case SDLK_DELETE:
+                    case SDLK_BACKSPACE:
+                        deleteBody(selectedBody);
+                        break;
+                    case SDLK_ESCAPE:
+                        pendingJointBodyA = nullptr;
+                        isAimingLaunch = false;
+                        isMeasuringRay = false;
                         break;
                     default:
                         break;
@@ -1089,34 +1427,9 @@ int main()
                 }
                 else if (event.type == SDL_MOUSEBUTTONDOWN)
                 {
-                    if (event.button.button == SDL_BUTTON_LEFT &&
-                        event.button.y >= 656 &&
-                        event.button.y <= 674)
+                    if (editorUI.isPointerOverUI(event.button.x, event.button.y))
                     {
-                        const int relX = event.button.x - 24;
-                        if (relX >= 0)
-                        {
-                            const int pillIndex = relX / 42;
-                            const int pillOffset = relX % 42;
-                            if (pillIndex >= 0 &&
-                                pillIndex < static_cast<int>(ScenePreset::Count) &&
-                                pillOffset <= 34)
-                            {
-                                loadPreset(static_cast<ScenePreset>(pillIndex));
-                                continue;
-                            }
-                        }
-
-                        const int ccdStartX =
-                            24 + static_cast<int>(ScenePreset::Count) * 42 + 16;
-                        if (event.button.x >= ccdStartX &&
-                            event.button.x <= ccdStartX + 22)
-                        {
-                            ccdEnabled = !ccdEnabled;
-                            world.setContinuousCollisionEnabled(ccdEnabled);
-                            syncWindowTitle();
-                            continue;
-                        }
+                        continue;
                     }
 
                     const Vector2 worldPos = renderer.screenToWorld(
@@ -1124,50 +1437,305 @@ int main()
                         event.button.y
                     );
 
-                    if (event.button.button == SDL_BUTTON_LEFT)
+                    if (event.button.button == SDL_BUTTON_RIGHT)
                     {
-                        RigidBody* pickedBody = world.findBodyAtPoint(worldPos);
-                        if (pickedBody != nullptr)
-                        {
-                            releaseDrag();
-                            mouseAnchor.setPosition(worldPos);
-                            pickedBody->setAwake(true);
-
-                            dragJoint = std::make_unique<DistanceJoint>(
-                                &mouseAnchor,
-                                pickedBody,
-                                worldPos,
-                                worldPos,
-                                4.5f,
-                                0.7f,
-                                true
-                            );
-                            dragJoint->setRestLength(0.0f);
-                            world.addDistanceJoint(dragJoint.get());
-                        }
-                        else
-                        {
-                            spawnShapeAt(world, bodies, spawnType, worldPos);
-                        }
+                        selectedBody = spawnConfiguredBody(
+                            world,
+                            bodies,
+                            viewState.spawn,
+                            worldPos
+                        );
                     }
-                    else if (event.button.button == SDL_BUTTON_RIGHT)
+                    else if (event.button.button == SDL_BUTTON_LEFT)
                     {
-                        spawnShapeAt(world, bodies, spawnType, worldPos);
+                        if (viewState.activeTool == WorkbenchTool::Drag)
+                        {
+                            RigidBody* picked = world.findBodyAtPoint(worldPos, false);
+                            if (picked != nullptr)
+                            {
+                                releaseDrag();
+                                selectedBody = picked;
+                                mouseAnchor.setPosition(worldPos);
+                                picked->setAwake(true);
+
+                                dragJoint = std::make_unique<DistanceJoint>(
+                                    &mouseAnchor,
+                                    picked,
+                                    worldPos,
+                                    worldPos,
+                                    4.5f,
+                                    0.7f,
+                                    true
+                                );
+                                dragJoint->setRestLength(0.0f);
+                                world.addDistanceJoint(dragJoint.get());
+                            }
+                            else
+                            {
+                                RigidBody* inspected = world.findBodyAtPoint(worldPos, true);
+                                if (inspected != nullptr)
+                                {
+                                    selectedBody = inspected;
+                                }
+                                else
+                                {
+                                    selectedBody = spawnConfiguredBody(
+                                        world,
+                                        bodies,
+                                        viewState.spawn,
+                                        worldPos
+                                    );
+                                }
+                            }
+                        }
+                        else if (viewState.activeTool == WorkbenchTool::Spawn)
+                        {
+                            selectedBody = spawnConfiguredBody(
+                                world,
+                                bodies,
+                                viewState.spawn,
+                                worldPos
+                            );
+                        }
+                        else if (viewState.activeTool == WorkbenchTool::Launch)
+                        {
+                            isAimingLaunch = true;
+                            launchOriginWorld = worldPos;
+                            launchCurrentWorld = worldPos;
+                        }
+                        else if (viewState.activeTool == WorkbenchTool::Measure)
+                        {
+                            isMeasuringRay = true;
+                            measureStartWorld = worldPos;
+                            measureEndWorld = worldPos;
+                        }
+                        else if (viewState.activeTool == WorkbenchTool::Blast)
+                        {
+                            triggerRadialBlast(
+                                bodies,
+                                removedBodies,
+                                softBodies,
+                                shockwaves,
+                                worldPos,
+                                viewState.forceField.strength,
+                                viewState.forceField.radius
+                            );
+                        }
+                        else if (viewState.activeTool == WorkbenchTool::Vortex ||
+                                 viewState.activeTool == WorkbenchTool::Repel)
+                        {
+                            isFieldActive = true;
+                            fieldCursorWorld = worldPos;
+                        }
+                        else if (viewState.activeTool == WorkbenchTool::BuildJoint)
+                        {
+                            RigidBody* hitBody = world.findBodyAtPoint(worldPos, true);
+                            const JointBuildConfig& jcfg = viewState.jointBuild;
+
+                            if (jcfg.type == JointBuildType::PinWorld)
+                            {
+                                if (hitBody != nullptr &&
+                                    hitBody->getInverseMass() > 0.0f &&
+                                    revoluteJoints.size() < revoluteJoints.capacity())
+                                {
+                                    revoluteJoints.emplace_back(
+                                        &studioGroundAnchor,
+                                        hitBody,
+                                        worldPos,
+                                        false
+                                    );
+                                    if (jcfg.enableMotor)
+                                    {
+                                        revoluteJoints.back().enableMotor(true);
+                                        revoluteJoints.back().setMotorSpeed(jcfg.motorSpeed);
+                                        revoluteJoints.back().setMaxMotorTorque(25.0f);
+                                    }
+                                    world.addRevoluteJoint(&revoluteJoints.back());
+                                    hitBody->setAwake(true);
+                                    selectedBody = hitBody;
+                                }
+                            }
+                            else if (pendingJointBodyA == nullptr)
+                            {
+                                if (hitBody != nullptr)
+                                {
+                                    pendingJointBodyA = hitBody;
+                                    pendingJointAnchorA = worldPos;
+                                    selectedBody = hitBody;
+                                }
+                            }
+                            else
+                            {
+                                RigidBody* bodyB = (hitBody != nullptr) ? hitBody : &studioGroundAnchor;
+                                if (bodyB != pendingJointBodyA)
+                                {
+                                    const Vector2 midAnchor = (pendingJointAnchorA + worldPos) * 0.5f;
+                                    switch (jcfg.type)
+                                    {
+                                    case JointBuildType::Revolute:
+                                        if (revoluteJoints.size() < revoluteJoints.capacity())
+                                        {
+                                            revoluteJoints.emplace_back(
+                                                pendingJointBodyA,
+                                                bodyB,
+                                                midAnchor,
+                                                jcfg.collideConnected
+                                            );
+                                            if (jcfg.enableMotor)
+                                            {
+                                                revoluteJoints.back().enableMotor(true);
+                                                revoluteJoints.back().setMotorSpeed(jcfg.motorSpeed);
+                                                revoluteJoints.back().setMaxMotorTorque(25.0f);
+                                            }
+                                            world.addRevoluteJoint(&revoluteJoints.back());
+                                        }
+                                        break;
+                                    case JointBuildType::Weld:
+                                        if (weldJoints.size() < weldJoints.capacity())
+                                        {
+                                            weldJoints.emplace_back(
+                                                pendingJointBodyA,
+                                                bodyB,
+                                                midAnchor,
+                                                jcfg.frequencyHz,
+                                                0.7f,
+                                                jcfg.collideConnected
+                                            );
+                                            world.addWeldJoint(&weldJoints.back());
+                                        }
+                                        break;
+                                    case JointBuildType::Prismatic:
+                                        if (prismaticJoints.size() < prismaticJoints.capacity())
+                                        {
+                                            Vector2 axis = worldPos - pendingJointAnchorA;
+                                            axis = axis.squaredMagnitude() > 1e-4f
+                                                ? axis.normalized()
+                                                : Vector2(0.0f, 1.0f);
+                                            prismaticJoints.emplace_back(
+                                                pendingJointBodyA,
+                                                bodyB,
+                                                midAnchor,
+                                                axis,
+                                                jcfg.collideConnected
+                                            );
+                                            if (jcfg.enableMotor)
+                                            {
+                                                prismaticJoints.back().enableMotor(true);
+                                                prismaticJoints.back().setMotorSpeed(jcfg.motorSpeed);
+                                                prismaticJoints.back().setMaxMotorForce(40.0f);
+                                            }
+                                            world.addPrismaticJoint(&prismaticJoints.back());
+                                        }
+                                        break;
+                                    case JointBuildType::Wheel:
+                                        if (wheelJoints.size() < wheelJoints.capacity())
+                                        {
+                                            Vector2 axis = worldPos - pendingJointAnchorA;
+                                            axis = axis.squaredMagnitude() > 1e-4f
+                                                ? axis.normalized()
+                                                : Vector2(0.0f, 1.0f);
+                                            wheelJoints.emplace_back(
+                                                pendingJointBodyA,
+                                                bodyB,
+                                                worldPos,
+                                                axis,
+                                                jcfg.frequencyHz > 0.1f ? jcfg.frequencyHz : 4.0f,
+                                                0.7f,
+                                                jcfg.collideConnected
+                                            );
+                                            if (jcfg.enableMotor)
+                                            {
+                                                wheelJoints.back().enableMotor(true);
+                                                wheelJoints.back().setMotorSpeed(jcfg.motorSpeed);
+                                                wheelJoints.back().setMaxMotorTorque(30.0f);
+                                            }
+                                            world.addWheelJoint(&wheelJoints.back());
+                                        }
+                                        break;
+                                    case JointBuildType::Distance:
+                                    default:
+                                        if (distanceJoints.size() < distanceJoints.capacity())
+                                        {
+                                            distanceJoints.emplace_back(
+                                                pendingJointBodyA,
+                                                bodyB,
+                                                pendingJointAnchorA,
+                                                worldPos,
+                                                jcfg.frequencyHz,
+                                                0.65f,
+                                                jcfg.collideConnected
+                                            );
+                                            world.addDistanceJoint(&distanceJoints.back());
+                                        }
+                                        break;
+                                    }
+
+                                    pendingJointBodyA->setAwake(true);
+                                    if (bodyB != &studioGroundAnchor)
+                                    {
+                                        bodyB->setAwake(true);
+                                    }
+                                    pendingJointBodyA = nullptr;
+                                }
+                            }
+                        }
+                        else if (viewState.activeTool == WorkbenchTool::Inspect)
+                        {
+                            selectedBody = world.findBodyAtPoint(worldPos, true);
+                        }
                     }
                 }
-                else if (event.type == SDL_MOUSEMOTION && dragJoint)
+                else if (event.type == SDL_MOUSEMOTION)
                 {
                     const Vector2 worldPos = renderer.screenToWorld(
                         event.motion.x,
                         event.motion.y
                     );
-                    mouseAnchor.setPosition(worldPos);
-                    dragJoint->getBodyB()->setAwake(true);
+                    if (dragJoint)
+                    {
+                        mouseAnchor.setPosition(worldPos);
+                        dragJoint->getBodyB()->setAwake(true);
+                    }
+                    if (isAimingLaunch)
+                    {
+                        launchCurrentWorld = worldPos;
+                    }
+                    if (isMeasuringRay)
+                    {
+                        measureEndWorld = worldPos;
+                    }
+                    if (isFieldActive)
+                    {
+                        fieldCursorWorld = worldPos;
+                    }
                 }
                 else if (event.type == SDL_MOUSEBUTTONUP &&
                          event.button.button == SDL_BUTTON_LEFT)
                 {
                     releaseDrag();
+                    isFieldActive = false;
+                    if (isAimingLaunch)
+                    {
+                        isAimingLaunch = false;
+                        Vector2 launchVel =
+                            (launchOriginWorld - launchCurrentWorld) * kLaunchVelocityScale;
+                        const float speed = launchVel.magnitude();
+                        if (speed > 120.0f)
+                        {
+                            launchVel = launchVel * (120.0f / speed);
+                        }
+                        selectedBody = spawnConfiguredBody(
+                            world,
+                            bodies,
+                            viewState.spawn,
+                            launchOriginWorld,
+                            launchVel
+                        );
+                    }
+                    if (isMeasuringRay)
+                    {
+                        isMeasuringRay = false;
+                    }
                 }
             }
 
@@ -1177,14 +1745,40 @@ int main()
             ) / SDL_GetPerformanceFrequency();
             previousTime = currentTime;
 
+            if (deltaTime > 1e-4f)
+            {
+                const float instFps = 1.0f / deltaTime;
+                smoothedFps = smoothedFps * 0.92f + std::min(instFps, 240.0f) * 0.08f;
+            }
             if (deltaTime > 0.05f)
             {
                 deltaTime = 0.05f;
             }
 
-            if (!paused)
+            for (ShockwaveFX& fx : shockwaves)
             {
-                // Apply a subtle upward air-current force to any body inside a sensor trigger.
+                fx.age += deltaTime;
+            }
+            std::erase_if(
+                shockwaves,
+                [](const ShockwaveFX& fx) { return fx.age >= fx.duration; }
+            );
+
+            if (!viewState.paused)
+            {
+                if (isFieldActive)
+                {
+                    applyContinuousFieldForce(
+                        bodies,
+                        removedBodies,
+                        fieldCursorWorld,
+                        viewState.forceField.strength,
+                        viewState.forceField.radius,
+                        viewState.activeTool == WorkbenchTool::Vortex
+                    );
+                }
+
+                // Apply upward air-current force to bodies inside a sensor trigger.
                 for (const auto& overlap : world.getActiveSensorOverlaps())
                 {
                     if (overlap.other != nullptr &&
@@ -1196,23 +1790,57 @@ int main()
                     }
                 }
 
-                world.step(deltaTime);
+                world.step(deltaTime * std::clamp(viewState.timeScale, 0.05f, 2.5f));
 
                 diagnosticTimer += deltaTime;
                 if (diagnosticTimer >= 1.0f)
                 {
                     diagnosticTimer = 0.0f;
-                    printDiagnostics(bodies, world.getLastStepStats());
+                    if (!bodies.empty() && bodies.size() > removedBodies.size())
+                    {
+                        printDiagnostics(bodies, world.getLastStepStats());
+                    }
                 }
             }
 
-            renderer.beginFrame();
-            renderer.drawPlane(floor);
-            renderer.drawPlane(leftWall);
-            renderer.drawPlane(rightWall);
+            syncRendererOptions();
 
+            renderer.beginFrame(17, 20, 26);
+
+            // Clip physics world rendering strictly to the right-hand canvas.
+            renderer.setViewportClip(&canvasRect);
+
+            if (viewState.showGrid)
+            {
+                renderer.drawWorldGrid(canvasRect, 0.5f, 1.0f);
+            }
+
+            if (viewState.arenaBoundsEnabled)
+            {
+                const Vector2 roomTopLeft = renderer.worldToScreen(Vector2(1.0f, 0.0f));
+                const Vector2 roomBottomRight = renderer.worldToScreen(Vector2(19.0f, 12.0f));
+                const SDL_Rect arenaRect{
+                    static_cast<int>(roomTopLeft.x),
+                    static_cast<int>(roomTopLeft.y),
+                    static_cast<int>(roomBottomRight.x - roomTopLeft.x),
+                    static_cast<int>(roomBottomRight.y - roomTopLeft.y)
+                };
+                SDL_SetRenderDrawColor(renderer.getSDLRenderer(), 52, 60, 76, 255);
+                SDL_RenderDrawRect(renderer.getSDLRenderer(), &arenaRect);
+
+                renderer.drawPlane(floor);
+                renderer.drawPlane(leftWall);
+                renderer.drawPlane(rightWall);
+            }
+
+            std::size_t activeBodyCount = 0;
             for (const RigidBody& body : bodies)
             {
+                if (removedBodies.contains(&body))
+                {
+                    continue;
+                }
+                ++activeBodyCount;
                 renderer.drawBody(body);
             }
 
@@ -1221,42 +1849,53 @@ int main()
                 renderer.drawSoftBody(sb);
             }
 
+            auto isJointActive = [&](const auto& joint)
+            {
+                return !removedBodies.contains(joint.getBodyA()) &&
+                       !removedBodies.contains(joint.getBodyB());
+            };
+
             for (const DistanceJoint& joint : distanceJoints)
             {
-                renderer.drawDistanceJoint(joint);
+                if (isJointActive(joint)) renderer.drawDistanceJoint(joint);
             }
-
             for (const RevoluteJoint& joint : revoluteJoints)
             {
-                renderer.drawRevoluteJoint(joint);
+                if (isJointActive(joint)) renderer.drawRevoluteJoint(joint);
             }
-
             for (const WeldJoint& joint : weldJoints)
             {
-                renderer.drawWeldJoint(joint);
+                if (isJointActive(joint)) renderer.drawWeldJoint(joint);
             }
-
             for (const PrismaticJoint& joint : prismaticJoints)
             {
-                renderer.drawPrismaticJoint(joint);
+                if (isJointActive(joint)) renderer.drawPrismaticJoint(joint);
             }
-
             for (const PulleyJoint& joint : pulleyJoints)
             {
-                renderer.drawPulleyJoint(joint);
+                if (isJointActive(joint)) renderer.drawPulleyJoint(joint);
             }
-
             for (const GearJoint& joint : gearJoints)
             {
-                renderer.drawGearJoint(joint);
+                const auto connected = joint.getConnectedBodies();
+                const bool ok = std::none_of(
+                    connected.begin(),
+                    connected.end(),
+                    [&](RigidBody* b) { return removedBodies.contains(b); }
+                );
+                if (ok) renderer.drawGearJoint(joint);
             }
-
             for (const WheelJoint& joint : wheelJoints)
             {
-                renderer.drawWheelJoint(joint);
+                if (isJointActive(joint)) renderer.drawWheelJoint(joint);
             }
 
             renderer.drawContactGizmos(world.getLastContactDebugInfo());
+
+            if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
+            {
+                renderer.drawSelectionHighlight(*selectedBody);
+            }
 
             if (dragJoint)
             {
@@ -1266,7 +1905,98 @@ int main()
                 );
             }
 
-            if (raycastLaserEnabled)
+            if (pendingJointBodyA != nullptr)
+            {
+                int mx = 0;
+                int my = 0;
+                SDL_GetMouseState(&mx, &my);
+                const Vector2 cursorWorld = renderer.screenToWorld(mx, my);
+                renderer.drawLineWorld(
+                    pendingJointAnchorA,
+                    cursorWorld,
+                    SDL_Color{ 80, 225, 235, 220 }
+                );
+            }
+
+            for (const ShockwaveFX& fx : shockwaves)
+            {
+                const float progress = std::clamp(fx.age / fx.duration, 0.0f, 1.0f);
+                renderer.drawShockwaveRing(
+                    fx.center,
+                    fx.maxRadius * progress,
+                    1.0f - progress
+                );
+            }
+
+            if (viewState.activeTool == WorkbenchTool::Blast ||
+                viewState.activeTool == WorkbenchTool::Vortex ||
+                viewState.activeTool == WorkbenchTool::Repel)
+            {
+                int mx = 0;
+                int my = 0;
+                SDL_GetMouseState(&mx, &my);
+                if (!editorUI.isPointerOverUI(mx, my))
+                {
+                    const Vector2 cw = renderer.screenToWorld(mx, my);
+                    renderer.drawFieldCursor(
+                        cw,
+                        viewState.forceField.radius,
+                        viewState.activeTool == WorkbenchTool::Vortex
+                    );
+                }
+            }
+
+            if (isAimingLaunch)
+            {
+                Vector2 previewVel =
+                    (launchOriginWorld - launchCurrentWorld) * kLaunchVelocityScale;
+                const float speed = previewVel.magnitude();
+                if (speed > 120.0f)
+                {
+                    previewVel = previewVel * (120.0f / speed);
+                }
+                renderer.drawLaunchTrajectory(
+                    launchOriginWorld,
+                    previewVel,
+                    viewState.gravity
+                );
+                renderer.drawLaunchPreview(launchOriginWorld, previewVel);
+
+                std::ostringstream oss;
+                oss << std::fixed << std::setprecision(1) << previewVel.magnitude() << " m/s";
+                const Vector2 sCursor = renderer.worldToScreen(launchCurrentWorld);
+                editorUI.getTextRenderer().drawText(
+                    static_cast<int>(sCursor.x) + 12,
+                    static_cast<int>(sCursor.y) - 18,
+                    oss.str(),
+                    SDL_Color{ 255, 220, 100, 255 },
+                    TextStyle::Mono
+                );
+            }
+
+            if (isMeasuringRay)
+            {
+                const RaycastHit hit = world.raycast(measureStartWorld, measureEndWorld);
+                renderer.drawRaycast(measureStartWorld, measureEndWorld, hit);
+                const float span = (measureEndWorld - measureStartWorld).magnitude();
+                std::ostringstream oss;
+                oss << std::fixed << std::setprecision(2) << "L=" << span << "m";
+                if (hit.hit)
+                {
+                    const float hitDist = (hit.point - measureStartWorld).magnitude();
+                    oss << "  Hit=" << hitDist << "m";
+                }
+                const Vector2 sCursor = renderer.worldToScreen(measureEndWorld);
+                editorUI.getTextRenderer().drawText(
+                    static_cast<int>(sCursor.x) + 12,
+                    static_cast<int>(sCursor.y) - 18,
+                    oss.str(),
+                    SDL_Color{ 95, 235, 210, 255 },
+                    TextStyle::Mono
+                );
+            }
+
+            if (viewState.raycastLaserEnabled)
             {
                 int mx = 0;
                 int my = 0;
@@ -1282,17 +2012,176 @@ int main()
                 renderer.drawRaycast(rayOrigin, rayEnd, hit);
             }
 
-            renderer.drawStatusOverlay(
-                static_cast<int>(activePreset),
-                static_cast<int>(ScenePreset::Count),
-                ccdEnabled,
-                paused,
-                spawnType
+            if (activeBodyCount == 0 && softBodies.empty())
+            {
+                editorUI.drawEmptyCanvasHint(renderer.getSDLRenderer());
+            }
+
+            // Restore full-window clip before drawing Top Bar & Left Studio Panel.
+            renderer.setViewportClip(nullptr);
+
+            float linearKE = 0.0f;
+            float angularKE = 0.0f;
+            computeKineticEnergyBreakdown(bodies, removedBodies, linearKE, angularKE);
+
+            const EditorActions actions = editorUI.render(
+                renderer.getSDLRenderer(),
+                viewState,
+                selectedBody,
+                pendingJointBodyA != nullptr,
+                world.getLastStepStats(),
+                linearKE,
+                angularKE,
+                activeBodyCount,
+                softBodies.size(),
+                smoothedFps
             );
 
+            if (actions.requestedSceneIndex >= 0 &&
+                actions.requestedSceneIndex < static_cast<int>(ScenePreset::Count))
+            {
+                loadPreset(static_cast<ScenePreset>(actions.requestedSceneIndex));
+            }
+            if (actions.togglePause)
+            {
+                viewState.paused = !viewState.paused;
+                syncWindowTitle();
+            }
+            if (actions.stepFrame && viewState.paused)
+            {
+                world.update(1.0f / 60.0f);
+            }
+            if (actions.resetScene)
+            {
+                loadPreset(static_cast<ScenePreset>(viewState.activeSceneIndex));
+            }
+            if (actions.clearScene)
+            {
+                loadPreset(ScenePreset::EmptySandbox);
+            }
+            if (actions.gravityChanged)
+            {
+                world.setGravity(viewState.gravity);
+                world.wakeAllBodies();
+                syncWindowTitle();
+            }
+            if (actions.solverConfigChanged)
+            {
+                applySolverSettings();
+                syncWindowTitle();
+            }
+            if (actions.boundsChanged)
+            {
+                applyWorldBounds();
+            }
+            if (actions.wakeAllBodies)
+            {
+                world.wakeAllBodies();
+            }
+            if (actions.cancelPendingJoint)
+            {
+                pendingJointBodyA = nullptr;
+            }
+            if (actions.spawnSoftRing && softBodies.size() < softBodies.capacity())
+            {
+                softBodies.push_back(SoftBody::makeSquishyRing(
+                    Vector2(10.0f, 4.5f),
+                    0.85f * std::clamp(viewState.spawn.scale, 0.5f, 1.5f),
+                    14,
+                    std::max(0.5f, viewState.spawn.mass),
+                    1.05f,
+                    0.88f,
+                    0.82f,
+                    0.06f
+                ));
+                softBodies.back().setRestitution(viewState.spawn.restitution);
+                world.addSoftBody(&softBodies.back());
+            }
+            if (actions.spawnCloth && softBodies.size() < softBodies.capacity())
+            {
+                softBodies.push_back(SoftBody::makeClothGrid(
+                    Vector2(7.0f, 3.2f),
+                    4,
+                    10,
+                    0.55f,
+                    0.4f,
+                    1.2f,
+                    true,
+                    0.06f,
+                    0.92f
+                ));
+                softBodies.back().setRestitution(0.3f);
+                world.addSoftBody(&softBodies.back());
+            }
+            if (actions.spawnRope && softBodies.size() < softBodies.capacity())
+            {
+                softBodies.push_back(SoftBody::makeRope(
+                    Vector2(5.2f, 2.2f),
+                    Vector2(8.8f, 2.8f),
+                    10,
+                    0.8f,
+                    true,
+                    0.06f,
+                    0.98f
+                ));
+                world.addSoftBody(&softBodies.back());
+            }
+            if (actions.spawnTower)
+            {
+                SpawnConfig crateCfg = viewState.spawn;
+                crateCfg.shape = SpawnPresetShape::BoxOBB;
+                crateCfg.isStatic = false;
+                for (int i = 0; i < 4; ++i)
+                {
+                    selectedBody = spawnConfiguredBody(
+                        world,
+                        bodies,
+                        crateCfg,
+                        Vector2(10.0f, 11.4f - static_cast<float>(i) * (0.75f * crateCfg.scale))
+                    );
+                }
+            }
+            if (actions.zeroSelectedVelocity && selectedBody != nullptr)
+            {
+                selectedBody->setVelocity(Vector2(0.0f, 0.0f));
+                selectedBody->setAngularVelocity(0.0f);
+                selectedBody->setAwake(true);
+            }
+            if (actions.nudgeSelectedUp && selectedBody != nullptr && selectedBody->getInverseMass() > 0.0f)
+            {
+                selectedBody->setVelocity(selectedBody->getVelocity() + Vector2(0.0f, -10.0f));
+                selectedBody->setAwake(true);
+            }
+            if (actions.duplicateSelectedBody && selectedBody != nullptr)
+            {
+                selectedBody = duplicateBodyCopy(world, bodies, *selectedBody);
+            }
+            if (actions.selectLatestBody)
+            {
+                for (auto it = bodies.rbegin(); it != bodies.rend(); ++it)
+                {
+                    if (!removedBodies.contains(&(*it)))
+                    {
+                        selectedBody = &(*it);
+                        break;
+                    }
+                }
+            }
+            if (actions.toggleSelectedSleep && selectedBody != nullptr)
+            {
+                selectedBody->setAwake(!selectedBody->isAwake());
+            }
+            if (actions.deleteSelectedBody)
+            {
+                deleteBody(selectedBody);
+            }
+
+            editorUI.endFrame();
             renderer.endFrame();
             SDL_Delay(1);
         }
+
+        editorUI.shutdown();
     }
     catch (const std::exception& error)
     {

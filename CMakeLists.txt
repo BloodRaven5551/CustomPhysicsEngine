@@ -34,6 +34,8 @@ add_executable(CustomPhysicsEngine
     src/Collision/CompoundCollider.cpp
     src/Collision/PolygonCollider.cpp
     src/Physics/PhysicsDiagnostics.cpp
+    src/Renderer/TextRenderer.cpp
+    src/Renderer/EditorUI.cpp
     src/Renderer/Renderer.cpp
 )
 
@@ -48,6 +50,12 @@ target_compile_definitions(CustomPhysicsEngine
 target_link_libraries(CustomPhysicsEngine
     PRIVATE SDL2::SDL2
 )
+
+if(WIN32)
+    target_link_libraries(CustomPhysicsEngine
+        PRIVATE gdi32
+    )
+endif()
 
 # Testing
 
