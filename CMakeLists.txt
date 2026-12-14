@@ -47,14 +47,44 @@ target_compile_definitions(CustomPhysicsEngine
     PRIVATE SDL_MAIN_HANDLED
 )
 
-target_link_libraries(CustomPhysicsEngine
-    PRIVATE SDL2::SDL2
-)
+option(CUSTOM_PHYSICS_STATIC_RUNTIME "Statically link C/C++ standard runtime libraries on MinGW" OFF)
+option(CUSTOM_PHYSICS_WIN32_GUI "Build CustomPhysicsEngine as a Windows GUI app without a console window" OFF)
+option(CUSTOM_PHYSICS_SINGLE_EXE "Statically link SDL2 and C/C++ runtime into one self-contained executable" OFF)
+
+if(CUSTOM_PHYSICS_SINGLE_EXE AND TARGET SDL2::SDL2-static)
+    target_link_libraries(CustomPhysicsEngine
+        PRIVATE SDL2::SDL2-static
+    )
+else()
+    target_link_libraries(CustomPhysicsEngine
+        PRIVATE SDL2::SDL2
+    )
+endif()
 
 if(WIN32)
     target_link_libraries(CustomPhysicsEngine
         PRIVATE gdi32
     )
+    if(CUSTOM_PHYSICS_WIN32_GUI)
+        set_target_properties(CustomPhysicsEngine PROPERTIES
+            WIN32_EXECUTABLE TRUE
+        )
+    endif()
+endif()
+
+if(MINGW)
+    if(CUSTOM_PHYSICS_SINGLE_EXE)
+        target_link_options(CustomPhysicsEngine PRIVATE
+            -static
+            -static-libgcc
+            -static-libstdc++
+        )
+    elseif(CUSTOM_PHYSICS_STATIC_RUNTIME)
+        target_link_options(CustomPhysicsEngine PRIVATE
+            -static-libgcc
+            -static-libstdc++
+        )
+    endif()
 endif()
 
 # Testing

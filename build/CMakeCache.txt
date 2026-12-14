@@ -244,6 +244,17 @@ CMAKE_TAPI:FILEPATH=CMAKE_TAPI-NOTFOUND
 // Studio IDE projects all commands are done without /nologo.
 CMAKE_VERBOSE_MAKEFILE:BOOL=FALSE
 
+//Statically link SDL2 and C/C++ runtime into one self-contained
+// executable
+CUSTOM_PHYSICS_SINGLE_EXE:BOOL=OFF
+
+//Statically link C/C++ standard runtime libraries on MinGW
+CUSTOM_PHYSICS_STATIC_RUNTIME:BOOL=OFF
+
+//Build CustomPhysicsEngine as a Windows GUI app without a console
+// window
+CUSTOM_PHYSICS_WIN32_GUI:BOOL=OFF
+
 //Value Computed by CMake
 CustomPhysicsEngine_BINARY_DIR:STATIC=E:/CustomPhysicsEngine/build
 

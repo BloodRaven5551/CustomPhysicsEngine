@@ -2186,6 +2186,12 @@ int main()
     catch (const std::exception& error)
     {
         std::cerr << error.what() << std::endl;
+        SDL_ShowSimpleMessageBox(
+            SDL_MESSAGEBOX_ERROR,
+            "Custom Physics Studio Error",
+            error.what(),
+            nullptr
+        );
         return 1;
     }
 

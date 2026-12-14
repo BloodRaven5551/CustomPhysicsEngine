@@ -1,0 +1,10 @@
+# Build and distribution artifacts
+build/
+build-release/
+dist/
+*.zip
+
+# IDE and local files
+.vscode/
+.vs/
+CMakeUserPresets.json
