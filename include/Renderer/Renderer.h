@@ -77,6 +77,15 @@ public:
     ) const;
     void endFrame() const;
 
+    void setWindowTitle(const std::string& title) const;
+    void drawStatusOverlay(
+        int activePresetIndex,
+        int presetCount,
+        bool ccdEnabled,
+        bool paused,
+        ColliderType spawnType
+    ) const;
+
     void drawPlane(
         const PlaneCollider& plane,
         SDL_Color color = SDL_Color{ 160, 160, 160, 255 }

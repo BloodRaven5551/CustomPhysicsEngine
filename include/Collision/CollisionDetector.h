@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 
 #include "Physics/RigidBody.h"
 #include "Collision/PlaneCollider.h"
@@ -12,12 +13,35 @@ struct CollisionInfo
     Vector2 normal;
     float penetration;
     Vector2 contactPoint;
+    std::uint32_t featureId = 0;
 };
 
 struct ContactManifold
 {
     std::array<CollisionInfo, 2> points{};
     int count = 0;
+};
+
+struct DistanceResult
+{
+    bool isOverlapping = false;
+    float distance = 0.0f;
+    Vector2 pointA;
+    Vector2 pointB;
+    Vector2 normal;
+};
+
+struct TimeOfImpactResult
+{
+    enum class State
+    {
+        Separated,
+        Overlapping,
+        Touching
+    };
+
+    State state = State::Separated;
+    float t = 1.0f;
 };
 
 class CollisionDetector
@@ -121,5 +145,33 @@ public:
     static bool isPointInsideBody(
         const RigidBody& body,
         const Vector2& worldPoint
+    );
+
+    static DistanceResult computeDistance(
+        const RigidBody& bodyA,
+        const RigidBody& bodyB
+    );
+
+    static DistanceResult computePlaneDistance(
+        const RigidBody& body,
+        const PlaneCollider& plane
+    );
+
+    static TimeOfImpactResult computeTimeOfImpact(
+        const RigidBody& bodyA,
+        const Vector2& displacementA,
+        float angularDisplacementA,
+        const RigidBody& bodyB,
+        const Vector2& displacementB,
+        float angularDisplacementB,
+        float targetDistance = 5e-4f
+    );
+
+    static TimeOfImpactResult computePlaneTimeOfImpact(
+        const RigidBody& body,
+        const Vector2& displacement,
+        float angularDisplacement,
+        const PlaneCollider& plane,
+        float targetDistance = 5e-4f
     );
 };

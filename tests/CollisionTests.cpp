@@ -972,5 +972,117 @@ int main()
         assert(!CollisionDetector::isPointInsideBody(cap, Vector2(4.45f, 0.0f)));
     }
 
+    // Test geometric Feature IDs stay invariant when a 2-point manifold collapses to 1 point
+    {
+        RigidBody bottomBox(0.0f, Vector2(0.0f, 1.0f), OBBCollider(1.0f, 0.5f), 0.0f);
+        RigidBody topBox(1.0f, Vector2(0.0f, 0.02f), OBBCollider(0.8f, 0.5f), 0.0f);
+
+        const ContactManifold twoPt =
+            CollisionDetector::getCollisionManifold(bottomBox, topBox);
+        assert(twoPt.count == 2);
+        assert(twoPt.points[0].featureId != 0U);
+        assert(twoPt.points[1].featureId != 0U);
+        assert(twoPt.points[0].featureId != twoPt.points[1].featureId);
+
+        const std::uint32_t rightFeatureId =
+            (twoPt.points[1].contactPoint.x > twoPt.points[0].contactPoint.x)
+                ? twoPt.points[1].featureId
+                : twoPt.points[0].featureId;
+
+        // Tilt clockwise slightly (right side dips deeper, left side lifts off)
+        topBox.setRotation(0.08f);
+        const ContactManifold onePt =
+            CollisionDetector::getCollisionManifold(bottomBox, topBox);
+        assert(onePt.count == 1);
+        assert(onePt.points[0].featureId == rightFeatureId);
+
+        // Capsule-plane endpoint feature ID stability (endpoint 0 lifts, endpoint 1 stays)
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f);
+        const float halfPi = 3.14159265f * 0.5f;
+        RigidBody flatCap(1.0f, Vector2(0.0f, 4.72f), CapsuleCollider(0.3f, 0.6f), halfPi);
+        const ContactManifold capTwo =
+            CollisionDetector::getPlaneCollisionManifold(flatCap, floor);
+        assert(capTwo.count == 2);
+        assert(capTwo.points[0].featureId != capTwo.points[1].featureId);
+        const std::uint32_t rightCapId =
+            (capTwo.points[1].contactPoint.x > capTwo.points[0].contactPoint.x)
+                ? capTwo.points[1].featureId
+                : capTwo.points[0].featureId;
+
+        flatCap.setRotation(halfPi + 0.15f);
+        const ContactManifold capOne =
+            CollisionDetector::getPlaneCollisionManifold(flatCap, floor);
+        assert(capOne.count == 1);
+        assert(capOne.points[0].contactPoint.x > 0.0f);
+        assert(capOne.points[0].featureId == rightCapId);
+    }
+
+    // Test exact closest distances and swept Conservative-Advancement Time-of-Impact
+    {
+        RigidBody bullet(1.0f, Vector2(-2.0f, 0.0f), 0.2f);
+        RigidBody thinWall(0.0f, Vector2(1.0f, 0.0f), AABBCollider(0.05f, 2.0f));
+
+        const DistanceResult dist =
+            CollisionDetector::computeDistance(bullet, thinWall);
+        assert(!dist.isOverlapping);
+        // Right edge of circle = -1.8, left face of wall = 0.95 -> distance = 2.75
+        assert(std::fabs(dist.distance - 2.75f) < 1e-3f);
+        assert(nearlyEqual(dist.normal.x, 1.0f));
+
+        const TimeOfImpactResult toi = CollisionDetector::computeTimeOfImpact(
+            bullet,
+            Vector2(10.0f, 0.0f),
+            0.0f,
+            thinWall,
+            Vector2(0.0f, 0.0f),
+            0.0f
+        );
+        assert(toi.state == TimeOfImpactResult::State::Touching);
+        assert(std::fabs(toi.t - 0.275f) < 0.01f);
+
+        RigidBody probe = bullet;
+        probe.setPosition(bullet.getPosition() + Vector2(10.0f, 0.0f) * toi.t);
+        const ContactManifold impact =
+            CollisionDetector::getCollisionManifold(probe, thinWall);
+        assert(impact.count >= 1);
+
+        // Rotating OBB vs polygon TOI check
+        RigidBody spinBox(1.0f, Vector2(-2.0f, 0.0f), OBBCollider(0.4f, 0.2f), 0.2f);
+        RigidBody targetPoly(
+            0.0f,
+            Vector2(1.5f, 0.0f),
+            PolygonCollider::makeRegular(5, 0.6f),
+            0.0f
+        );
+        const TimeOfImpactResult polyToi = CollisionDetector::computeTimeOfImpact(
+            spinBox,
+            Vector2(8.0f, 0.0f),
+            0.4f,
+            targetPoly,
+            Vector2(0.0f, 0.0f),
+            0.0f
+        );
+        assert(polyToi.state == TimeOfImpactResult::State::Touching);
+        assert(polyToi.t > 0.1f && polyToi.t < 0.9f);
+
+        // Swept Plane TOI
+        PlaneCollider rightWall(Vector2(-1.0f, 0.0f), -5.0f);
+        RigidBody fastBall(1.0f, Vector2(0.0f, 0.0f), 0.5f);
+        const DistanceResult planeDist =
+            CollisionDetector::computePlaneDistance(fastBall, rightWall);
+        assert(!planeDist.isOverlapping);
+        assert(std::fabs(planeDist.distance - 4.5f) < 1e-3f);
+
+        const TimeOfImpactResult planeToi =
+            CollisionDetector::computePlaneTimeOfImpact(
+                fastBall,
+                Vector2(9.0f, 0.0f),
+                0.0f,
+                rightWall
+            );
+        assert(planeToi.state == TimeOfImpactResult::State::Touching);
+        assert(std::fabs(planeToi.t - 0.5f) < 0.01f);
+    }
+
     return 0;
 }

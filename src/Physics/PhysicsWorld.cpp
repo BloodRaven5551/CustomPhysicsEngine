@@ -74,6 +74,73 @@ namespace
             }
         }
     }
+
+    bool needsContinuousCheck(const RigidBody& body, float remainingDt)
+    {
+        if (body.getInverseMass() <= 0.0f || !body.isAwake() || remainingDt <= 0.0f)
+        {
+            return false;
+        }
+
+        const float linearTravel = body.getVelocity().magnitude() * remainingDt;
+        const float angularTravel =
+            std::fabs(body.getAngularVelocity()) *
+            body.getBoundingRadius() *
+            remainingDt;
+        const float totalSweep = linearTravel + angularTravel;
+
+        if (totalSweep <= 1e-4f)
+        {
+            return false;
+        }
+
+        if (body.isBullet())
+        {
+            return true;
+        }
+
+        const float minExtent = std::max(body.getMinimumExtent(), 1e-3f);
+        return totalSweep > 0.5f * minExtent;
+    }
+
+    WorldAABB computeSweptBodyAABB(const RigidBody& body, float remainingDt)
+    {
+        WorldAABB box = BroadPhase::computeBodyAABB(body);
+
+        if (body.getInverseMass() > 0.0f && body.isAwake() && remainingDt > 0.0f)
+        {
+            const Vector2 disp = body.getVelocity() * remainingDt;
+            if (disp.x < 0.0f)
+            {
+                box.min.x += disp.x;
+            }
+            else
+            {
+                box.max.x += disp.x;
+            }
+            if (disp.y < 0.0f)
+            {
+                box.min.y += disp.y;
+            }
+            else
+            {
+                box.max.y += disp.y;
+            }
+
+            const float rotPad = std::min(
+                std::fabs(body.getAngularVelocity()) *
+                    remainingDt *
+                    body.getBoundingRadius(),
+                2.0f * body.getBoundingRadius()
+            ) + 1e-3f;
+            box.min.x -= rotPad;
+            box.min.y -= rotPad;
+            box.max.x += rotPad;
+            box.max.y += rotPad;
+        }
+
+        return box;
+    }
 }
 
 std::size_t PhysicsWorld::ContactKeyHash::operator()(
@@ -85,7 +152,7 @@ std::size_t PhysicsWorld::ContactKeyHash::operator()(
         0x9e3779b9U + (seed << 6U) + (seed >> 2U);
     seed ^= std::hash<const PlaneCollider*>{}(key.plane) +
         0x9e3779b9U + (seed << 6U) + (seed >> 2U);
-    seed ^= std::hash<int>{}(key.manifoldIndex) +
+    seed ^= std::hash<std::uint32_t>{}(key.featureId) +
         0x9e3779b9U + (seed << 6U) + (seed >> 2U);
     return seed;
 }
@@ -99,6 +166,7 @@ PhysicsWorld::PhysicsWorld()
       positionIterations(4),
       warmStartingEnabled(true),
       sleepingEnabled(true),
+      continuousCollisionEnabled(true),
       linearSleepThreshold(0.02f),
       angularSleepThreshold(0.04f),
       timeToSleep(0.5f)
@@ -534,7 +602,7 @@ void PhysicsWorld::update(float deltaTime)
                 contact.bodyA,
                 contact.bodyB,
                 contact.plane,
-                contact.manifoldIndex
+                contact.collision.featureId
             };
 
             const auto cached = contactCache.find(key);
@@ -593,16 +661,248 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
 
-    // Integrate positions using constraint-resolved velocities.
-    for (RigidBody* body : bodies)
+    // Continuous collision detection (swept Time-of-Impact substepping)
+    // catches fast projectiles and thin-wall impacts before full integration.
+    std::vector<float> bodyTime(bodies.size(), 0.0f);
+
+    if (continuousCollisionEnabled && deltaTime > 0.0f && !bodies.empty())
     {
+        constexpr int kMaxToiEvents = 16;
+        constexpr std::size_t kInvalidIndex = static_cast<std::size_t>(-1);
+
+        for (int toiEvent = 0; toiEvent < kMaxToiEvents; ++toiEvent)
+        {
+            std::vector<bool> bodyNeedsCcd(bodies.size(), false);
+            bool anyNeedsCcd = false;
+
+            for (std::size_t i = 0; i < bodies.size(); ++i)
+            {
+                const float remDt = (1.0f - bodyTime[i]) * deltaTime;
+                if (needsContinuousCheck(*bodies[i], remDt))
+                {
+                    bodyNeedsCcd[i] = true;
+                    anyNeedsCcd = true;
+                }
+            }
+
+            if (!anyNeedsCcd)
+            {
+                break;
+            }
+
+            std::vector<WorldAABB> sweptBoxes(bodies.size());
+            for (std::size_t i = 0; i < bodies.size(); ++i)
+            {
+                const float remDt = (1.0f - bodyTime[i]) * deltaTime;
+                sweptBoxes[i] = computeSweptBodyAABB(*bodies[i], remDt);
+            }
+
+            float bestT = 1.0001f;
+            std::size_t bestIdxA = kInvalidIndex;
+            std::size_t bestIdxB = kInvalidIndex;
+            PlaneCollider* bestPlane = nullptr;
+
+            for (std::size_t i = 0; i < bodies.size(); ++i)
+            {
+                if (!bodyNeedsCcd[i])
+                {
+                    continue;
+                }
+
+                RigidBody* bodyA = bodies[i];
+                const float tA = bodyTime[i];
+
+                for (std::size_t j = 0; j < bodies.size(); ++j)
+                {
+                    if (j == i || (j < i && bodyNeedsCcd[j]))
+                    {
+                        continue;
+                    }
+
+                    RigidBody* bodyB = bodies[j];
+                    if (shouldIgnorePair(bodyA, bodyB))
+                    {
+                        continue;
+                    }
+
+                    if (!sweptBoxes[i].overlaps(sweptBoxes[j]))
+                    {
+                        continue;
+                    }
+
+                    const float tB =
+                        (bodyB->getInverseMass() > 0.0f && bodyB->isAwake())
+                            ? bodyTime[j]
+                            : tA;
+                    const float tStart = std::max(tA, tB);
+                    if (tStart >= 1.0f - 1e-5f)
+                    {
+                        continue;
+                    }
+
+                    RigidBody probeA = *bodyA;
+                    if (tStart > tA)
+                    {
+                        probeA.integratePositions((tStart - tA) * deltaTime);
+                    }
+
+                    RigidBody probeB = *bodyB;
+                    const bool bDynamicAwake =
+                        bodyB->getInverseMass() > 0.0f && bodyB->isAwake();
+                    if (bDynamicAwake && tStart > bodyTime[j])
+                    {
+                        probeB.integratePositions((tStart - bodyTime[j]) * deltaTime);
+                    }
+
+                    const float remDt = (1.0f - tStart) * deltaTime;
+                    const Vector2 dispA = bodyA->getVelocity() * remDt;
+                    const float angA = bodyA->getAngularVelocity() * remDt;
+                    const Vector2 dispB =
+                        bDynamicAwake ? bodyB->getVelocity() * remDt : Vector2(0.0f, 0.0f);
+                    const float angB =
+                        bDynamicAwake ? bodyB->getAngularVelocity() * remDt : 0.0f;
+
+                    const TimeOfImpactResult toi =
+                        CollisionDetector::computeTimeOfImpact(
+                            probeA,
+                            dispA,
+                            angA,
+                            probeB,
+                            dispB,
+                            angB
+                        );
+
+                    if (toi.state == TimeOfImpactResult::State::Touching)
+                    {
+                        const float globalT = tStart + toi.t * (1.0f - tStart);
+                        if (globalT < bestT && globalT <= 1.0f)
+                        {
+                            bestT = globalT;
+                            bestIdxA = i;
+                            bestIdxB = j;
+                            bestPlane = nullptr;
+                        }
+                    }
+                }
+
+                for (PlaneCollider* plane : planes)
+                {
+                    const float remDt = (1.0f - tA) * deltaTime;
+                    const TimeOfImpactResult toi =
+                        CollisionDetector::computePlaneTimeOfImpact(
+                            *bodyA,
+                            bodyA->getVelocity() * remDt,
+                            bodyA->getAngularVelocity() * remDt,
+                            *plane
+                        );
+
+                    if (toi.state == TimeOfImpactResult::State::Touching)
+                    {
+                        const float globalT = tA + toi.t * (1.0f - tA);
+                        if (globalT < bestT && globalT <= 1.0f)
+                        {
+                            bestT = globalT;
+                            bestIdxA = i;
+                            bestIdxB = kInvalidIndex;
+                            bestPlane = plane;
+                        }
+                    }
+                }
+            }
+
+            if (bestIdxA == kInvalidIndex)
+            {
+                break;
+            }
+
+            RigidBody* hitA = bodies[bestIdxA];
+            hitA->integratePositions((bestT - bodyTime[bestIdxA]) * deltaTime);
+            bodyTime[bestIdxA] = bestT;
+
+            ContactManifold manifold;
+            RigidBody* hitB = nullptr;
+            if (bestIdxB != kInvalidIndex)
+            {
+                hitB = bodies[bestIdxB];
+                if (hitB->getInverseMass() > 0.0f)
+                {
+                    if (sleepingEnabled && !hitB->isAwake())
+                    {
+                        hitB->setAwake(true);
+                    }
+                    else
+                    {
+                        hitB->integratePositions((bestT - bodyTime[bestIdxB]) * deltaTime);
+                    }
+                    bodyTime[bestIdxB] = bestT;
+                }
+
+                manifold = CollisionDetector::getCollisionManifold(*hitA, *hitB);
+            }
+            else if (bestPlane != nullptr)
+            {
+                manifold = CollisionDetector::getPlaneCollisionManifold(*hitA, *bestPlane);
+            }
+
+            if (manifold.count == 0)
+            {
+                continue;
+            }
+
+            std::vector<Contact> toiContacts;
+            toiContacts.reserve(manifold.count);
+            for (int index = 0; index < manifold.count; ++index)
+            {
+                Contact contact;
+                contact.bodyA = hitA;
+                contact.bodyB = hitB;
+                contact.plane = bestPlane;
+                contact.manifoldIndex = index;
+                contact.collision = manifold.points[index];
+
+                ContactSolver::prepareContact(contact, gravity, deltaTime);
+                toiContacts.push_back(contact);
+            }
+
+            for (int iteration = 0; iteration < solverIterations; ++iteration)
+            {
+                for (Contact& contact : toiContacts)
+                {
+                    ContactSolver::solveNormalImpulse(contact);
+                    ContactSolver::solveFrictionImpulse(contact);
+                }
+            }
+
+            for (const Contact& contact : toiContacts)
+            {
+                lastContactDebugInfo.push_back(ContactDebugInfo{
+                    contact.collision.contactPoint,
+                    contact.collision.normal,
+                    contact.collision.penetration,
+                    contact.accumulatedNormalImpulse
+                });
+            }
+
+            stepStats.continuousCollisionCount++;
+            stepStats.activeContactCount += toiContacts.size();
+        }
+    }
+
+    // Integrate positions using constraint-resolved velocities for remaining dt.
+    for (std::size_t i = 0; i < bodies.size(); ++i)
+    {
+        RigidBody* body = bodies[i];
         if (body->getInverseMass() == 0.0f ||
             (sleepingEnabled && !body->isAwake()))
         {
             continue;
         }
 
-        body->integratePositions(deltaTime);
+        const float remainingDt = (1.0f - bodyTime[i]) * deltaTime;
+        if (remainingDt > 0.0f)
+        {
+            body->integratePositions(remainingDt);
+        }
     }
 
     // Iteratively correct contact overlaps and joint positional drift.
@@ -626,9 +926,23 @@ void PhysicsWorld::update(float deltaTime)
                 );
             }
 
-            if (contact.manifoldIndex < manifold.count)
+            const CollisionInfo* matchedPoint = nullptr;
+            for (int index = 0; index < manifold.count; ++index)
             {
-                contact.collision = manifold.points[contact.manifoldIndex];
+                if (manifold.points[index].featureId == contact.collision.featureId)
+                {
+                    matchedPoint = &manifold.points[index];
+                    break;
+                }
+            }
+            if (matchedPoint == nullptr && contact.manifoldIndex < manifold.count)
+            {
+                matchedPoint = &manifold.points[contact.manifoldIndex];
+            }
+
+            if (matchedPoint != nullptr)
+            {
+                contact.collision = *matchedPoint;
                 if (contact.collision.isColliding)
                 {
                     ContactSolver::correctPosition(contact);
@@ -655,7 +969,7 @@ void PhysicsWorld::update(float deltaTime)
                 contact.bodyA,
                 contact.bodyB,
                 contact.plane,
-                contact.manifoldIndex
+                contact.collision.featureId
             };
 
             nextCache[key] = CachedContactImpulse{
@@ -905,6 +1219,16 @@ void PhysicsWorld::setSleepingEnabled(bool enabled)
 bool PhysicsWorld::isSleepingEnabled() const
 {
     return sleepingEnabled;
+}
+
+void PhysicsWorld::setContinuousCollisionEnabled(bool enabled)
+{
+    continuousCollisionEnabled = enabled;
+}
+
+bool PhysicsWorld::isContinuousCollisionEnabled() const
+{
+    return continuousCollisionEnabled;
 }
 
 const PhysicsWorld::StepStats& PhysicsWorld::getLastStepStats() const

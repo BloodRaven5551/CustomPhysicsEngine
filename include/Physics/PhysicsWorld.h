@@ -2,6 +2,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <unordered_map>
 #include <vector>
 
@@ -20,7 +21,7 @@ private:
         const RigidBody* bodyA = nullptr;
         const RigidBody* bodyB = nullptr;
         const PlaneCollider* plane = nullptr;
-        int manifoldIndex = 0;
+        std::uint32_t featureId = 0;
 
         bool operator==(const ContactKey& other) const = default;
     };
@@ -56,6 +57,7 @@ private:
     int positionIterations;
     bool warmStartingEnabled;
     bool sleepingEnabled;
+    bool continuousCollisionEnabled;
 
     float linearSleepThreshold;
     float angularSleepThreshold;
@@ -68,6 +70,7 @@ public:
         std::size_t activeContactCount = 0;
         std::size_t warmStartedContactCount = 0;
         std::size_t sleepingBodyCount = 0;
+        std::size_t continuousCollisionCount = 0;
         float maxPenetration = 0.0f;
         float averagePenetration = 0.0f;
         float lastTimeStep = 0.0f;
@@ -118,6 +121,8 @@ public:
     bool isWarmStartingEnabled() const;
     void setSleepingEnabled(bool enabled);
     bool isSleepingEnabled() const;
+    void setContinuousCollisionEnabled(bool enabled);
+    bool isContinuousCollisionEnabled() const;
     const StepStats& getLastStepStats() const;
     const std::vector<ContactDebugInfo>& getLastContactDebugInfo() const;
 

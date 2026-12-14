@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "Physics/PhysicsDiagnostics.h"
@@ -9,13 +10,58 @@
 
 namespace
 {
+    enum class ScenePreset : int
+    {
+        MixedSandbox = 0,
+        HighSpeedCCD = 1,
+        PyramidStacking = 2,
+        JointsShowcase = 3,
+        Count = 4
+    };
+
+    const char* getPresetName(ScenePreset preset)
+    {
+        switch (preset)
+        {
+        case ScenePreset::MixedSandbox:
+            return "Mixed Sandbox & Joints";
+        case ScenePreset::HighSpeedCCD:
+            return "High-Speed CCD Tunneling Lab";
+        case ScenePreset::PyramidStacking:
+            return "Pyramid Stacking & Sleeping";
+        case ScenePreset::JointsShowcase:
+            return "Joints, Motors & Springs";
+        default:
+            return "Unknown Preset";
+        }
+    }
+
+    const char* getShapeName(ColliderType type)
+    {
+        switch (type)
+        {
+        case ColliderType::OBB:
+            return "OBB";
+        case ColliderType::Polygon:
+            return "Pentagon";
+        case ColliderType::Capsule:
+            return "Capsule";
+        case ColliderType::Circle:
+        default:
+            return "Circle";
+        }
+    }
+
     void printControls()
     {
         std::cout
             << "\nControls:\n"
+            << "  F1-F4 / Tab : Switch scene preset\n"
             << "  Space       : Pause / Resume\n"
             << "  N           : Step one frame (when paused)\n"
-            << "  R           : Reset scene\n"
+            << "  R           : Reset current preset\n"
+            << "  T           : Toggle Continuous Collision Detection (CCD)\n"
+            << "  F           : Fire high-speed bullet projectile\n"
             << "  B           : Toggle Broad-Phase AABBs\n"
             << "  V           : Toggle Velocity vectors\n"
             << "  C           : Toggle Center-of-mass markers\n"
@@ -46,6 +92,8 @@ namespace
         std::cout << "Active Contacts: "
                   << stats.activeContactCount
                   << " (Warm-Started: " << stats.warmStartedContactCount << ")\n";
+        std::cout << "CCD TOI Events: "
+                  << stats.continuousCollisionCount << "\n";
         std::cout << "Sleeping Dynamic Bodies: "
                   << stats.sleepingBodyCount << "\n";
         std::cout << "Max Penetration: "
@@ -54,36 +102,15 @@ namespace
         std::cout << "============================================\n";
     }
 
-    void setupDemoScene(
+    void buildMixedSandboxScene(
         PhysicsWorld& world,
         std::vector<RigidBody>& bodies,
         std::vector<DistanceJoint>& distanceJoints,
         std::vector<RevoluteJoint>& revoluteJoints,
         std::vector<WeldJoint>& weldJoints,
-        std::vector<PrismaticJoint>& prismaticJoints,
-        PlaneCollider& floor,
-        PlaneCollider& leftWall,
-        PlaneCollider& rightWall
+        std::vector<PrismaticJoint>& prismaticJoints
     )
     {
-        world = PhysicsWorld();
-        world.setGravity(Vector2(0.0f, 9.8f));
-
-        world.addPlane(&floor);
-        world.addPlane(&leftWall);
-        world.addPlane(&rightWall);
-
-        distanceJoints.clear();
-        distanceJoints.reserve(16);
-        revoluteJoints.clear();
-        revoluteJoints.reserve(16);
-        weldJoints.clear();
-        weldJoints.reserve(16);
-        prismaticJoints.clear();
-        prismaticJoints.reserve(16);
-
-        bodies.clear();
-        bodies.reserve(256);
 
         // Static AABB platform (left) and static tilted OBB ramp (right).
         bodies.emplace_back(
@@ -314,6 +341,295 @@ namespace
         world.addPrismaticJoint(&prismaticJoints.back());
     }
 
+    void buildHighSpeedCCDScene(
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies
+    )
+    {
+        // Thin static vertical shield walls to expose tunneling when CCD is OFF.
+        bodies.emplace_back(0.0f, Vector2(9.0f, 9.2f), AABBCollider(0.08f, 2.8f), 0.7f);
+        bodies.emplace_back(0.0f, Vector2(15.2f, 8.8f), OBBCollider(0.08f, 3.2f), 0.15f, 0.7f);
+        bodies.emplace_back(0.0f, Vector2(12.2f, 5.2f), OBBCollider(2.2f, 0.08f), -0.1f, 0.5f);
+
+        // Target stack standing between the two thin walls.
+        const OBBCollider targetBox(0.45f, 0.45f);
+        for (int row = 0; row < 3; ++row)
+        {
+            bodies.emplace_back(
+                1.2f,
+                Vector2(12.2f, 11.55f - static_cast<float>(row) * 0.92f),
+                targetBox,
+                0.0f,
+                0.2f
+            );
+            bodies.back().getMaterial().setStaticFriction(0.6f);
+            bodies.back().getMaterial().setDynamicFriction(0.4f);
+            bodies.back().setLinearDamping(0.05f);
+            bodies.back().setAngularDamping(0.2f);
+        }
+
+        // Fast horizontal projectile aimed at the first thin wall (95 m/s -> 1.58 m/step).
+        bodies.emplace_back(0.8f, Vector2(2.2f, 8.2f), 0.18f, 0.8f);
+        bodies.back().setBullet(true);
+        bodies.back().setVelocity(Vector2(95.0f, -2.5f));
+        bodies.back().getMaterial().setDynamicFriction(0.15f);
+        bodies.back().getMaterial().setStaticFriction(0.2f);
+
+        // Second angled fast OBB projectile fired above toward the tilted shelf.
+        bodies.emplace_back(
+            1.0f,
+            Vector2(2.4f, 3.8f),
+            OBBCollider(0.22f, 0.16f),
+            0.35f,
+            0.75f
+        );
+        bodies.back().setBullet(true);
+        bodies.back().setVelocity(Vector2(80.0f, 5.0f));
+        bodies.back().setAngularVelocity(8.0f);
+
+        for (RigidBody& body : bodies)
+        {
+            world.addBody(&body);
+        }
+    }
+
+    void buildPyramidScene(
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies
+    )
+    {
+        const OBBCollider block(0.55f, 0.4f);
+        const int rows = 5;
+        const float spacingX = 1.18f;
+        const float stepY = 0.81f;
+        const float centerX = 10.5f;
+        const float baseY = 11.59f;
+
+        for (int row = 0; row < rows; ++row)
+        {
+            const int cols = rows - row;
+            const float startX = centerX - 0.5f * static_cast<float>(cols - 1) * spacingX;
+            for (int col = 0; col < cols; ++col)
+            {
+                bodies.emplace_back(
+                    1.4f,
+                    Vector2(startX + static_cast<float>(col) * spacingX, baseY - static_cast<float>(row) * stepY),
+                    block,
+                    0.0f,
+                    0.05f
+                );
+                bodies.back().getMaterial().setStaticFriction(0.75f);
+                bodies.back().getMaterial().setDynamicFriction(0.55f);
+                bodies.back().setLinearDamping(0.05f);
+                bodies.back().setAngularDamping(0.25f);
+            }
+        }
+
+        // Static launch ramp on the left with a heavy rolling sphere.
+        bodies.emplace_back(0.0f, Vector2(3.6f, 6.2f), OBBCollider(2.4f, 0.25f), 0.35f, 0.2f);
+        bodies.back().getMaterial().setStaticFriction(0.6f);
+        bodies.back().getMaterial().setDynamicFriction(0.4f);
+
+        bodies.emplace_back(5.5f, Vector2(2.2f, 4.4f), 0.6f, 0.35f);
+        bodies.back().getMaterial().setStaticFriction(0.6f);
+        bodies.back().getMaterial().setDynamicFriction(0.4f);
+        bodies.back().getMaterial().setRollingResistance(0.01f);
+
+        for (RigidBody& body : bodies)
+        {
+            world.addBody(&body);
+        }
+    }
+
+    void buildJointsShowcaseScene(
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies,
+        std::vector<DistanceJoint>& distanceJoints,
+        std::vector<RevoluteJoint>& revoluteJoints,
+        std::vector<WeldJoint>& weldJoints,
+        std::vector<PrismaticJoint>& prismaticJoints
+    )
+    {
+        // Motorized rotating paddle wheel (RevoluteJoint motor).
+        const std::size_t wheelPinIdx = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(5.2f, 7.2f), 0.16f, 0.2f);
+        const std::size_t bladeIdx = bodies.size();
+        bodies.emplace_back(2.0f, Vector2(5.2f, 7.2f), OBBCollider(1.7f, 0.16f), 0.0f, 0.3f);
+        bodies.back().setAngularDamping(0.05f);
+
+        // Flexible welded bridge beam spanning between two static anchors.
+        const std::size_t leftAnchorIdx = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(9.2f, 9.2f), AABBCollider(0.35f, 0.35f), 0.2f);
+        const std::size_t plankAIdx = bodies.size();
+        bodies.emplace_back(1.2f, Vector2(10.4f, 9.2f), OBBCollider(0.75f, 0.14f), 0.0f, 0.2f);
+        const std::size_t plankBIdx = bodies.size();
+        bodies.emplace_back(1.2f, Vector2(12.0f, 9.2f), OBBCollider(0.75f, 0.14f), 0.0f, 0.2f);
+        const std::size_t plankCIdx = bodies.size();
+        bodies.emplace_back(1.2f, Vector2(13.6f, 9.2f), OBBCollider(0.75f, 0.14f), 0.0f, 0.2f);
+        const std::size_t rightAnchorIdx = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(14.8f, 9.2f), AABBCollider(0.35f, 0.35f), 0.2f);
+
+        // Prismatic slider rail with limits and gentle motor drive.
+        const std::size_t pistonPinIdx = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(12.0f, 2.8f), 0.14f, 0.2f);
+        const std::size_t pistonBoxIdx = bodies.size();
+        bodies.emplace_back(1.4f, Vector2(12.2f, 2.8f), OBBCollider(0.45f, 0.26f), 0.0f, 0.2f);
+
+        // Soft spring suspension pair + dynamic toys dropping onto the bridge & wheel.
+        const std::size_t springPinIdx = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(16.8f, 2.2f), 0.15f, 0.2f);
+        const std::size_t springBobIdx = bodies.size();
+        bodies.emplace_back(1.5f, Vector2(17.1f, 3.8f), OBBCollider(0.5f, 0.32f), 0.25f, 0.3f);
+
+        bodies.emplace_back(1.1f, Vector2(11.6f, 6.2f), PolygonCollider::makeRegular(5, 0.48f), 0.2f, 0.25f);
+        bodies.emplace_back(1.0f, Vector2(5.5f, 3.8f), 0.42f, 0.55f);
+        bodies.emplace_back(1.1f, Vector2(13.0f, 6.4f), CapsuleCollider(0.28f, 0.48f), 0.4f, 0.25f);
+
+        for (RigidBody& body : bodies)
+        {
+            body.getMaterial().setStaticFriction(0.65f);
+            body.getMaterial().setDynamicFriction(0.45f);
+            world.addBody(&body);
+        }
+
+        revoluteJoints.emplace_back(&bodies[wheelPinIdx], &bodies[bladeIdx], Vector2(5.2f, 7.2f), false);
+        revoluteJoints.back().enableMotor(true);
+        revoluteJoints.back().setMotorSpeed(2.8f);
+        revoluteJoints.back().setMaxMotorTorque(35.0f);
+        world.addRevoluteJoint(&revoluteJoints.back());
+
+        weldJoints.emplace_back(&bodies[leftAnchorIdx], &bodies[plankAIdx], Vector2(9.6f, 9.2f), 5.0f, 0.45f, false);
+        world.addWeldJoint(&weldJoints.back());
+        weldJoints.emplace_back(&bodies[plankAIdx], &bodies[plankBIdx], Vector2(11.2f, 9.2f), 5.0f, 0.45f, false);
+        world.addWeldJoint(&weldJoints.back());
+        weldJoints.emplace_back(&bodies[plankBIdx], &bodies[plankCIdx], Vector2(12.8f, 9.2f), 5.0f, 0.45f, false);
+        world.addWeldJoint(&weldJoints.back());
+        weldJoints.emplace_back(&bodies[plankCIdx], &bodies[rightAnchorIdx], Vector2(14.4f, 9.2f), 5.0f, 0.45f, false);
+        world.addWeldJoint(&weldJoints.back());
+
+        prismaticJoints.emplace_back(
+            &bodies[pistonPinIdx],
+            &bodies[pistonBoxIdx],
+            Vector2(12.0f, 2.8f),
+            Vector2(1.0f, 0.0f),
+            false
+        );
+        prismaticJoints.back().setLimits(-1.2f, 1.4f);
+        prismaticJoints.back().enableLimit(true);
+        prismaticJoints.back().enableMotor(true);
+        prismaticJoints.back().setMotorSpeed(1.5f);
+        prismaticJoints.back().setMaxMotorForce(20.0f);
+        world.addPrismaticJoint(&prismaticJoints.back());
+
+        distanceJoints.emplace_back(
+            &bodies[springPinIdx],
+            &bodies[springBobIdx],
+            Vector2(16.8f, 2.2f),
+            Vector2(17.1f, 3.8f),
+            2.4f,
+            0.25f,
+            true
+        );
+        distanceJoints.back().setRestLength(1.2f);
+        world.addDistanceJoint(&distanceJoints.back());
+    }
+
+    void setupDemoScene(
+        ScenePreset preset,
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies,
+        std::vector<DistanceJoint>& distanceJoints,
+        std::vector<RevoluteJoint>& revoluteJoints,
+        std::vector<WeldJoint>& weldJoints,
+        std::vector<PrismaticJoint>& prismaticJoints,
+        PlaneCollider& floor,
+        PlaneCollider& leftWall,
+        PlaneCollider& rightWall,
+        bool ccdEnabled
+    )
+    {
+        world = PhysicsWorld();
+        world.setGravity(Vector2(0.0f, 9.8f));
+        world.setContinuousCollisionEnabled(ccdEnabled);
+
+        world.addPlane(&floor);
+        world.addPlane(&leftWall);
+        world.addPlane(&rightWall);
+
+        distanceJoints.clear();
+        distanceJoints.reserve(16);
+        revoluteJoints.clear();
+        revoluteJoints.reserve(16);
+        weldJoints.clear();
+        weldJoints.reserve(16);
+        prismaticJoints.clear();
+        prismaticJoints.reserve(16);
+
+        bodies.clear();
+        bodies.reserve(256);
+
+        switch (preset)
+        {
+        case ScenePreset::HighSpeedCCD:
+            buildHighSpeedCCDScene(world, bodies);
+            break;
+        case ScenePreset::PyramidStacking:
+            buildPyramidScene(world, bodies);
+            break;
+        case ScenePreset::JointsShowcase:
+            buildJointsShowcaseScene(
+                world,
+                bodies,
+                distanceJoints,
+                revoluteJoints,
+                weldJoints,
+                prismaticJoints
+            );
+            break;
+        case ScenePreset::MixedSandbox:
+        default:
+            buildMixedSandboxScene(
+                world,
+                bodies,
+                distanceJoints,
+                revoluteJoints,
+                weldJoints,
+                prismaticJoints
+            );
+            break;
+        }
+    }
+
+    void fireProjectileToward(
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies,
+        const Vector2& targetWorld
+    )
+    {
+        if (bodies.size() >= bodies.capacity())
+        {
+            return;
+        }
+
+        const Vector2 origin(2.0f, 6.0f);
+        Vector2 dir = targetWorld - origin;
+        if (dir.squaredMagnitude() > 1e-4f)
+        {
+            dir = dir.normalized();
+        }
+        else
+        {
+            dir = Vector2(1.0f, 0.0f);
+        }
+
+        bodies.emplace_back(0.9f, origin, 0.18f, 0.75f);
+        bodies.back().setBullet(true);
+        bodies.back().setVelocity(dir * 95.0f);
+        bodies.back().getMaterial().setDynamicFriction(0.15f);
+        bodies.back().getMaterial().setStaticFriction(0.25f);
+        world.addBody(&bodies.back());
+    }
+
     void spawnShapeAt(
         PhysicsWorld& world,
         std::vector<RigidBody>& bodies,
@@ -379,29 +695,17 @@ int main()
         PlaneCollider leftWall(Vector2(1.0f, 0.0f), 1.0f, 0.2f, 0.8f, 0.6f);
         PlaneCollider rightWall(Vector2(-1.0f, 0.0f), -19.0f, 0.2f, 0.8f, 0.6f);
 
+        ScenePreset activePreset = ScenePreset::MixedSandbox;
+        bool ccdEnabled = true;
+        bool paused = false;
+        ColliderType spawnType = ColliderType::Circle;
+
         PhysicsWorld world;
         std::vector<RigidBody> bodies;
         std::vector<DistanceJoint> distanceJoints;
         std::vector<RevoluteJoint> revoluteJoints;
         std::vector<WeldJoint> weldJoints;
         std::vector<PrismaticJoint> prismaticJoints;
-        setupDemoScene(
-            world,
-            bodies,
-            distanceJoints,
-            revoluteJoints,
-            weldJoints,
-            prismaticJoints,
-            floor,
-            leftWall,
-            rightWall
-        );
-        printControls();
-
-        Uint64 previousTime = SDL_GetPerformanceCounter();
-        float diagnosticTimer = 0.0f;
-        bool paused = false;
-        ColliderType spawnType = ColliderType::Circle;
 
         RigidBody mouseAnchor(0.0f, Vector2(0.0f, 0.0f), 0.05f);
         std::unique_ptr<DistanceJoint> dragJoint;
@@ -415,6 +719,46 @@ int main()
             }
         };
 
+        auto syncWindowTitle = [&]()
+        {
+            const std::string title =
+                std::string("Custom Physics Engine | [F") +
+                std::to_string(static_cast<int>(activePreset) + 1) +
+                "] " + getPresetName(activePreset) +
+                " | CCD: " + (ccdEnabled ? "ON" : "OFF") +
+                " | Spawn: " + getShapeName(spawnType) +
+                (paused ? " | PAUSED" : "");
+            renderer.setWindowTitle(title);
+        };
+
+        float diagnosticTimer = 0.0f;
+        auto loadPreset = [&](ScenePreset preset)
+        {
+            releaseDrag();
+            activePreset = preset;
+            setupDemoScene(
+                activePreset,
+                world,
+                bodies,
+                distanceJoints,
+                revoluteJoints,
+                weldJoints,
+                prismaticJoints,
+                floor,
+                leftWall,
+                rightWall,
+                ccdEnabled
+            );
+            diagnosticTimer = 0.0f;
+            syncWindowTitle();
+            std::cout << "\n[Preset F" << (static_cast<int>(activePreset) + 1)
+                      << "] " << getPresetName(activePreset) << "\n";
+        };
+
+        loadPreset(ScenePreset::MixedSandbox);
+        printControls();
+
+        Uint64 previousTime = SDL_GetPerformanceCounter();
         bool running = true;
         SDL_Event event;
 
@@ -431,8 +775,29 @@ int main()
                     RenderOptions& opts = renderer.getOptions();
                     switch (event.key.keysym.sym)
                     {
+                    case SDLK_F1:
+                        loadPreset(ScenePreset::MixedSandbox);
+                        break;
+                    case SDLK_F2:
+                        loadPreset(ScenePreset::HighSpeedCCD);
+                        break;
+                    case SDLK_F3:
+                        loadPreset(ScenePreset::PyramidStacking);
+                        break;
+                    case SDLK_F4:
+                        loadPreset(ScenePreset::JointsShowcase);
+                        break;
+                    case SDLK_TAB:
+                    {
+                        const int nextIdx =
+                            (static_cast<int>(activePreset) + 1) %
+                            static_cast<int>(ScenePreset::Count);
+                        loadPreset(static_cast<ScenePreset>(nextIdx));
+                        break;
+                    }
                     case SDLK_SPACE:
                         paused = !paused;
+                        syncWindowTitle();
                         break;
                     case SDLK_n:
                         if (paused)
@@ -442,20 +807,28 @@ int main()
                         }
                         break;
                     case SDLK_r:
-                        releaseDrag();
-                        setupDemoScene(
+                        loadPreset(activePreset);
+                        break;
+                    case SDLK_t:
+                        ccdEnabled = !ccdEnabled;
+                        world.setContinuousCollisionEnabled(ccdEnabled);
+                        syncWindowTitle();
+                        std::cout << "\n[CCD] "
+                                  << (ccdEnabled ? "ENABLED" : "DISABLED")
+                                  << "\n";
+                        break;
+                    case SDLK_f:
+                    {
+                        int mx = 0;
+                        int my = 0;
+                        SDL_GetMouseState(&mx, &my);
+                        fireProjectileToward(
                             world,
                             bodies,
-                            distanceJoints,
-                            revoluteJoints,
-                            weldJoints,
-                            prismaticJoints,
-                            floor,
-                            leftWall,
-                            rightWall
+                            renderer.screenToWorld(mx, my)
                         );
-                        diagnosticTimer = 0.0f;
                         break;
+                    }
                     case SDLK_b:
                         opts.drawBroadPhaseAABBs = !opts.drawBroadPhaseAABBs;
                         break;
@@ -473,15 +846,19 @@ int main()
                         break;
                     case SDLK_1:
                         spawnType = ColliderType::Circle;
+                        syncWindowTitle();
                         break;
                     case SDLK_2:
                         spawnType = ColliderType::OBB;
+                        syncWindowTitle();
                         break;
                     case SDLK_3:
                         spawnType = ColliderType::Polygon;
+                        syncWindowTitle();
                         break;
                     case SDLK_4:
                         spawnType = ColliderType::Capsule;
+                        syncWindowTitle();
                         break;
                     default:
                         break;
@@ -489,6 +866,33 @@ int main()
                 }
                 else if (event.type == SDL_MOUSEBUTTONDOWN)
                 {
+                    if (event.button.button == SDL_BUTTON_LEFT &&
+                        event.button.y >= 656 &&
+                        event.button.y <= 674)
+                    {
+                        const int relX = event.button.x - 24;
+                        if (relX >= 0)
+                        {
+                            const int pillIndex = relX / 42;
+                            const int pillOffset = relX % 42;
+                            if (pillIndex >= 0 &&
+                                pillIndex < static_cast<int>(ScenePreset::Count) &&
+                                pillOffset <= 34)
+                            {
+                                loadPreset(static_cast<ScenePreset>(pillIndex));
+                                continue;
+                            }
+                        }
+
+                        if (event.button.x >= 208 && event.button.x <= 230)
+                        {
+                            ccdEnabled = !ccdEnabled;
+                            world.setContinuousCollisionEnabled(ccdEnabled);
+                            syncWindowTitle();
+                            continue;
+                        }
+                    }
+
                     const Vector2 worldPos = renderer.screenToWorld(
                         event.button.x,
                         event.button.y
@@ -603,6 +1007,14 @@ int main()
                     dragJoint->getWorldAnchorA()
                 );
             }
+
+            renderer.drawStatusOverlay(
+                static_cast<int>(activePreset),
+                static_cast<int>(ScenePreset::Count),
+                ccdEnabled,
+                paused,
+                spawnType
+            );
 
             renderer.endFrame();
             SDL_Delay(1);

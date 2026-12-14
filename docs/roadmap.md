@@ -157,9 +157,9 @@ This document tracks the development progress of the custom 2D physics engine fr
 - [x] Improve numerical stability (symmetrical friction clamping, contact manifold hysteresis).
 - [x] Expand collision stress testing (inclined plane rolling/slipping, tall stacks, 100-body stress benchmark).
 - [x] Create dedicated `ContactSolverTests`.
-- [ ] Implement continuous collision detection (CCD / swept Time-of-Impact) for tunneling prevention.
-- [ ] Upgrade warm starting with geometric feature IDs across shifting manifolds.
-- [ ] Handle extreme-speed projectile tunneling scenarios cleanly.
+- [x] Implement continuous collision detection (CCD / swept Time-of-Impact) for tunneling prevention (`CollisionDetector::computeDistance`, `computePlaneDistance`, `computeTimeOfImpact`, `computePlaneTimeOfImpact` using Conservative Advancement, plus `PhysicsWorld` swept TOI substepping).
+- [x] Upgrade warm starting with geometric feature IDs across shifting manifolds (`CollisionInfo::featureId`, `ContactKey::featureId`, vertex/edge preservation in `clipSegmentToHalfSpace`).
+- [x] Handle extreme-speed projectile tunneling scenarios cleanly (`RigidBody::setBullet`, automatic high-speed sweep threshold, and `StepStats::continuousCollisionCount`).
 
 ## Phase 13 — Additional Collision Shapes
 
@@ -192,7 +192,7 @@ This document tracks the development progress of the custom 2D physics engine fr
 - [x] Add interactive simulation controls (pause/step, reset, overlay toggles, cursor shape spawning).
 - [x] Visualize active contact points, contact normals, and per-step impulse magnitudes on-screen (`RenderOptions::drawContacts`).
 - [x] Add interactive cursor drag-picking (`CollisionDetector::isPointInsideBody`, `PhysicsWorld::findBodyAtPoint`, `DistanceJoint` spring tether).
-- [ ] Add configurable UI/scene preset switcher.
+- [x] Add configurable UI/scene preset switcher (`F1`–`F4` / `Tab` + clickable HUD preset bar across Mixed Sandbox, High-Speed CCD Lab, Pyramid Stacking, and Joints Showcase, plus live CCD toggle `T` and projectile launcher `F`).
 
 ## Phase 15 — Constraints, Joints & Spatial Queries
 
@@ -237,9 +237,11 @@ Completed milestones:
 10. Island-based body sleeping and wake propagation.
 11. Dedicated RAII SDL2 `Renderer` module with debug overlays and interactive controls.
 12. Bilateral joints (`DistanceJoint` rods & damped springs, `RevoluteJoint` hinges/motors/limits, `WeldJoint` rigid & flexible welds, `PrismaticJoint` sliders/limits/motors) and split velocity/position integration.
+13. Geometric feature-ID warm starting across shifting contact manifolds and Continuous Collision Detection (swept Conservative-Advancement Time-of-Impact substepping for high-speed projectiles).
+14. Configurable scene preset switcher (`F1`–`F4` / `Tab` / clickable HUD status bar) with live CCD toggling and projectile firing.
 
 All **9** current test suites pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWorldTests`, `CollisionTests`, `MaterialTests`, `RotationalPhysicsTests`, `ContactSolverTests`, `PhysicsDiagnosticsTests`, `JointTests`).
 
 Current focus:
 
-**Phase 15 (remaining) / Phase 12 (CCD) — Raycasting & spatial queries (`raycast`, `queryAABB`), collision filtering, or Continuous Collision Detection (`Time-of-Impact`).**
+**Phase 15 (remaining items) — Raycasting & spatial queries (`raycast`, `queryAABB`), collision filtering (`categoryBits`, `maskBits`) & sensors, pulley/gear/wheel joints, and composite/soft bodies.**

@@ -1,7 +1,9 @@
 
 #include "Physics/RigidBody.h"
 
+#include <algorithm>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 RigidBody::RigidBody(
@@ -491,6 +493,65 @@ void RigidBody::advanceSleepTimer(float deltaTime)
 void RigidBody::resetSleepTimer()
 {
     sleepTimer = 0.0f;
+}
+
+bool RigidBody::isBullet() const
+{
+    return bullet;
+}
+
+void RigidBody::setBullet(bool isBulletBody)
+{
+    bullet = isBulletBody;
+}
+
+float RigidBody::getBoundingRadius() const
+{
+    switch (colliderType)
+    {
+    case ColliderType::Circle:
+        return collider.getRadius();
+    case ColliderType::AABB:
+        return aabbCollider.getHalfExtents().magnitude();
+    case ColliderType::OBB:
+        return obbCollider.getHalfExtents().magnitude();
+    case ColliderType::Polygon:
+        return polygonCollider.getBoundingRadius();
+    case ColliderType::Capsule:
+        return capsuleCollider.getBoundingRadius();
+    default:
+        return 0.0f;
+    }
+}
+
+float RigidBody::getMinimumExtent() const
+{
+    switch (colliderType)
+    {
+    case ColliderType::Circle:
+        return collider.getRadius();
+    case ColliderType::AABB:
+        return std::min(aabbCollider.getHalfWidth(), aabbCollider.getHalfHeight());
+    case ColliderType::OBB:
+        return std::min(obbCollider.getHalfWidth(), obbCollider.getHalfHeight());
+    case ColliderType::Polygon:
+    {
+        const auto& verts = polygonCollider.getVertices();
+        const auto& norms = polygonCollider.getNormals();
+        float minExtent = std::numeric_limits<float>::max();
+        for (std::size_t i = 0; i < verts.size(); ++i)
+        {
+            minExtent = std::min(minExtent, std::fabs(verts[i].dot(norms[i])));
+        }
+        return minExtent < std::numeric_limits<float>::max()
+            ? minExtent
+            : polygonCollider.getBoundingRadius();
+    }
+    case ColliderType::Capsule:
+        return capsuleCollider.getRadius();
+    default:
+        return 0.0f;
+    }
 }
 
 void RigidBody::setRestitution(float restitution)

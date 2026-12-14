@@ -1310,6 +1310,121 @@ int main()
         assert(gizmoWorld.getDistanceJoints().empty());
     }
 
+    // Test 33: Feature-ID warm starting preserves cache hit when 2-point manifold drops to 1 point
+    {
+        PhysicsWorld featWorld;
+        featWorld.setGravity(Vector2(0.0f, 9.8f));
+        featWorld.setSleepingEnabled(false);
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f, 0.0f, 0.6f, 0.4f);
+        featWorld.addPlane(&floor);
+
+        RigidBody box(1.0f, Vector2(0.0f, 4.5f), OBBCollider(0.6f, 0.5f), 0.0f, 0.0f);
+        featWorld.addBody(&box);
+
+        // Step 1 establishes 2 contacts and caches their accumulated impulses by featureId.
+        featWorld.update(1.0f / 60.0f);
+        assert(featWorld.getLastStepStats().activeContactCount == 2);
+
+        // Tilt box slightly so left corner lifts off and right corner shifts from index 1 to index 0.
+        box.setRotation(0.05f);
+        box.setPosition(Vector2(0.0f, 4.49f));
+        featWorld.update(1.0f / 60.0f);
+        assert(featWorld.getLastStepStats().activeContactCount == 1);
+        assert(featWorld.getLastStepStats().warmStartedContactCount == 1);
+    }
+
+    // Test 34: Extreme-speed Circle bullet vs thin wall (CCD ON prevents tunneling vs CCD OFF tunnels)
+    {
+        auto runBulletVsThinWall = [](bool ccdOn, RigidBody& outBullet, std::size_t& outCcdEvents)
+        {
+            PhysicsWorld w;
+            w.setGravity(Vector2(0.0f, 0.0f));
+            w.setContinuousCollisionEnabled(ccdOn);
+
+            RigidBody thinWall(0.0f, Vector2(5.0f, 0.0f), AABBCollider(0.05f, 3.0f), 0.8f);
+            outBullet = RigidBody(1.0f, Vector2(3.5f, 0.0f), 0.15f, 0.8f);
+            outBullet.setBullet(true);
+            outBullet.setVelocity(Vector2(180.0f, 0.0f)); // 3.0 m per step across 0.10 m wall
+
+            w.addBody(&thinWall);
+            w.addBody(&outBullet);
+
+            w.update(1.0f / 60.0f);
+            outCcdEvents = w.getLastStepStats().continuousCollisionCount;
+        };
+
+        RigidBody noCcdBullet(1.0f, Vector2(0.0f, 0.0f), 0.15f);
+        std::size_t noCcdCount = 0;
+        runBulletVsThinWall(false, noCcdBullet, noCcdCount);
+        assert(noCcdCount == 0);
+        assert(noCcdBullet.getPosition().x > 5.0f); // Tunneled straight through thin wall
+
+        RigidBody ccdBullet(1.0f, Vector2(0.0f, 0.0f), 0.15f);
+        std::size_t ccdCount = 0;
+        runBulletVsThinWall(true, ccdBullet, ccdCount);
+        assert(ccdCount >= 1);
+        assert(ccdBullet.getPosition().x < 5.0f);
+        assert(ccdBullet.getVelocity().x < 0.0f); // Rebounded cleanly on left side
+    }
+
+    // Test 35: Auto-CCD protects fast spinning unflagged OBB against dynamic target and thin wall
+    {
+        PhysicsWorld autoWorld;
+        autoWorld.setGravity(Vector2(0.0f, 0.0f));
+        assert(autoWorld.isContinuousCollisionEnabled());
+
+        RigidBody target(1.5f, Vector2(4.5f, 0.0f), OBBCollider(0.35f, 0.6f), 0.0f, 0.4f);
+        RigidBody fastBox(1.0f, Vector2(3.2f, 0.0f), OBBCollider(0.25f, 0.25f), 0.3f, 0.6f);
+        // Deliberately do NOT call setBullet(true) to test automatic high-speed threshold
+        fastBox.setVelocity(Vector2(120.0f, 0.0f)); // 2.0 m/step -> sweeps 3.2 -> 5.2 across target at 4.5
+        fastBox.setAngularVelocity(8.0f);
+
+        autoWorld.addBody(&target);
+        autoWorld.addBody(&fastBox);
+
+        autoWorld.update(1.0f / 60.0f);
+        assert(autoWorld.getLastStepStats().continuousCollisionCount >= 1);
+        assert(target.getVelocity().x > 10.0f);
+        assert(fastBox.getPosition().x <= target.getPosition().x);
+    }
+
+    // Test 36: Fast Capsule projectile vs PlaneCollider wall is caught by Plane TOI
+    {
+        PhysicsWorld planeWorld;
+        planeWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        PlaneCollider rightWall(Vector2(-1.0f, 0.0f), -8.0f, 0.8f);
+        planeWorld.addPlane(&rightWall);
+
+        // Vertical capsule hits rightWall flat with zero lever arm -> pure normal rebound
+        RigidBody flatCapsule(1.0f, Vector2(6.5f, 0.0f), CapsuleCollider(0.2f, 0.4f), 0.0f, 0.8f);
+        flatCapsule.setBullet(true);
+        flatCapsule.setVelocity(Vector2(180.0f, 0.0f)); // 3.0 m/step across plane at x = 8.0
+        planeWorld.addBody(&flatCapsule);
+
+        // Tilted capsule hits rightWall off-center -> gains strong spin and rebounds cleanly over substeps
+        RigidBody angledCapsule(1.0f, Vector2(6.5f, 4.0f), CapsuleCollider(0.2f, 0.4f), 0.4f, 0.8f);
+        angledCapsule.setBullet(true);
+        angledCapsule.setVelocity(Vector2(180.0f, 0.0f));
+        planeWorld.addBody(&angledCapsule);
+
+        for (int step = 0; step < 3; ++step)
+        {
+            planeWorld.update(1.0f / 60.0f);
+            if (step == 0)
+            {
+                assert(planeWorld.getLastStepStats().continuousCollisionCount >= 2);
+            }
+            assert(flatCapsule.getPosition().x < 8.0f);
+            assert(angledCapsule.getPosition().x < 8.0f);
+        }
+
+        assert(flatCapsule.getVelocity().x < 0.0f);
+        assert(std::fabs(angledCapsule.getAngularVelocity()) > 10.0f);
+        assert(angledCapsule.getVelocity().x < 100.0f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

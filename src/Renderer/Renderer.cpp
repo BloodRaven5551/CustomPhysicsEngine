@@ -808,3 +808,116 @@ void Renderer::drawDragTether(
     drawFilledCircle(bodyAnchor, 0.07f, SDL_Color{ 100, 255, 220, 255 });
     drawFilledCircle(cursorWorld, 0.06f, SDL_Color{ 255, 255, 255, 255 });
 }
+
+void Renderer::setWindowTitle(const std::string& title) const
+{
+    if (window != nullptr)
+    {
+        SDL_SetWindowTitle(window, title.c_str());
+    }
+}
+
+void Renderer::drawStatusOverlay(
+    int activePresetIndex,
+    int presetCount,
+    bool ccdEnabled,
+    bool paused,
+    ColliderType spawnType
+) const
+{
+    const int baseY = windowHeight - 44;
+    int cursorX = 24;
+
+    // Preset pills [F1..F4]
+    for (int i = 0; i < presetCount; ++i)
+    {
+        const bool isActive = (i == activePresetIndex);
+        const SDL_Rect pill{ cursorX, baseY, 34, 18 };
+        if (isActive)
+        {
+            SDL_SetRenderDrawColor(sdlRenderer, 90, 200, 255, 255);
+        }
+        else
+        {
+            SDL_SetRenderDrawColor(sdlRenderer, 55, 62, 74, 255);
+        }
+        SDL_RenderFillRect(sdlRenderer, &pill);
+
+        SDL_SetRenderDrawColor(sdlRenderer, 200, 210, 225, 255);
+        SDL_RenderDrawRect(sdlRenderer, &pill);
+
+        // Dot bars inside the pill indicating preset index 1..4
+        for (int d = 0; d <= i; ++d)
+        {
+            const SDL_Rect pip{
+                cursorX + 5 + d * 6,
+                baseY + 7,
+                4,
+                4
+            };
+            SDL_SetRenderDrawColor(
+                sdlRenderer,
+                isActive ? 20 : 190,
+                isActive ? 25 : 200,
+                isActive ? 35 : 215,
+                255
+            );
+            SDL_RenderFillRect(sdlRenderer, &pip);
+        }
+
+        cursorX += 42;
+    }
+
+    // CCD pill (green when ON, red when OFF)
+    cursorX += 16;
+    const SDL_Rect ccdPill{ cursorX, baseY, 22, 18 };
+    if (ccdEnabled)
+    {
+        SDL_SetRenderDrawColor(sdlRenderer, 85, 210, 130, 255);
+    }
+    else
+    {
+        SDL_SetRenderDrawColor(sdlRenderer, 220, 80, 80, 255);
+    }
+    SDL_RenderFillRect(sdlRenderer, &ccdPill);
+    SDL_SetRenderDrawColor(sdlRenderer, 220, 225, 235, 255);
+    SDL_RenderDrawRect(sdlRenderer, &ccdPill);
+    cursorX += 34;
+
+    // Spawn shape swatch pill matching active collider color
+    SDL_Color swatchColor{ 100, 200, 255, 255 };
+    if (spawnType == ColliderType::OBB)
+    {
+        swatchColor = SDL_Color{ 100, 215, 135, 255 };
+    }
+    else if (spawnType == ColliderType::Polygon)
+    {
+        swatchColor = SDL_Color{ 190, 120, 255, 255 };
+    }
+    else if (spawnType == ColliderType::Capsule)
+    {
+        swatchColor = SDL_Color{ 80, 210, 195, 255 };
+    }
+    const SDL_Rect spawnPill{ cursorX, baseY, 18, 18 };
+    SDL_SetRenderDrawColor(
+        sdlRenderer,
+        swatchColor.r,
+        swatchColor.g,
+        swatchColor.b,
+        255
+    );
+    SDL_RenderFillRect(sdlRenderer, &spawnPill);
+    SDL_SetRenderDrawColor(sdlRenderer, 220, 225, 235, 255);
+    SDL_RenderDrawRect(sdlRenderer, &spawnPill);
+    cursorX += 30;
+
+    // Pause indicator (amber two-bar icon when paused)
+    if (paused)
+    {
+        const SDL_Rect bar1{ cursorX, baseY + 1, 5, 16 };
+        const SDL_Rect bar2{ cursorX + 8, baseY + 1, 5, 16 };
+        SDL_SetRenderDrawColor(sdlRenderer, 255, 195, 70, 255);
+        SDL_RenderFillRect(sdlRenderer, &bar1);
+        SDL_RenderFillRect(sdlRenderer, &bar2);
+    }
+}

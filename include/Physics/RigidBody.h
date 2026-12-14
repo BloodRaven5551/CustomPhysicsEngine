@@ -45,6 +45,7 @@ private:
     bool awake;
     bool allowSleep;
     float sleepTimer;
+    bool bullet = false;
 
     Material material;
 
@@ -149,6 +150,12 @@ public:
     float getSleepTimer() const;
     void advanceSleepTimer(float deltaTime);
     void resetSleepTimer();
+
+    bool isBullet() const;
+    void setBullet(bool isBulletBody);
+
+    float getBoundingRadius() const;
+    float getMinimumExtent() const;
 
     void setRestitution(float restitution);
 

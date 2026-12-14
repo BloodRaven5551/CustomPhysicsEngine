@@ -4,18 +4,39 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <vector>
 
 namespace
 {
+    constexpr std::uint32_t makeFeatureId(
+        std::uint8_t kind,
+        std::uint8_t refIndex,
+        std::uint8_t incIndex,
+        std::uint8_t extra = 0
+    )
+    {
+        return (static_cast<std::uint32_t>(kind) << 24U) |
+               (static_cast<std::uint32_t>(refIndex) << 16U) |
+               (static_cast<std::uint32_t>(incIndex) << 8U) |
+               static_cast<std::uint32_t>(extra);
+    }
+
+    struct ClippedPoint
+    {
+        Vector2 position;
+        std::uint8_t featureCode = 0;
+    };
+
     CollisionInfo noCollision()
     {
         return {
             false,
             Vector2(0.0f, 0.0f),
             0.0f,
-            Vector2(0.0f, 0.0f)
+            Vector2(0.0f, 0.0f),
+            0U
         };
     }
 
@@ -90,7 +111,8 @@ namespace
                 true,
                 normal,
                 radius - distance,
-                closestPoint
+                closestPoint,
+                makeFeatureId(1U, 0U, 0U)
             };
         }
 
@@ -105,7 +127,8 @@ namespace
                 box.axisX * (-signX),
                 radius + penX,
                 box.center + box.axisX * (signX * box.halfExtents.x) +
-                    box.axisY * localY
+                    box.axisY * localY,
+                makeFeatureId(1U, signX > 0.0f ? 1U : 2U, 0U)
             };
         }
 
@@ -115,7 +138,8 @@ namespace
             box.axisY * (-signY),
             radius + penY,
             box.center + box.axisX * localX +
-                box.axisY * (signY * box.halfExtents.y)
+                box.axisY * (signY * box.halfExtents.y),
+            makeFeatureId(1U, signY > 0.0f ? 3U : 4U, 0U)
         };
     }
 
@@ -174,12 +198,24 @@ namespace
             true,
             normal,
             penetration,
-            contactPoint
+            contactPoint,
+            makeFeatureId(2U, 255U, 0U)
         };
+    }
+
+    void ensureDistinctManifoldFeatureIds(ContactManifold& manifold)
+    {
+        if (manifold.count == 2 &&
+            manifold.points[1].featureId == manifold.points[0].featureId)
+        {
+            manifold.points[1].featureId ^= 0xFFU;
+        }
     }
 
     void sortManifoldByTangent(ContactManifold& manifold)
     {
+        ensureDistinctManifoldFeatureIds(manifold);
+
         if (manifold.count != 2)
         {
             return;
@@ -206,32 +242,49 @@ namespace
         return manifold;
     }
 
-    void buildFaceEdge(
+    struct FaceEdge
+    {
+        Vector2 v0;
+        Vector2 v1;
+        std::uint8_t faceIndex = 0;
+        std::uint8_t vId0 = 0;
+        std::uint8_t vId1 = 1;
+    };
+
+    FaceEdge buildFaceEdge(
         const BoxProxy& box,
-        const Vector2& outwardNormal,
-        Vector2& outA,
-        Vector2& outB
+        const Vector2& outwardNormal
     )
     {
         if (std::fabs(outwardNormal.dot(box.axisX)) >
             std::fabs(outwardNormal.dot(box.axisY)))
         {
-            const float sign = outwardNormal.dot(box.axisX) >= 0.0f ? 1.0f : -1.0f;
+            const bool positive = outwardNormal.dot(box.axisX) >= 0.0f;
+            const float sign = positive ? 1.0f : -1.0f;
             const Vector2 faceCenter =
                 box.center + box.axisX * (sign * box.halfExtents.x);
             const Vector2 halfEdge = box.axisY * box.halfExtents.y;
-            outA = faceCenter - halfEdge;
-            outB = faceCenter + halfEdge;
+            return {
+                faceCenter - halfEdge,
+                faceCenter + halfEdge,
+                positive ? std::uint8_t{ 0 } : std::uint8_t{ 1 },
+                positive ? std::uint8_t{ 1 } : std::uint8_t{ 0 },
+                positive ? std::uint8_t{ 2 } : std::uint8_t{ 3 }
+            };
         }
-        else
-        {
-            const float sign = outwardNormal.dot(box.axisY) >= 0.0f ? 1.0f : -1.0f;
-            const Vector2 faceCenter =
-                box.center + box.axisY * (sign * box.halfExtents.y);
-            const Vector2 halfEdge = box.axisX * box.halfExtents.x;
-            outA = faceCenter - halfEdge;
-            outB = faceCenter + halfEdge;
-        }
+
+        const bool positive = outwardNormal.dot(box.axisY) >= 0.0f;
+        const float sign = positive ? 1.0f : -1.0f;
+        const Vector2 faceCenter =
+            box.center + box.axisY * (sign * box.halfExtents.y);
+        const Vector2 halfEdge = box.axisX * box.halfExtents.x;
+        return {
+            faceCenter - halfEdge,
+            faceCenter + halfEdge,
+            positive ? std::uint8_t{ 2 } : std::uint8_t{ 3 },
+            positive ? std::uint8_t{ 3 } : std::uint8_t{ 0 },
+            positive ? std::uint8_t{ 2 } : std::uint8_t{ 1 }
+        };
     }
 
     ContactManifold detectBoxVsPlaneManifold(
@@ -266,14 +319,15 @@ namespace
             incidentNormal = projY > 0.0f ? box.axisY * -1.0f : box.axisY;
         }
 
-        Vector2 v0;
-        Vector2 v1;
-        buildFaceEdge(box, incidentNormal, v0, v1);
+        const FaceEdge incEdge = buildFaceEdge(box, incidentNormal);
 
         ContactManifold manifold;
-        const std::array<Vector2, 2> endpoints{ v0, v1 };
+        const std::array<std::pair<Vector2, std::uint8_t>, 2> endpoints{
+            std::make_pair(incEdge.v0, incEdge.vId0),
+            std::make_pair(incEdge.v1, incEdge.vId1)
+        };
 
-        for (const Vector2& vertex : endpoints)
+        for (const auto& [vertex, vertexId] : endpoints)
         {
             const float sd = vertex.dot(normal) - plane.getDistance();
             if (sd <= 1e-5f)
@@ -282,7 +336,8 @@ namespace
                     true,
                     normal,
                     std::max(-sd, 0.0f),
-                    vertex - normal * sd
+                    vertex - normal * sd,
+                    makeFeatureId(2U, incEdge.faceIndex, vertexId)
                 };
             }
         }
@@ -297,19 +352,20 @@ namespace
         return manifold;
     }
 
-    std::array<Vector2, 2> clipSegmentToHalfSpace(
-        const Vector2& p0,
-        const Vector2& p1,
+    std::array<ClippedPoint, 2> clipSegmentToHalfSpace(
+        const ClippedPoint& p0,
+        const ClippedPoint& p1,
         const Vector2& planeNormal,
         float planeOffset,
+        std::uint8_t clipFeatureCode,
         int& outCount
     )
     {
-        std::array<Vector2, 2> clipped{};
+        std::array<ClippedPoint, 2> clipped{};
         outCount = 0;
 
-        const float d0 = p0.dot(planeNormal) - planeOffset;
-        const float d1 = p1.dot(planeNormal) - planeOffset;
+        const float d0 = p0.position.dot(planeNormal) - planeOffset;
+        const float d1 = p1.position.dot(planeNormal) - planeOffset;
 
         if (d0 >= 0.0f)
         {
@@ -323,7 +379,10 @@ namespace
         if ((d0 > 0.0f && d1 < 0.0f) || (d0 < 0.0f && d1 > 0.0f))
         {
             const float t = d0 / (d0 - d1);
-            clipped[outCount++] = p0 + (p1 - p0) * t;
+            clipped[outCount++] = {
+                p0.position + (p1.position - p0.position) * t,
+                clipFeatureCode
+            };
         }
 
         return clipped;
@@ -383,28 +442,28 @@ namespace
         const BoxProxy& incBox = aIsReference ? boxB : boxA;
         const Vector2 refNormal = aIsReference ? bestNormal : bestNormal * -1.0f;
 
-        Vector2 refV0;
-        Vector2 refV1;
-        buildFaceEdge(refBox, refNormal, refV0, refV1);
+        const FaceEdge refEdge = buildFaceEdge(refBox, refNormal);
 
-        const Vector2 refEdgeDir = (refV1 - refV0).normalized();
-        const Vector2 refCenter = (refV0 + refV1) * 0.5f;
-        const float refHalfLen = (refV1 - refV0).magnitude() * 0.5f;
+        const Vector2 refEdgeDir = (refEdge.v1 - refEdge.v0).normalized();
+        const Vector2 refCenter = (refEdge.v0 + refEdge.v1) * 0.5f;
+        const float refHalfLen = (refEdge.v1 - refEdge.v0).magnitude() * 0.5f;
 
-        Vector2 incV0;
-        Vector2 incV1;
-        buildFaceEdge(incBox, refNormal * -1.0f, incV0, incV1);
+        const FaceEdge incEdge = buildFaceEdge(incBox, refNormal * -1.0f);
 
         int count = 0;
         auto clipped = clipSegmentToHalfSpace(
-            incV0,
-            incV1,
+            ClippedPoint{ incEdge.v0, incEdge.vId0 },
+            ClippedPoint{ incEdge.v1, incEdge.vId1 },
             refEdgeDir,
             refCenter.dot(refEdgeDir) - refHalfLen,
+            0x80U,
             count
         );
 
         ContactManifold manifold;
+        const std::uint8_t axisOwnerKey = static_cast<std::uint8_t>(
+            (bestAxisIndex << 1) | (aIsReference ? 1 : 0)
+        );
 
         if (count < 2)
         {
@@ -412,7 +471,13 @@ namespace
                 true,
                 bestNormal,
                 minOverlap,
-                count == 1 ? clipped[0] : refCenter
+                count == 1 ? clipped[0].position : refCenter,
+                makeFeatureId(
+                    4U,
+                    axisOwnerKey,
+                    refEdge.faceIndex,
+                    count == 1 ? clipped[0].featureCode : 0xFFU
+                )
             };
             manifold.count = 1;
             return manifold;
@@ -423,6 +488,7 @@ namespace
             clipped[1],
             refEdgeDir * -1.0f,
             -(refCenter.dot(refEdgeDir) + refHalfLen),
+            0x81U,
             count
         );
 
@@ -430,14 +496,21 @@ namespace
 
         for (int i = 0; i < count; ++i)
         {
-            const float separation = clipped[i].dot(refNormal) - refFaceOffset;
+            const float separation =
+                clipped[i].position.dot(refNormal) - refFaceOffset;
             if (separation <= 1e-4f)
             {
                 manifold.points[manifold.count++] = {
                     true,
                     bestNormal,
                     std::max(-separation, 0.0f),
-                    clipped[i] - refNormal * (0.5f * separation)
+                    clipped[i].position - refNormal * (0.5f * separation),
+                    makeFeatureId(
+                        4U,
+                        axisOwnerKey,
+                        refEdge.faceIndex,
+                        clipped[i].featureCode
+                    )
                 };
             }
         }
@@ -448,7 +521,8 @@ namespace
                 true,
                 bestNormal,
                 minOverlap,
-                refCenter
+                refCenter,
+                makeFeatureId(4U, axisOwnerKey, refEdge.faceIndex, 0xFFU)
             };
             manifold.count = 1;
         }
@@ -563,12 +637,14 @@ namespace
                 true,
                 outwardNormal * -1.0f,
                 radius - maxSeparation,
-                contactPoint
+                contactPoint,
+                makeFeatureId(1U, static_cast<std::uint8_t>(bestEdge), 0U)
             };
         }
 
         // Circle center is outside; find exact closest point across all edges.
         Vector2 closestPoint = poly.vertices[0];
+        std::size_t closestEdge = 0;
         float minDistSq = std::numeric_limits<float>::max();
 
         for (std::size_t i = 0; i < count; ++i)
@@ -594,6 +670,7 @@ namespace
             {
                 minDistSq = distSq;
                 closestPoint = candidate;
+                closestEdge = i;
             }
         }
 
@@ -609,7 +686,8 @@ namespace
                 true,
                 (closestPoint - circlePos) / distance,
                 radius - distance,
-                closestPoint
+                closestPoint,
+                makeFeatureId(1U, static_cast<std::uint8_t>(closestEdge), 1U)
             };
         }
 
@@ -617,7 +695,8 @@ namespace
             true,
             poly.normals[bestEdge] * -1.0f,
             radius,
-            closestPoint
+            closestPoint,
+            makeFeatureId(1U, static_cast<std::uint8_t>(bestEdge), 2U)
         };
     }
 
@@ -628,15 +707,15 @@ namespace
     {
         const Vector2 normal = plane.getNormal();
         float minSignedDistance = std::numeric_limits<float>::max();
-        Vector2 deepestVertex = poly.vertices[0];
+        std::size_t deepestIdx = 0;
 
-        for (const Vector2& vertex : poly.vertices)
+        for (std::size_t i = 0; i < poly.vertices.size(); ++i)
         {
-            const float sd = vertex.dot(normal) - plane.getDistance();
+            const float sd = poly.vertices[i].dot(normal) - plane.getDistance();
             if (sd < minSignedDistance)
             {
                 minSignedDistance = sd;
-                deepestVertex = vertex;
+                deepestIdx = i;
             }
         }
 
@@ -649,7 +728,8 @@ namespace
             true,
             normal,
             -minSignedDistance,
-            deepestVertex - normal * minSignedDistance
+            poly.vertices[deepestIdx] - normal * minSignedDistance,
+            makeFeatureId(3U, static_cast<std::uint8_t>(deepestIdx), 0U)
         };
     }
 
@@ -676,8 +756,9 @@ namespace
         }
 
         std::vector<CollisionInfo> candidates;
-        for (const Vector2& vertex : poly.vertices)
+        for (std::size_t i = 0; i < poly.vertices.size(); ++i)
         {
+            const Vector2& vertex = poly.vertices[i];
             const float sd = vertex.dot(normal) - plane.getDistance();
             if (sd <= 1e-5f)
             {
@@ -685,7 +766,8 @@ namespace
                     true,
                     normal,
                     std::max(-sd, 0.0f),
-                    vertex - normal * sd
+                    vertex - normal * sd,
+                    makeFeatureId(3U, static_cast<std::uint8_t>(i), 0U)
                 });
             }
         }
@@ -827,22 +909,25 @@ namespace
             }
         }
 
+        const std::size_t incVertCount = incPoly.vertices.size();
+        const std::size_t incV1Idx = (incEdge + 1) % incVertCount;
         const Vector2& incV0 = incPoly.vertices[incEdge];
-        const Vector2& incV1 =
-            incPoly.vertices[(incEdge + 1) % incPoly.vertices.size()];
+        const Vector2& incV1 = incPoly.vertices[incV1Idx];
 
         int count = 0;
         auto clipped = clipSegmentToHalfSpace(
-            incV0,
-            incV1,
+            ClippedPoint{ incV0, static_cast<std::uint8_t>(incEdge) },
+            ClippedPoint{ incV1, static_cast<std::uint8_t>(incV1Idx) },
             refEdgeDir,
             refV0.dot(refEdgeDir),
+            0x80U,
             count
         );
 
         ContactManifold manifold;
         const Vector2 refCenter = (refV0 + refV1) * 0.5f;
         const float minOverlap = aIsReference ? penA : penB;
+        const std::uint8_t ownerFlag = aIsReference ? std::uint8_t{ 1 } : std::uint8_t{ 0 };
 
         if (count < 2)
         {
@@ -850,7 +935,13 @@ namespace
                 true,
                 bestNormal,
                 minOverlap,
-                count == 1 ? clipped[0] : refCenter
+                count == 1 ? clipped[0].position : refCenter,
+                makeFeatureId(
+                    5U,
+                    ownerFlag,
+                    static_cast<std::uint8_t>(refEdge),
+                    count == 1 ? clipped[0].featureCode : 0xFFU
+                )
             };
             manifold.count = 1;
             return manifold;
@@ -861,6 +952,7 @@ namespace
             clipped[1],
             refEdgeDir * -1.0f,
             -refV1.dot(refEdgeDir),
+            0x81U,
             count
         );
 
@@ -868,14 +960,21 @@ namespace
 
         for (int i = 0; i < count; ++i)
         {
-            const float separation = clipped[i].dot(refNormal) - refFaceOffset;
+            const float separation =
+                clipped[i].position.dot(refNormal) - refFaceOffset;
             if (separation <= 1e-4f)
             {
                 manifold.points[manifold.count++] = {
                     true,
                     bestNormal,
                     std::max(-separation, 0.0f),
-                    clipped[i] - refNormal * (0.5f * separation)
+                    clipped[i].position - refNormal * (0.5f * separation),
+                    makeFeatureId(
+                        5U,
+                        ownerFlag,
+                        static_cast<std::uint8_t>(refEdge),
+                        clipped[i].featureCode
+                    )
                 };
             }
         }
@@ -886,7 +985,8 @@ namespace
                 true,
                 bestNormal,
                 minOverlap,
-                refCenter
+                refCenter,
+                makeFeatureId(5U, ownerFlag, static_cast<std::uint8_t>(refEdge), 0xFFU)
             };
             manifold.count = 1;
         }
@@ -1036,7 +1136,8 @@ namespace
                 true,
                 normal,
                 std::max(radius - sd0, 0.0f),
-                p0 - normal * sd0
+                p0 - normal * sd0,
+                makeFeatureId(6U, 0U, 0U)
             };
         }
         if (sd1 <= radius + 1e-5f && (p1 - p0).squaredMagnitude() > 1e-8f)
@@ -1045,7 +1146,8 @@ namespace
                 true,
                 normal,
                 std::max(radius - sd1, 0.0f),
-                p1 - normal * sd1
+                p1 - normal * sd1,
+                makeFeatureId(6U, 1U, 0U)
             };
         }
 
@@ -1130,8 +1232,9 @@ namespace
                     ContactManifold manifold;
                     const std::array<float, 2> targets{ overlapMin, overlapMax };
 
-                    for (float targetProj : targets)
+                    for (std::size_t idx = 0; idx < targets.size(); ++idx)
                     {
+                        const float targetProj = targets[idx];
                         const float denomA = projA1 - projA0;
                         const float denomB = projB1 - projB0;
                         const float tA = std::fabs(denomA) > 1e-6f
@@ -1150,7 +1253,8 @@ namespace
                                 true,
                                 normal,
                                 std::max(combinedRadius - sep, 0.0f),
-                                (ptA + normal * rA + ptB - normal * rB) * 0.5f
+                                (ptA + normal * rA + ptB - normal * rB) * 0.5f,
+                                makeFeatureId(7U, 1U, static_cast<std::uint8_t>(idx))
                             };
                         }
                     }
@@ -1169,7 +1273,8 @@ namespace
             true,
             normal,
             combinedRadius - dist,
-            (qA + normal * rA + qB - normal * rB) * 0.5f
+            (qA + normal * rA + qB - normal * rB) * 0.5f,
+            makeFeatureId(7U, 0U, 0U)
         });
     }
 
@@ -1249,10 +1354,11 @@ namespace
 
                 int count = 0;
                 auto clipped = clipSegmentToHalfSpace(
-                    p0,
-                    p1,
+                    ClippedPoint{ p0, 0U },
+                    ClippedPoint{ p1, 1U },
                     refEdgeDir,
                     refV0.dot(refEdgeDir),
+                    0x80U,
                     count
                 );
 
@@ -1263,22 +1369,29 @@ namespace
                         clipped[1],
                         refEdgeDir * -1.0f,
                         -refV1.dot(refEdgeDir),
+                        0x81U,
                         count
                     );
 
                     ContactManifold manifold;
                     for (int i = 0; i < count; ++i)
                     {
-                        const float d = (clipped[i] - refV0).dot(refNormal);
+                        const float d = (clipped[i].position - refV0).dot(refNormal);
                         if (d <= radius + 1e-4f)
                         {
-                            const Vector2 facePt = clipped[i] - refNormal * d;
-                            const Vector2 capPt = clipped[i] - refNormal * radius;
+                            const Vector2 facePt = clipped[i].position - refNormal * d;
+                            const Vector2 capPt = clipped[i].position - refNormal * radius;
                             manifold.points[manifold.count++] = {
                                 true,
                                 normal,
                                 std::max(radius - d, 0.0f),
-                                (facePt + capPt) * 0.5f
+                                (facePt + capPt) * 0.5f,
+                                makeFeatureId(
+                                    8U,
+                                    1U,
+                                    static_cast<std::uint8_t>(alignedEdge),
+                                    clipped[i].featureCode
+                                )
                             };
                         }
                     }
@@ -1295,7 +1408,8 @@ namespace
                 true,
                 normal,
                 radius - dist,
-                (bestSegPt + normal * radius + bestPolyPt) * 0.5f
+                (bestSegPt + normal * radius + bestPolyPt) * 0.5f,
+                makeFeatureId(8U, 0U, 0U)
             });
         }
 
@@ -1357,7 +1471,8 @@ namespace
             true,
             bestNormal,
             pen,
-            deepPt + bestNormal * (radius - 0.5f * pen)
+            deepPt + bestNormal * (radius - 0.5f * pen),
+            makeFeatureId(8U, 2U, 0U)
         });
     }
 
@@ -1426,7 +1541,8 @@ CollisionInfo CollisionDetector::getCircleCollisionInfo(
         true,
         normal,
         penetration,
-        contactPoint
+        contactPoint,
+        makeFeatureId(1U, 10U, 0U)
     };
 }
 
@@ -1474,6 +1590,7 @@ CollisionInfo CollisionDetector::getAABBCollisionInfo(
 
     Vector2 normal;
     float penetration = 0.0f;
+    std::uint8_t axisId = 0;
 
     if (overlapX < overlapY)
     {
@@ -1481,6 +1598,7 @@ CollisionInfo CollisionDetector::getAABBCollisionInfo(
         normal = difference.x >= 0.0f
             ? Vector2(1.0f, 0.0f)
             : Vector2(-1.0f, 0.0f);
+        axisId = difference.x >= 0.0f ? 0U : 1U;
     }
     else
     {
@@ -1488,13 +1606,15 @@ CollisionInfo CollisionDetector::getAABBCollisionInfo(
         normal = difference.y >= 0.0f
             ? Vector2(0.0f, 1.0f)
             : Vector2(0.0f, -1.0f);
+        axisId = difference.y >= 0.0f ? 2U : 3U;
     }
 
     return {
         true,
         normal,
         penetration,
-        contactPoint
+        contactPoint,
+        makeFeatureId(9U, axisId, 0U)
     };
 }
 
@@ -1584,7 +1704,8 @@ CollisionInfo CollisionDetector::getCircleCapsuleCollisionInfo(
             true,
             normal,
             combinedRadius - dist,
-            (circlePos + normal * rCircle + closest - normal * rCap) * 0.5f
+            (circlePos + normal * rCircle + closest - normal * rCap) * 0.5f,
+            makeFeatureId(1U, 20U, 0U)
         };
     }
 
@@ -1594,7 +1715,8 @@ CollisionInfo CollisionDetector::getCircleCapsuleCollisionInfo(
         true,
         fallbackNormal,
         combinedRadius,
-        circlePos
+        circlePos,
+        makeFeatureId(1U, 20U, 1U)
     };
 }
 
@@ -1849,7 +1971,8 @@ CollisionInfo CollisionDetector::getCirclePlaneCollisionInfo(
         true,
         normal,
         penetration,
-        contactPoint
+        contactPoint,
+        makeFeatureId(1U, 30U, 0U)
     };
 }
 
@@ -1919,4 +2042,686 @@ bool CollisionDetector::isPointInsideBody(
     default:
         return false;
     }
+}
+
+namespace
+{
+    BoxProxy makeBoxProxyAt(
+        const RigidBody& body,
+        const Vector2& position,
+        float rotation
+    )
+    {
+        if (body.getColliderType() == ColliderType::OBB)
+        {
+            return BoxProxy{
+                position,
+                body.getOBBCollider().getHalfExtents(),
+                OBBCollider::getAxisX(rotation),
+                OBBCollider::getAxisY(rotation)
+            };
+        }
+
+        return BoxProxy{
+            position,
+            body.getAABBCollider().getHalfExtents(),
+            Vector2(1.0f, 0.0f),
+            Vector2(0.0f, 1.0f)
+        };
+    }
+
+    PolyProxy makePolyProxyAt(
+        const RigidBody& body,
+        const Vector2& position,
+        float rotation
+    )
+    {
+        if (body.getColliderType() == ColliderType::Polygon)
+        {
+            const PolygonCollider& polygon = body.getPolygonCollider();
+            return PolyProxy{
+                polygon.getWorldVertices(position, rotation),
+                polygon.getWorldNormals(rotation)
+            };
+        }
+
+        const BoxProxy box = makeBoxProxyAt(body, position, rotation);
+        const Vector2 ex = box.axisX * box.halfExtents.x;
+        const Vector2 ey = box.axisY * box.halfExtents.y;
+
+        return PolyProxy{
+            {
+                box.center - ex - ey,
+                box.center + ex - ey,
+                box.center + ex + ey,
+                box.center - ex + ey
+            },
+            {
+                box.axisY * -1.0f,
+                box.axisX,
+                box.axisY,
+                box.axisX * -1.0f
+            }
+        };
+    }
+
+    DistanceResult makeOverlappingDistance(
+        const Vector2& posA,
+        const Vector2& posB
+    )
+    {
+        Vector2 normal = posB - posA;
+        if (normal.squaredMagnitude() > 1e-8f)
+        {
+            normal = normal.normalized();
+        }
+        else
+        {
+            normal = Vector2(1.0f, 0.0f);
+        }
+
+        return DistanceResult{
+            true,
+            0.0f,
+            posA,
+            posB,
+            normal
+        };
+    }
+
+    DistanceResult computeCircleVsPolyDistance(
+        const Vector2& circlePos,
+        float radius,
+        const PolyProxy& poly
+    )
+    {
+        if (isPointInsidePoly(circlePos, poly))
+        {
+            return makeOverlappingDistance(circlePos, poly.vertices[0]);
+        }
+
+        Vector2 closest = poly.vertices[0];
+        float minDistSq = std::numeric_limits<float>::max();
+        const std::size_t count = poly.vertices.size();
+
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            const Vector2 candidate = closestPointOnSegment(
+                circlePos,
+                poly.vertices[i],
+                poly.vertices[(i + 1) % count]
+            );
+            const float distSq = (candidate - circlePos).squaredMagnitude();
+            if (distSq < minDistSq)
+            {
+                minDistSq = distSq;
+                closest = candidate;
+            }
+        }
+
+        if (minDistSq <= radius * radius)
+        {
+            return makeOverlappingDistance(circlePos, closest);
+        }
+
+        const float dist = std::sqrt(minDistSq);
+        const Vector2 normal = (closest - circlePos) / dist;
+        return DistanceResult{
+            false,
+            dist - radius,
+            circlePos + normal * radius,
+            closest,
+            normal
+        };
+    }
+
+    DistanceResult computeCapsuleVsPolyDistance(
+        const RigidBody& capsuleBody,
+        const Vector2& capPos,
+        float capRot,
+        const PolyProxy& poly
+    )
+    {
+        const CapsuleCollider& capsule = capsuleBody.getCapsuleCollider();
+        Vector2 p0;
+        Vector2 p1;
+        capsule.getWorldEndpoints(capPos, capRot, p0, p1);
+        const float radius = capsule.getRadius();
+
+        if (isPointInsidePoly(p0, poly) || isPointInsidePoly(p1, poly))
+        {
+            return makeOverlappingDistance(capPos, poly.vertices[0]);
+        }
+
+        Vector2 bestSeg = p0;
+        Vector2 bestPoly = poly.vertices[0];
+        float minDistSq = std::numeric_limits<float>::max();
+        const std::size_t count = poly.vertices.size();
+
+        for (std::size_t i = 0; i < count; ++i)
+        {
+            Vector2 cSeg;
+            Vector2 cEdge;
+            closestPointsBetweenSegments(
+                p0,
+                p1,
+                poly.vertices[i],
+                poly.vertices[(i + 1) % count],
+                cSeg,
+                cEdge
+            );
+
+            const float distSq = (cEdge - cSeg).squaredMagnitude();
+            if (distSq < minDistSq)
+            {
+                minDistSq = distSq;
+                bestSeg = cSeg;
+                bestPoly = cEdge;
+            }
+        }
+
+        if (minDistSq <= radius * radius)
+        {
+            return makeOverlappingDistance(bestSeg, bestPoly);
+        }
+
+        const float dist = std::sqrt(minDistSq);
+        const Vector2 normal = (bestPoly - bestSeg) / dist;
+        return DistanceResult{
+            false,
+            dist - radius,
+            bestSeg + normal * radius,
+            bestPoly,
+            normal
+        };
+    }
+
+    DistanceResult computePolyVsPolyDistance(
+        const PolyProxy& polyA,
+        const PolyProxy& polyB,
+        const Vector2& centerA,
+        const Vector2& centerB
+    )
+    {
+        if (detectPolyVsPolySATManifold(polyA, polyB).count > 0)
+        {
+            return makeOverlappingDistance(centerA, centerB);
+        }
+
+        Vector2 bestA = polyA.vertices[0];
+        Vector2 bestB = polyB.vertices[0];
+        float minDistSq = std::numeric_limits<float>::max();
+
+        const std::size_t countA = polyA.vertices.size();
+        const std::size_t countB = polyB.vertices.size();
+
+        for (const Vector2& vA : polyA.vertices)
+        {
+            for (std::size_t j = 0; j < countB; ++j)
+            {
+                const Vector2 candidateB = closestPointOnSegment(
+                    vA,
+                    polyB.vertices[j],
+                    polyB.vertices[(j + 1) % countB]
+                );
+                const float distSq = (candidateB - vA).squaredMagnitude();
+                if (distSq < minDistSq)
+                {
+                    minDistSq = distSq;
+                    bestA = vA;
+                    bestB = candidateB;
+                }
+            }
+        }
+
+        for (const Vector2& vB : polyB.vertices)
+        {
+            for (std::size_t i = 0; i < countA; ++i)
+            {
+                const Vector2 candidateA = closestPointOnSegment(
+                    vB,
+                    polyA.vertices[i],
+                    polyA.vertices[(i + 1) % countA]
+                );
+                const float distSq = (vB - candidateA).squaredMagnitude();
+                if (distSq < minDistSq)
+                {
+                    minDistSq = distSq;
+                    bestA = candidateA;
+                    bestB = vB;
+                }
+            }
+        }
+
+        if (minDistSq <= 1e-10f)
+        {
+            return makeOverlappingDistance(bestA, bestB);
+        }
+
+        const float dist = std::sqrt(minDistSq);
+        return DistanceResult{
+            false,
+            dist,
+            bestA,
+            bestB,
+            (bestB - bestA) / dist
+        };
+    }
+
+    DistanceResult flipDistanceResult(DistanceResult res)
+    {
+        std::swap(res.pointA, res.pointB);
+        res.normal = res.normal * -1.0f;
+        return res;
+    }
+
+    DistanceResult computeDistanceAtPose(
+        const RigidBody& bodyA,
+        const Vector2& posA,
+        float rotA,
+        const RigidBody& bodyB,
+        const Vector2& posB,
+        float rotB
+    )
+    {
+        const ColliderType typeA = bodyA.getColliderType();
+        const ColliderType typeB = bodyB.getColliderType();
+
+        if (typeA == ColliderType::Circle && typeB == ColliderType::Circle)
+        {
+            const float rA = bodyA.getCollider().getRadius();
+            const float rB = bodyB.getCollider().getRadius();
+            const float combined = rA + rB;
+            const Vector2 diff = posB - posA;
+            const float distSq = diff.squaredMagnitude();
+
+            if (distSq <= combined * combined)
+            {
+                return makeOverlappingDistance(posA, posB);
+            }
+
+            const float dist = std::sqrt(distSq);
+            const Vector2 normal = diff / dist;
+            return DistanceResult{
+                false,
+                dist - combined,
+                posA + normal * rA,
+                posB - normal * rB,
+                normal
+            };
+        }
+
+        if (typeA == ColliderType::Circle && typeB == ColliderType::Capsule)
+        {
+            const CapsuleCollider& cap = bodyB.getCapsuleCollider();
+            Vector2 b0;
+            Vector2 b1;
+            cap.getWorldEndpoints(posB, rotB, b0, b1);
+            const Vector2 closest = closestPointOnSegment(posA, b0, b1);
+            const float rA = bodyA.getCollider().getRadius();
+            const float rB = cap.getRadius();
+            const float combined = rA + rB;
+            const Vector2 diff = closest - posA;
+            const float distSq = diff.squaredMagnitude();
+
+            if (distSq <= combined * combined)
+            {
+                return makeOverlappingDistance(posA, closest);
+            }
+
+            const float dist = std::sqrt(distSq);
+            const Vector2 normal = diff / dist;
+            return DistanceResult{
+                false,
+                dist - combined,
+                posA + normal * rA,
+                closest - normal * rB,
+                normal
+            };
+        }
+
+        if (typeA == ColliderType::Capsule && typeB == ColliderType::Circle)
+        {
+            return flipDistanceResult(
+                computeDistanceAtPose(bodyB, posB, rotB, bodyA, posA, rotA)
+            );
+        }
+
+        if (typeA == ColliderType::Circle)
+        {
+            return computeCircleVsPolyDistance(
+                posA,
+                bodyA.getCollider().getRadius(),
+                makePolyProxyAt(bodyB, posB, rotB)
+            );
+        }
+
+        if (typeB == ColliderType::Circle)
+        {
+            return flipDistanceResult(
+                computeCircleVsPolyDistance(
+                    posB,
+                    bodyB.getCollider().getRadius(),
+                    makePolyProxyAt(bodyA, posA, rotA)
+                )
+            );
+        }
+
+        if (typeA == ColliderType::Capsule && typeB == ColliderType::Capsule)
+        {
+            const CapsuleCollider& capA = bodyA.getCapsuleCollider();
+            const CapsuleCollider& capB = bodyB.getCapsuleCollider();
+            Vector2 a0;
+            Vector2 a1;
+            Vector2 b0;
+            Vector2 b1;
+            capA.getWorldEndpoints(posA, rotA, a0, a1);
+            capB.getWorldEndpoints(posB, rotB, b0, b1);
+
+            Vector2 qA;
+            Vector2 qB;
+            closestPointsBetweenSegments(a0, a1, b0, b1, qA, qB);
+
+            const float rA = capA.getRadius();
+            const float rB = capB.getRadius();
+            const float combined = rA + rB;
+            const Vector2 diff = qB - qA;
+            const float distSq = diff.squaredMagnitude();
+
+            if (distSq <= combined * combined)
+            {
+                return makeOverlappingDistance(qA, qB);
+            }
+
+            const float dist = std::sqrt(distSq);
+            const Vector2 normal = diff / dist;
+            return DistanceResult{
+                false,
+                dist - combined,
+                qA + normal * rA,
+                qB - normal * rB,
+                normal
+            };
+        }
+
+        if (typeA == ColliderType::Capsule)
+        {
+            return computeCapsuleVsPolyDistance(
+                bodyA,
+                posA,
+                rotA,
+                makePolyProxyAt(bodyB, posB, rotB)
+            );
+        }
+
+        if (typeB == ColliderType::Capsule)
+        {
+            return flipDistanceResult(
+                computeCapsuleVsPolyDistance(
+                    bodyB,
+                    posB,
+                    rotB,
+                    makePolyProxyAt(bodyA, posA, rotA)
+                )
+            );
+        }
+
+        return computePolyVsPolyDistance(
+            makePolyProxyAt(bodyA, posA, rotA),
+            makePolyProxyAt(bodyB, posB, rotB),
+            posA,
+            posB
+        );
+    }
+
+    DistanceResult computePlaneDistanceAtPose(
+        const RigidBody& body,
+        const Vector2& pos,
+        float rot,
+        const PlaneCollider& plane
+    )
+    {
+        const Vector2 normal = plane.getNormal();
+
+        switch (body.getColliderType())
+        {
+        case ColliderType::Circle:
+        {
+            const float r = body.getCollider().getRadius();
+            const float sd = pos.dot(normal) - plane.getDistance() - r;
+            const Vector2 ptBody = pos - normal * r;
+            const Vector2 ptPlane = ptBody - normal * sd;
+            if (sd <= 0.0f)
+            {
+                return DistanceResult{ true, 0.0f, ptBody, ptPlane, normal };
+            }
+            return DistanceResult{ false, sd, ptBody, ptPlane, normal };
+        }
+        case ColliderType::Capsule:
+        {
+            const CapsuleCollider& cap = body.getCapsuleCollider();
+            Vector2 p0;
+            Vector2 p1;
+            cap.getWorldEndpoints(pos, rot, p0, p1);
+            const float r = cap.getRadius();
+            const float sd0 = p0.dot(normal) - plane.getDistance() - r;
+            const float sd1 = p1.dot(normal) - plane.getDistance() - r;
+            const Vector2 deepCenter = sd0 <= sd1 ? p0 : p1;
+            const float minSd = std::min(sd0, sd1);
+            const Vector2 ptBody = deepCenter - normal * r;
+            const Vector2 ptPlane = ptBody - normal * minSd;
+            if (minSd <= 0.0f)
+            {
+                return DistanceResult{ true, 0.0f, ptBody, ptPlane, normal };
+            }
+            return DistanceResult{ false, minSd, ptBody, ptPlane, normal };
+        }
+        default:
+        {
+            const PolyProxy poly = makePolyProxyAt(body, pos, rot);
+            float minSd = std::numeric_limits<float>::max();
+            Vector2 deepVert = poly.vertices[0];
+            for (const Vector2& v : poly.vertices)
+            {
+                const float sd = v.dot(normal) - plane.getDistance();
+                if (sd < minSd)
+                {
+                    minSd = sd;
+                    deepVert = v;
+                }
+            }
+            const Vector2 ptPlane = deepVert - normal * minSd;
+            if (minSd <= 0.0f)
+            {
+                return DistanceResult{ true, 0.0f, deepVert, ptPlane, normal };
+            }
+            return DistanceResult{ false, minSd, deepVert, ptPlane, normal };
+        }
+        }
+    }
+}
+
+DistanceResult CollisionDetector::computeDistance(
+    const RigidBody& bodyA,
+    const RigidBody& bodyB
+)
+{
+    return computeDistanceAtPose(
+        bodyA,
+        bodyA.getPosition(),
+        bodyA.getRotation(),
+        bodyB,
+        bodyB.getPosition(),
+        bodyB.getRotation()
+    );
+}
+
+DistanceResult CollisionDetector::computePlaneDistance(
+    const RigidBody& body,
+    const PlaneCollider& plane
+)
+{
+    return computePlaneDistanceAtPose(
+        body,
+        body.getPosition(),
+        body.getRotation(),
+        plane
+    );
+}
+
+TimeOfImpactResult CollisionDetector::computeTimeOfImpact(
+    const RigidBody& bodyA,
+    const Vector2& displacementA,
+    float angularDisplacementA,
+    const RigidBody& bodyB,
+    const Vector2& displacementB,
+    float angularDisplacementB,
+    float targetDistance
+)
+{
+    const Vector2 startPosA = bodyA.getPosition();
+    const float startRotA = bodyA.getRotation();
+    const Vector2 startPosB = bodyB.getPosition();
+    const float startRotB = bodyB.getRotation();
+
+    const float angularBound =
+        std::fabs(angularDisplacementA) * bodyA.getBoundingRadius() +
+        std::fabs(angularDisplacementB) * bodyB.getBoundingRadius();
+
+    constexpr int kMaxIterations = 32;
+    constexpr float kPenetrationNudge = 5e-4f;
+
+    float t = 0.0f;
+    for (int iter = 0; iter < kMaxIterations; ++iter)
+    {
+        const DistanceResult d = computeDistanceAtPose(
+            bodyA,
+            startPosA + displacementA * t,
+            startRotA + angularDisplacementA * t,
+            bodyB,
+            startPosB + displacementB * t,
+            startRotB + angularDisplacementB * t
+        );
+
+        if (d.isOverlapping)
+        {
+            return TimeOfImpactResult{
+                iter == 0
+                    ? TimeOfImpactResult::State::Overlapping
+                    : TimeOfImpactResult::State::Touching,
+                t
+            };
+        }
+
+        const float closingVelocity =
+            (displacementA - displacementB).dot(d.normal) + angularBound;
+
+        if (closingVelocity <= 1e-6f)
+        {
+            return TimeOfImpactResult{
+                TimeOfImpactResult::State::Separated,
+                1.0f
+            };
+        }
+
+        if (d.distance <= targetDistance)
+        {
+            const float nudge =
+                std::min(1.0f - t, (d.distance + kPenetrationNudge) / closingVelocity);
+            return TimeOfImpactResult{
+                TimeOfImpactResult::State::Touching,
+                t + std::max(nudge, 0.0f)
+            };
+        }
+
+        const float stepT = d.distance / closingVelocity;
+        if (t + stepT > 1.0f)
+        {
+            return TimeOfImpactResult{
+                TimeOfImpactResult::State::Separated,
+                1.0f
+            };
+        }
+
+        t += std::max(stepT, 1e-6f);
+    }
+
+    return TimeOfImpactResult{
+        TimeOfImpactResult::State::Separated,
+        1.0f
+    };
+}
+
+TimeOfImpactResult CollisionDetector::computePlaneTimeOfImpact(
+    const RigidBody& body,
+    const Vector2& displacement,
+    float angularDisplacement,
+    const PlaneCollider& plane,
+    float targetDistance
+)
+{
+    const Vector2 startPos = body.getPosition();
+    const float startRot = body.getRotation();
+    const Vector2 planeNormal = plane.getNormal();
+    const float closingVelocity =
+        -displacement.dot(planeNormal) +
+        std::fabs(angularDisplacement) * body.getBoundingRadius();
+
+    constexpr int kMaxIterations = 24;
+    constexpr float kPenetrationNudge = 5e-4f;
+
+    float t = 0.0f;
+    for (int iter = 0; iter < kMaxIterations; ++iter)
+    {
+        const DistanceResult d = computePlaneDistanceAtPose(
+            body,
+            startPos + displacement * t,
+            startRot + angularDisplacement * t,
+            plane
+        );
+
+        if (d.isOverlapping)
+        {
+            return TimeOfImpactResult{
+                iter == 0
+                    ? TimeOfImpactResult::State::Overlapping
+                    : TimeOfImpactResult::State::Touching,
+                t
+            };
+        }
+
+        if (closingVelocity <= 1e-6f)
+        {
+            return TimeOfImpactResult{
+                TimeOfImpactResult::State::Separated,
+                1.0f
+            };
+        }
+
+        if (d.distance <= targetDistance)
+        {
+            const float nudge =
+                std::min(1.0f - t, (d.distance + kPenetrationNudge) / closingVelocity);
+            return TimeOfImpactResult{
+                TimeOfImpactResult::State::Touching,
+                t + std::max(nudge, 0.0f)
+            };
+        }
+
+        const float stepT = d.distance / closingVelocity;
+        if (t + stepT > 1.0f)
+        {
+            return TimeOfImpactResult{
+                TimeOfImpactResult::State::Separated,
+                1.0f
+            };
+        }
+
+        t += std::max(stepT, 1e-6f);
+    }
+
+    return TimeOfImpactResult{
+        TimeOfImpactResult::State::Separated,
+        1.0f
+    };
 }
