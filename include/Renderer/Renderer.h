@@ -152,6 +152,11 @@ public:
     SDL_Renderer* getSDLRenderer() const;
     int getWindowWidth() const;
     int getWindowHeight() const;
+    void syncWindowSize();
+    bool isFullscreen() const;
+    void setFullscreen(bool fullscreen);
+    bool isMaximized() const;
+    void toggleMaximize();
 
     Vector2 worldToScreen(const Vector2& worldPos) const;
     Vector2 screenToWorld(int screenX, int screenY) const;

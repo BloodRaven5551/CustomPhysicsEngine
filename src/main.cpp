@@ -1118,27 +1118,12 @@ int main()
 {
     try
     {
-        constexpr float kPixelsPerUnit = 46.0f;
         Renderer renderer(
             "Custom Physics Engine - Studio Workbench",
-            EditorUI::kWindowWidth,
-            EditorUI::kWindowHeight,
-            kPixelsPerUnit
+            EditorUI::kDefaultWindowWidth,
+            EditorUI::kDefaultWindowHeight,
+            46.0f
         );
-
-        const SDL_Rect canvasRect = EditorUI::getCanvasRect();
-        // Center the [1..19] x [0..12] meter chamber inside the right-hand canvas.
-        const float originScreenX =
-            static_cast<float>(canvasRect.x) +
-            (static_cast<float>(canvasRect.w) - 18.0f * kPixelsPerUnit) * 0.5f -
-            1.0f * kPixelsPerUnit;
-        const float originScreenY =
-            static_cast<float>(canvasRect.y) +
-            (static_cast<float>(canvasRect.h) - 12.0f * kPixelsPerUnit) * 0.5f;
-        renderer.setCameraOffset(Vector2(
-            -originScreenX / kPixelsPerUnit,
-            -originScreenY / kPixelsPerUnit
-        ));
 
         PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f, 0.2f, 0.8f, 0.6f);
         PlaneCollider leftWall(Vector2(1.0f, 0.0f), 1.0f, 0.2f, 0.8f, 0.6f);
@@ -1182,6 +1167,33 @@ int main()
 
         bool isFieldActive = false;
         Vector2 fieldCursorWorld(0.0f, 0.0f);
+
+        auto syncCanvasLayout = [&]() -> SDL_Rect
+        {
+            renderer.syncWindowSize();
+            const SDL_Rect canvas = EditorUI::getCanvasRect(
+                renderer.getWindowWidth(),
+                renderer.getWindowHeight(),
+                viewState.sidebarCollapsed
+            );
+            const float fitScaleX = (static_cast<float>(canvas.w) * 0.88f) / 18.0f;
+            const float fitScaleY = (static_cast<float>(canvas.h) * 0.86f) / 12.0f;
+            const float ppu = std::max(32.0f, std::min(fitScaleX, fitScaleY));
+            renderer.setPixelsPerUnit(ppu);
+
+            const float originScreenX =
+                static_cast<float>(canvas.x) +
+                (static_cast<float>(canvas.w) - 18.0f * ppu) * 0.5f -
+                1.0f * ppu;
+            const float originScreenY =
+                static_cast<float>(canvas.y) +
+                (static_cast<float>(canvas.h) - 12.0f * ppu) * 0.5f;
+            renderer.setCameraOffset(Vector2(
+                -originScreenX / ppu,
+                -originScreenY / ppu
+            ));
+            return canvas;
+        };
 
         auto releaseDrag = [&]()
         {
@@ -1340,6 +1352,9 @@ int main()
                         break;
                     case SDLK_F5:
                         loadPreset(ScenePreset::CompoundAndSoft);
+                        break;
+                    case SDLK_F11:
+                        renderer.setFullscreen(!renderer.isFullscreen());
                         break;
                     case SDLK_TAB:
                     {
@@ -1804,10 +1819,11 @@ int main()
             }
 
             syncRendererOptions();
+            const SDL_Rect canvasRect = syncCanvasLayout();
 
             renderer.beginFrame(17, 20, 26);
 
-            // Clip physics world rendering strictly to the right-hand canvas.
+            // Clip physics world rendering strictly to the canvas area.
             renderer.setViewportClip(&canvasRect);
 
             if (viewState.showGrid)
@@ -2014,7 +2030,7 @@ int main()
 
             if (activeBodyCount == 0 && softBodies.empty())
             {
-                editorUI.drawEmptyCanvasHint(renderer.getSDLRenderer());
+                editorUI.drawEmptyCanvasHint(renderer.getSDLRenderer(), canvasRect);
             }
 
             // Restore full-window clip before drawing Top Bar & Left Studio Panel.
@@ -2026,6 +2042,9 @@ int main()
 
             const EditorActions actions = editorUI.render(
                 renderer.getSDLRenderer(),
+                renderer.getWindowWidth(),
+                renderer.getWindowHeight(),
+                renderer.isFullscreen(),
                 viewState,
                 selectedBody,
                 pendingJointBodyA != nullptr,
@@ -2036,6 +2055,11 @@ int main()
                 softBodies.size(),
                 smoothedFps
             );
+
+            if (actions.toggleFullscreen)
+            {
+                renderer.setFullscreen(!renderer.isFullscreen());
+            }
 
             if (actions.requestedSceneIndex >= 0 &&
                 actions.requestedSceneIndex < static_cast<int>(ScenePreset::Count))

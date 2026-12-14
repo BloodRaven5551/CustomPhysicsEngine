@@ -59,8 +59,13 @@ Renderer::Renderer(
         SDL_WINDOWPOS_CENTERED,
         windowWidth,
         windowHeight,
-        SDL_WINDOW_SHOWN
+        SDL_WINDOW_SHOWN | SDL_WINDOW_RESIZABLE
     );
+
+    if (window != nullptr)
+    {
+        SDL_SetWindowMinimumSize(window, 1080, 680);
+    }
 
     if (window == nullptr)
     {
@@ -1271,6 +1276,68 @@ int Renderer::getWindowWidth() const
 int Renderer::getWindowHeight() const
 {
     return windowHeight;
+}
+
+void Renderer::syncWindowSize()
+{
+    if (window != nullptr)
+    {
+        SDL_GetWindowSize(window, &windowWidth, &windowHeight);
+    }
+}
+
+bool Renderer::isFullscreen() const
+{
+    if (window == nullptr)
+    {
+        return false;
+    }
+    const Uint32 flags = SDL_GetWindowFlags(window);
+    return (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP)) != 0U;
+}
+
+void Renderer::setFullscreen(bool fullscreen)
+{
+    if (window == nullptr)
+    {
+        return;
+    }
+    SDL_SetWindowFullscreen(
+        window,
+        fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0U
+    );
+    syncWindowSize();
+}
+
+bool Renderer::isMaximized() const
+{
+    if (window == nullptr)
+    {
+        return false;
+    }
+    return (SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0U;
+}
+
+void Renderer::toggleMaximize()
+{
+    if (window == nullptr)
+    {
+        return;
+    }
+    if (isFullscreen())
+    {
+        setFullscreen(false);
+        return;
+    }
+    if (isMaximized())
+    {
+        SDL_RestoreWindow(window);
+    }
+    else
+    {
+        SDL_MaximizeWindow(window);
+    }
+    syncWindowSize();
 }
 
 void Renderer::drawRaycast(

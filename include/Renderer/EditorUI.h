@@ -16,6 +16,12 @@ enum class StudioTab : int
     Inspect = 3
 };
 
+enum class JointsSubMode : int
+{
+    Constraints = 0,
+    ForceFields = 1
+};
+
 enum class WorkbenchTool : int
 {
     Drag = 0,
@@ -82,7 +88,11 @@ struct EditorViewState
 {
     int activeSceneIndex = 0; // 0 = Blank Canvas, 1..5 = Presets F1..F5
     StudioTab activeTab = StudioTab::Create;
+    JointsSubMode jointsSubMode = JointsSubMode::Constraints;
     WorkbenchTool activeTool = WorkbenchTool::Drag;
+
+    bool sidebarCollapsed = false;
+    bool advancedSpawnOpen = false;
 
     bool paused = false;
     float timeScale = 1.0f;
@@ -115,6 +125,7 @@ struct EditorActions
     bool stepFrame = false;
     bool resetScene = false;
     bool clearScene = false;
+    bool toggleFullscreen = false;
     bool wakeAllBodies = false;
 
     bool spawnSoftRing = false;
@@ -138,13 +149,26 @@ struct EditorActions
 class EditorUI
 {
 public:
-    static constexpr int kWindowWidth = 1440;
-    static constexpr int kWindowHeight = 840;
-    static constexpr int kTopBarHeight = 46;
-    static constexpr int kSidePanelWidth = 324;
+    static constexpr int kDefaultWindowWidth = 1360;
+    static constexpr int kDefaultWindowHeight = 800;
+    static constexpr int kTopBarHeight = 42;
+    static constexpr int kSidePanelWidth = 304;
 
 private:
+    struct PendingTooltip
+    {
+        bool active = false;
+        int anchorX = 0;
+        int anchorY = 0;
+        std::string title;
+        std::string body;
+    };
+
     TextRenderer textRenderer;
+
+    int windowWidth = kDefaultWindowWidth;
+    int windowHeight = kDefaultWindowHeight;
+    bool sidebarCollapsed = false;
 
     int mouseX = 0;
     int mouseY = 0;
@@ -153,15 +177,52 @@ private:
     bool mouseJustReleased = false;
     int activeSliderId = 0;
 
+    PendingTooltip activeTooltip;
+
     bool isInside(const SDL_Rect& rect, int x, int y) const;
 
-    void drawCard(
+    void queueTooltip(
+        int anchorX,
+        int anchorY,
+        const std::string& title,
+        const std::string& body
+    );
+
+    void drawHelpBadge(
+        SDL_Renderer* sdl,
+        int x,
+        int y,
+        const std::string& title,
+        const std::string& body
+    );
+
+    void drawSectionLabel(
         SDL_Renderer* sdl,
         int x,
         int y,
         int w,
-        int h,
-        const std::string& title
+        const std::string& title,
+        const std::string& helpTitle = "",
+        const std::string& helpBody = ""
+    );
+
+    void drawGuideBox(
+        SDL_Renderer* sdl,
+        int x,
+        int y,
+        int w,
+        const std::string& line1,
+        const std::string& line2,
+        SDL_Color accent = SDL_Color{ 59, 130, 246, 255 }
+    ) const;
+
+    bool drawPillButton(
+        SDL_Renderer* sdl,
+        const SDL_Rect& rect,
+        const std::string& label,
+        bool active,
+        SDL_Color activeFill = SDL_Color{ 46, 124, 246, 255 },
+        bool compact = false
     ) const;
 
     bool drawTabButton(
@@ -171,15 +232,6 @@ private:
         bool active
     ) const;
 
-    bool drawButton(
-        SDL_Renderer* sdl,
-        const SDL_Rect& rect,
-        const std::string& label,
-        bool active,
-        SDL_Color accentColor = SDL_Color{ 59, 158, 255, 255 },
-        bool compact = false
-    ) const;
-
     bool drawSwitchRow(
         SDL_Renderer* sdl,
         int x,
@@ -187,8 +239,10 @@ private:
         int w,
         const std::string& label,
         bool& value,
+        const std::string& helpTitle = "",
+        const std::string& helpBody = "",
         SDL_Color onColor = SDL_Color{ 52, 211, 153, 255 }
-    ) const;
+    );
 
     bool drawSlider(
         SDL_Renderer* sdl,
@@ -203,8 +257,11 @@ private:
         const std::string& suffix,
         int precision = 2,
         bool enabled = true,
-        SDL_Color fillColor = SDL_Color{ 59, 158, 255, 255 }
+        const std::string& helpTitle = "",
+        const std::string& helpBody = ""
     );
+
+    void renderTooltipOverlay(SDL_Renderer* sdl) const;
 
     void renderCreateTab(
         SDL_Renderer* sdl,
@@ -248,7 +305,11 @@ private:
     );
 
 public:
-    static SDL_Rect getCanvasRect();
+    static SDL_Rect getCanvasRect(
+        int winWidth,
+        int winHeight,
+        bool sidebarCollapsed
+    );
 
     void init(SDL_Renderer* sdl);
     void shutdown();
@@ -263,6 +324,9 @@ public:
 
     EditorActions render(
         SDL_Renderer* sdl,
+        int winWidth,
+        int winHeight,
+        bool isFullscreen,
         EditorViewState& state,
         RigidBody* selectedBody,
         bool hasPendingJointAnchor,
@@ -274,5 +338,8 @@ public:
         float fps
     );
 
-    void drawEmptyCanvasHint(SDL_Renderer* sdl) const;
+    void drawEmptyCanvasHint(
+        SDL_Renderer* sdl,
+        const SDL_Rect& canvasRect
+    ) const;
 };
