@@ -207,7 +207,7 @@ This document tracks the development progress of the custom 2D physics engine fr
 - [x] Render `DistanceJoint`, `RevoluteJoint`, `WeldJoint`, and `PrismaticJoint` in `Renderer` and verify with `JointTests`.
 - [x] Explore pulley, gear, and wheel suspension constraints (`PulleyJoint` with mechanical-advantage ratio, `GearJoint` coupling any two `RevoluteJoint`/`PrismaticJoint` coordinates, and `WheelJoint` damped suspension spring + travel limits + drive motor).
 - [x] Implement raycasting and AABB / point / shape overlap queries (`CollisionDetector::raycastBody`/`raycastPlane`/`checkAABBOverlap`/`checkShapeOverlap`, `PhysicsWorld::raycast`/`raycastAll`/`queryAABB`/`queryPoint`/`queryShape`, plus live `L` cursor laser).
-- [ ] Implement collision filtering (`categoryBits`, `maskBits`) and non-resolving sensor/trigger colliders.
+- [x] Implement collision filtering (`categoryBits`, `maskBits`, `groupIndex` in `CollisionFilter`) and non-resolving sensor/trigger colliders (`RigidBody::setSensor`, `SensorOverlapEvent` Begin/Active/End lifecycle, translucent sensor rendering).
 - [ ] Explore Verlet / position-based soft bodies and composite compound shapes (multiple colliders attached to one `RigidBody`).
 
 ## Phase 16 — Future 3D Expansion
@@ -241,9 +241,10 @@ Completed milestones:
 14. Configurable scene preset switcher (`F1`–`F4` / `Tab` / clickable HUD status bar) with live CCD toggling and projectile firing.
 15. Extended constraint joints (`PulleyJoint` block-and-tackle, `GearJoint` coupled revolute/prismatic coordinates, `WheelJoint` damped suspension + limits + motor).
 16. Shape/world raycasting (`raycast`, `raycastAll`) and spatial queries (`queryAABB`, `queryPoint`, `queryShape`) across all collider shapes and planes, with live `L` raycast laser.
+17. Collision filtering (`CollisionFilter` with `categoryBits`, `maskBits`, `groupIndex`) across bodies/planes/CCD/spatial queries and non-resolving sensor triggers (`Begin`/`Active`/`End` events).
 
 All **9** current test suites pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWorldTests`, `CollisionTests`, `MaterialTests`, `RotationalPhysicsTests`, `ContactSolverTests`, `PhysicsDiagnosticsTests`, `JointTests`).
 
 Current focus:
 
-**Phase 15 (remaining items) — Collision filtering (`categoryBits`, `maskBits`) & sensors, and composite/soft bodies.**
+**Phase 15 (remaining item) — Verlet / position-based soft bodies and composite compound shapes.**

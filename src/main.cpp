@@ -95,6 +95,8 @@ namespace
                   << " (Warm-Started: " << stats.warmStartedContactCount << ")\n";
         std::cout << "CCD TOI Events: "
                   << stats.continuousCollisionCount << "\n";
+        std::cout << "Active Sensor Overlaps: "
+                  << stats.activeSensorOverlapCount << "\n";
         std::cout << "Sleeping Dynamic Bodies: "
                   << stats.sleepingBodyCount << "\n";
         std::cout << "Max Penetration: "
@@ -281,6 +283,10 @@ namespace
         bodies.back().setVelocity(Vector2(-3.2f, 0.0f));
         bodies.back().setLinearDamping(0.35f);
         bodies.back().setAngularDamping(0.35f);
+
+        // Non-resolving sensor trigger zone near the floor path.
+        bodies.emplace_back(0.0f, Vector2(12.2f, 11.2f), AABBCollider(0.55f, 0.75f), 0.0f);
+        bodies.back().setSensor(true);
 
         for (RigidBody& body : bodies)
         {

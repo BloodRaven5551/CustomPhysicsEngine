@@ -505,6 +505,41 @@ void RigidBody::setBullet(bool isBulletBody)
     bullet = isBulletBody;
 }
 
+bool RigidBody::isSensor() const
+{
+    return sensor;
+}
+
+void RigidBody::setSensor(bool isSensorBody)
+{
+    sensor = isSensorBody;
+}
+
+const CollisionFilter& RigidBody::getCollisionFilter() const
+{
+    return filter;
+}
+
+void RigidBody::setCollisionFilter(const CollisionFilter& newFilter)
+{
+    filter = newFilter;
+}
+
+void RigidBody::setCategoryBits(std::uint16_t bits)
+{
+    filter.categoryBits = bits;
+}
+
+void RigidBody::setMaskBits(std::uint16_t bits)
+{
+    filter.maskBits = bits;
+}
+
+void RigidBody::setGroupIndex(std::int16_t group)
+{
+    filter.groupIndex = group;
+}
+
 float RigidBody::getBoundingRadius() const
 {
     switch (colliderType)

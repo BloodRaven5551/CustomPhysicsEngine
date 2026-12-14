@@ -1494,6 +1494,113 @@ int main()
         assert(queryWorld.queryShape(poly, true).empty());
     }
 
+    // Test 39: Collision filtering (layers/groups) across discrete, CCD, plane, and spatial queries
+    {
+        PhysicsWorld filterWorld;
+        filterWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        PlaneCollider wall(Vector2(-1.0f, 0.0f), -6.0f, 0.8f);
+        wall.setCategoryBits(0x0001U);
+        filterWorld.addPlane(&wall);
+
+        RigidBody thinWall(0.0f, Vector2(4.0f, 0.0f), AABBCollider(0.1f, 2.0f), 0.8f);
+        thinWall.setCategoryBits(0x0001U);
+
+        RigidBody targetWall(0.0f, Vector2(8.0f, 0.0f), AABBCollider(0.1f, 2.0f), 0.8f);
+        targetWall.setCategoryBits(0x0004U);
+
+        // Fast bullet on layer 0x0002 only collides with layer 0x0004 -> passes cleanly through 0x0001 wall & plane!
+        RigidBody phasedBullet(1.0f, Vector2(1.0f, 0.0f), 0.2f, 0.8f);
+        phasedBullet.setBullet(true);
+        phasedBullet.setCategoryBits(0x0002U);
+        phasedBullet.setMaskBits(0x0004U);
+        phasedBullet.setVelocity(Vector2(180.0f, 0.0f)); // 3.0 m/step
+
+        filterWorld.addBody(&thinWall);
+        filterWorld.addBody(&targetWall);
+        filterWorld.addBody(&phasedBullet);
+
+        // Step 1: 1.0 -> 4.0 sweeps straight through thinWall at x = 4.0 with 0 collisions!
+        filterWorld.update(1.0f / 60.0f);
+        assert(filterWorld.getLastStepStats().continuousCollisionCount == 0);
+        assert(filterWorld.getLastStepStats().activeContactCount == 0);
+        assert(phasedBullet.getVelocity().x == 180.0f);
+
+        // Step 2: 4.0 -> 7.0 passes plane at x = 6.0 cleanly!
+        filterWorld.update(1.0f / 60.0f);
+        assert(phasedBullet.getPosition().x > 6.5f);
+
+        // Step 3: hits targetWall (0x0004) at x = 8.0 via CCD and rebounds!
+        filterWorld.update(1.0f / 60.0f);
+        assert(filterWorld.getLastStepStats().continuousCollisionCount >= 1);
+        assert(phasedBullet.getPosition().x < 8.0f);
+        assert(phasedBullet.getVelocity().x < 0.0f);
+
+        // Spatial query layer filtering: raycast masked to 0x0004 skips thinWall (0x0001)
+        const RaycastHit maskedRay = filterWorld.raycast(
+            Vector2(0.0f, 0.0f),
+            Vector2(10.0f, 0.0f),
+            false,
+            true,
+            0x0004U
+        );
+        assert(maskedRay.hit && maskedRay.body == &targetWall);
+    }
+
+    // Test 40: Non-resolving sensor triggers emit Begin/Active/End events without blocking motion
+    {
+        PhysicsWorld sensorWorld;
+        sensorWorld.setGravity(Vector2(0.0f, 10.0f));
+
+        RigidBody trigger(0.0f, Vector2(0.0f, 3.0f), AABBCollider(1.5f, 0.5f));
+        trigger.setSensor(true);
+
+        RigidBody traveler(1.0f, Vector2(0.0f, 1.5f), 0.4f);
+        sensorWorld.addBody(&trigger);
+        sensorWorld.addBody(&traveler);
+
+        bool sawBegin = false;
+        bool sawActive = false;
+        bool sawEnd = false;
+
+        for (int step = 0; step < 90; ++step)
+        {
+            sensorWorld.update(1.0f / 60.0f);
+
+            // Sensor must never generate solid physical contacts
+            assert(sensorWorld.getLastStepStats().activeContactCount == 0);
+
+            if (!sensorWorld.getSensorBeginEvents().empty())
+            {
+                assert(!sawBegin);
+                sawBegin = true;
+                assert(sensorWorld.getSensorBeginEvents()[0].sensor == &trigger);
+                assert(sensorWorld.getSensorBeginEvents()[0].other == &traveler);
+            }
+            if (!sensorWorld.getActiveSensorOverlaps().empty())
+            {
+                sawActive = true;
+            }
+            if (!sensorWorld.getSensorEndEvents().empty())
+            {
+                assert(!sawEnd);
+                sawEnd = true;
+                assert(sensorWorld.getSensorEndEvents()[0].sensor == &trigger);
+                assert(sensorWorld.getSensorEndEvents()[0].other == &traveler);
+            }
+        }
+
+        assert(sawBegin && sawActive && sawEnd);
+        assert(sensorWorld.getActiveSensorOverlaps().empty());
+        // Ball accelerated freely under gravity (g = 10 for 1.5 s -> y ≈ 1.5 + 0.5*10*2.25 = 12.75)
+        assert(traveler.getPosition().y > 10.0f);
+        assert(traveler.getVelocity().y > 14.0f);
+
+        // Include/exclude sensor flag in spatial queries
+        assert(sensorWorld.queryPoint(Vector2(0.0f, 3.0f), true, 0xFFFFU, true).size() == 1);
+        assert(sensorWorld.queryPoint(Vector2(0.0f, 3.0f), true, 0xFFFFU, false).empty());
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

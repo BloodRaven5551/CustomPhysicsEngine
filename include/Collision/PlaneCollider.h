@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include "Collision/CollisionFilter.h"
 #include "Math/Vector2.h"
 #include "Physics/Material.h"
 
@@ -11,6 +12,7 @@ private:
     float distance;
 
     Material material;
+    CollisionFilter filter;
 
 public:
     PlaneCollider(
@@ -30,6 +32,12 @@ public:
 
     Material& getMaterial();
     const Material& getMaterial() const;
+
+    const CollisionFilter& getCollisionFilter() const;
+    void setCollisionFilter(const CollisionFilter& newFilter);
+    void setCategoryBits(std::uint16_t bits);
+    void setMaskBits(std::uint16_t bits);
+    void setGroupIndex(std::int16_t group);
 
     void setRestitution(float restitution);
 };

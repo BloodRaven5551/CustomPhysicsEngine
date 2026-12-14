@@ -78,6 +78,7 @@ public:
         std::size_t warmStartedContactCount = 0;
         std::size_t sleepingBodyCount = 0;
         std::size_t continuousCollisionCount = 0;
+        std::size_t activeSensorOverlapCount = 0;
         float maxPenetration = 0.0f;
         float averagePenetration = 0.0f;
         float lastTimeStep = 0.0f;
@@ -92,9 +93,20 @@ public:
         float normalImpulse = 0.0f;
     };
 
+    struct SensorOverlapEvent
+    {
+        RigidBody* sensor = nullptr;
+        RigidBody* other = nullptr;
+
+        bool operator==(const SensorOverlapEvent& otherEvent) const = default;
+    };
+
 private:
     StepStats lastStepStats;
     std::vector<ContactDebugInfo> lastContactDebugInfo;
+    std::vector<SensorOverlapEvent> activeSensorOverlaps;
+    std::vector<SensorOverlapEvent> sensorBeginEvents;
+    std::vector<SensorOverlapEvent> sensorEndEvents;
 
     void applyRollingResistance(
         RigidBody& body,
@@ -138,6 +150,9 @@ public:
     bool isContinuousCollisionEnabled() const;
     const StepStats& getLastStepStats() const;
     const std::vector<ContactDebugInfo>& getLastContactDebugInfo() const;
+    const std::vector<SensorOverlapEvent>& getActiveSensorOverlaps() const;
+    const std::vector<SensorOverlapEvent>& getSensorBeginEvents() const;
+    const std::vector<SensorOverlapEvent>& getSensorEndEvents() const;
 
     RigidBody* findBodyAtPoint(
         const Vector2& worldPoint,
@@ -148,30 +163,40 @@ public:
         const Vector2& start,
         const Vector2& end,
         bool includePlanes = true,
-        bool includeStatic = true
+        bool includeStatic = true,
+        std::uint16_t collisionMask = 0xFFFFU,
+        bool includeSensors = true
     ) const;
 
     std::vector<RaycastHit> raycastAll(
         const Vector2& start,
         const Vector2& end,
         bool includePlanes = true,
-        bool includeStatic = true
+        bool includeStatic = true,
+        std::uint16_t collisionMask = 0xFFFFU,
+        bool includeSensors = true
     ) const;
 
     std::vector<RigidBody*> queryAABB(
         const WorldAABB& aabb,
         bool includeStatic = true,
-        bool exactShapeTest = true
+        bool exactShapeTest = true,
+        std::uint16_t collisionMask = 0xFFFFU,
+        bool includeSensors = true
     ) const;
 
     std::vector<RigidBody*> queryPoint(
         const Vector2& worldPoint,
-        bool includeStatic = true
+        bool includeStatic = true,
+        std::uint16_t collisionMask = 0xFFFFU,
+        bool includeSensors = true
     ) const;
 
     std::vector<RigidBody*> queryShape(
         const RigidBody& probeShape,
-        bool includeStatic = true
+        bool includeStatic = true,
+        std::uint16_t collisionMask = 0xFFFFU,
+        bool includeSensors = true
     ) const;
 
     void step(float frameTime);

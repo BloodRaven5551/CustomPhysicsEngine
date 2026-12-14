@@ -5,6 +5,7 @@
 #include "Collision/AABBCollider.h"
 #include "Collision/CapsuleCollider.h"
 #include "Collision/CircleCollider.h"
+#include "Collision/CollisionFilter.h"
 #include "Collision/OBBCollider.h"
 #include "Collision/PolygonCollider.h"
 #include "Physics/Material.h"
@@ -46,8 +47,10 @@ private:
     bool allowSleep;
     float sleepTimer;
     bool bullet = false;
+    bool sensor = false;
 
     Material material;
+    CollisionFilter filter;
 
     ColliderType colliderType;
     CircleCollider collider;
@@ -153,6 +156,15 @@ public:
 
     bool isBullet() const;
     void setBullet(bool isBulletBody);
+
+    bool isSensor() const;
+    void setSensor(bool isSensorBody);
+
+    const CollisionFilter& getCollisionFilter() const;
+    void setCollisionFilter(const CollisionFilter& newFilter);
+    void setCategoryBits(std::uint16_t bits);
+    void setMaskBits(std::uint16_t bits);
+    void setGroupIndex(std::int16_t group);
 
     float getBoundingRadius() const;
     float getMinimumExtent() const;

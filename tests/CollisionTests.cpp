@@ -1168,5 +1168,33 @@ int main()
         assert(!CollisionDetector::checkAABBOverlap(thinDiag, cornerBox));
     }
 
+    // Test CollisionFilter bitmask and groupIndex rules
+    {
+        CollisionFilter a;
+        CollisionFilter b;
+        assert(shouldFiltersCollide(a, b));
+
+        a.categoryBits = 0x0002U;
+        a.maskBits = 0x0001U;
+        b.categoryBits = 0x0001U;
+        b.maskBits = 0x0004U;
+        assert(!shouldFiltersCollide(a, b)); // B rejects A
+
+        b.maskBits = 0x0002U;
+        assert(shouldFiltersCollide(a, b)); // Mutual match
+
+        // Negative group index disables collision even when bitmasks match
+        a.groupIndex = -3;
+        b.groupIndex = -3;
+        assert(!shouldFiltersCollide(a, b));
+
+        // Positive group index forces collision even when bitmasks disagree
+        a.maskBits = 0x0000U;
+        b.maskBits = 0x0000U;
+        a.groupIndex = 2;
+        b.groupIndex = 2;
+        assert(shouldFiltersCollide(a, b));
+    }
+
     return 0;
 }

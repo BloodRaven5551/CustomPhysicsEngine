@@ -77,7 +77,10 @@ namespace
 
     bool needsContinuousCheck(const RigidBody& body, float remainingDt)
     {
-        if (body.getInverseMass() <= 0.0f || !body.isAwake() || remainingDt <= 0.0f)
+        if (body.getInverseMass() <= 0.0f ||
+            !body.isAwake() ||
+            body.isSensor() ||
+            remainingDt <= 0.0f)
         {
             return false;
         }
@@ -504,8 +507,9 @@ void PhysicsWorld::update(float deltaTime)
             ignoredPairs.end();
     };
 
-    // Collect all contacts for this physics step.
+    // Collect all contacts and sensor overlaps for this physics step.
     std::vector<Contact> contacts;
+    std::vector<SensorOverlapEvent> currentSensorOverlaps;
 
     // Broad-phase sweep-and-prune followed by narrow-phase body-body checks,
     // propagating wake-ups across colliding chains on the same step.
@@ -527,21 +531,48 @@ void PhysicsWorld::update(float deltaTime)
             }
 
             const BroadPhasePair& pair = candidatePairs[i];
-            if (shouldIgnorePair(pair.bodyA, pair.bodyB))
+            if (shouldIgnorePair(pair.bodyA, pair.bodyB) ||
+                !shouldFiltersCollide(
+                    pair.bodyA->getCollisionFilter(),
+                    pair.bodyB->getCollisionFilter()
+                ))
             {
                 pairProcessed[i] = true;
                 continue;
             }
 
+            const bool involvesSensor =
+                pair.bodyA->isSensor() || pair.bodyB->isSensor();
             const bool aAwake = pair.bodyA->isAwake();
             const bool bAwake = pair.bodyB->isAwake();
 
-            if (sleepingEnabled && !aAwake && !bAwake)
+            if (sleepingEnabled && !aAwake && !bAwake && !involvesSensor)
             {
                 continue;
             }
 
             pairProcessed[i] = true;
+
+            if (involvesSensor)
+            {
+                if (CollisionDetector::getCollisionInfo(*pair.bodyA, *pair.bodyB)
+                        .isColliding)
+                {
+                    if (pair.bodyA->isSensor())
+                    {
+                        currentSensorOverlaps.push_back(
+                            SensorOverlapEvent{ pair.bodyA, pair.bodyB }
+                        );
+                    }
+                    if (pair.bodyB->isSensor())
+                    {
+                        currentSensorOverlaps.push_back(
+                            SensorOverlapEvent{ pair.bodyB, pair.bodyA }
+                        );
+                    }
+                }
+                continue;
+            }
 
             const ContactManifold manifold =
                 CollisionDetector::getCollisionManifold(
@@ -579,10 +610,11 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
 
-    // Body-plane contacts (only for awake dynamic bodies).
+    // Body-plane contacts (only for awake non-sensor dynamic bodies passing filter).
     for (RigidBody* body : bodies)
     {
         if (body->getInverseMass() == 0.0f ||
+            body->isSensor() ||
             (sleepingEnabled && !body->isAwake()))
         {
             continue;
@@ -590,6 +622,14 @@ void PhysicsWorld::update(float deltaTime)
 
         for (PlaneCollider* plane : planes)
         {
+            if (!shouldFiltersCollide(
+                    body->getCollisionFilter(),
+                    plane->getCollisionFilter()
+                ))
+            {
+                continue;
+            }
+
             const ContactManifold manifold =
                 CollisionDetector::getPlaneCollisionManifold(
                     *body,
@@ -810,7 +850,12 @@ void PhysicsWorld::update(float deltaTime)
                     }
 
                     RigidBody* bodyB = bodies[j];
-                    if (shouldIgnorePair(bodyA, bodyB))
+                    if (bodyB->isSensor() ||
+                        shouldIgnorePair(bodyA, bodyB) ||
+                        !shouldFiltersCollide(
+                            bodyA->getCollisionFilter(),
+                            bodyB->getCollisionFilter()
+                        ))
                     {
                         continue;
                     }
@@ -877,6 +922,14 @@ void PhysicsWorld::update(float deltaTime)
 
                 for (PlaneCollider* plane : planes)
                 {
+                    if (!shouldFiltersCollide(
+                            bodyA->getCollisionFilter(),
+                            plane->getCollisionFilter()
+                        ))
+                    {
+                        continue;
+                    }
+
                     const float remDt = (1.0f - tA) * deltaTime;
                     const TimeOfImpactResult toi =
                         CollisionDetector::computePlaneTimeOfImpact(
@@ -1265,6 +1318,36 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
 
+    // Diff current vs previous sensor overlaps to emit Begin and End trigger events.
+    sensorBeginEvents.clear();
+    sensorEndEvents.clear();
+
+    auto containsEvent = [](
+        const std::vector<SensorOverlapEvent>& list,
+        const SensorOverlapEvent& target
+    )
+    {
+        return std::find(list.begin(), list.end(), target) != list.end();
+    };
+
+    for (const SensorOverlapEvent& event : currentSensorOverlaps)
+    {
+        if (!containsEvent(activeSensorOverlaps, event))
+        {
+            sensorBeginEvents.push_back(event);
+        }
+    }
+    for (const SensorOverlapEvent& event : activeSensorOverlaps)
+    {
+        if (!containsEvent(currentSensorOverlaps, event))
+        {
+            sensorEndEvents.push_back(event);
+        }
+    }
+
+    activeSensorOverlaps = std::move(currentSensorOverlaps);
+    stepStats.activeSensorOverlapCount = activeSensorOverlaps.size();
+
     lastStepStats = stepStats;
     previousDeltaTime = deltaTime;
 }
@@ -1346,6 +1429,24 @@ PhysicsWorld::getLastContactDebugInfo() const
     return lastContactDebugInfo;
 }
 
+const std::vector<PhysicsWorld::SensorOverlapEvent>&
+PhysicsWorld::getActiveSensorOverlaps() const
+{
+    return activeSensorOverlaps;
+}
+
+const std::vector<PhysicsWorld::SensorOverlapEvent>&
+PhysicsWorld::getSensorBeginEvents() const
+{
+    return sensorBeginEvents;
+}
+
+const std::vector<PhysicsWorld::SensorOverlapEvent>&
+PhysicsWorld::getSensorEndEvents() const
+{
+    return sensorEndEvents;
+}
+
 RigidBody* PhysicsWorld::findBodyAtPoint(
     const Vector2& worldPoint,
     bool includeStatic
@@ -1372,6 +1473,20 @@ RigidBody* PhysicsWorld::findBodyAtPoint(
 
 namespace
 {
+    bool passesSpatialFilter(
+        const CollisionFilter& filter,
+        bool isSensor,
+        std::uint16_t collisionMask,
+        bool includeSensors
+    )
+    {
+        if (!includeSensors && isSensor)
+        {
+            return false;
+        }
+        return (filter.categoryBits & collisionMask) != 0U;
+    }
+
     template <typename Visitor>
     void visitRaycastHits(
         const std::vector<RigidBody*>& bodies,
@@ -1380,6 +1495,8 @@ namespace
         const Vector2& end,
         bool includePlanes,
         bool includeStatic,
+        std::uint16_t collisionMask,
+        bool includeSensors,
         Visitor&& onHit
     )
     {
@@ -1395,6 +1512,15 @@ namespace
                 continue;
             }
             if (!includeStatic && body->getInverseMass() == 0.0f)
+            {
+                continue;
+            }
+            if (!passesSpatialFilter(
+                    body->getCollisionFilter(),
+                    body->isSensor(),
+                    collisionMask,
+                    includeSensors
+                ))
             {
                 continue;
             }
@@ -1419,6 +1545,10 @@ namespace
                 {
                     continue;
                 }
+                if ((plane->getCollisionFilter().categoryBits & collisionMask) == 0U)
+                {
+                    continue;
+                }
                 const RaycastHit candidate =
                     CollisionDetector::raycastPlane(*plane, start, end);
                 if (candidate.hit)
@@ -1434,7 +1564,9 @@ RaycastHit PhysicsWorld::raycast(
     const Vector2& start,
     const Vector2& end,
     bool includePlanes,
-    bool includeStatic
+    bool includeStatic,
+    std::uint16_t collisionMask,
+    bool includeSensors
 ) const
 {
     RaycastHit closest;
@@ -1445,6 +1577,8 @@ RaycastHit PhysicsWorld::raycast(
         end,
         includePlanes,
         includeStatic,
+        collisionMask,
+        includeSensors,
         [&closest](const RaycastHit& candidate)
         {
             if (!closest.hit || candidate.fraction < closest.fraction)
@@ -1460,7 +1594,9 @@ std::vector<RaycastHit> PhysicsWorld::raycastAll(
     const Vector2& start,
     const Vector2& end,
     bool includePlanes,
-    bool includeStatic
+    bool includeStatic,
+    std::uint16_t collisionMask,
+    bool includeSensors
 ) const
 {
     std::vector<RaycastHit> hits;
@@ -1471,6 +1607,8 @@ std::vector<RaycastHit> PhysicsWorld::raycastAll(
         end,
         includePlanes,
         includeStatic,
+        collisionMask,
+        includeSensors,
         [&hits](const RaycastHit& candidate)
         {
             hits.push_back(candidate);
@@ -1491,7 +1629,9 @@ std::vector<RaycastHit> PhysicsWorld::raycastAll(
 std::vector<RigidBody*> PhysicsWorld::queryAABB(
     const WorldAABB& aabb,
     bool includeStatic,
-    bool exactShapeTest
+    bool exactShapeTest,
+    std::uint16_t collisionMask,
+    bool includeSensors
 ) const
 {
     std::vector<RigidBody*> results;
@@ -1502,6 +1642,15 @@ std::vector<RigidBody*> PhysicsWorld::queryAABB(
             continue;
         }
         if (!includeStatic && body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+        if (!passesSpatialFilter(
+                body->getCollisionFilter(),
+                body->isSensor(),
+                collisionMask,
+                includeSensors
+            ))
         {
             continue;
         }
@@ -1519,7 +1668,9 @@ std::vector<RigidBody*> PhysicsWorld::queryAABB(
 
 std::vector<RigidBody*> PhysicsWorld::queryPoint(
     const Vector2& worldPoint,
-    bool includeStatic
+    bool includeStatic,
+    std::uint16_t collisionMask,
+    bool includeSensors
 ) const
 {
     std::vector<RigidBody*> results;
@@ -1530,6 +1681,15 @@ std::vector<RigidBody*> PhysicsWorld::queryPoint(
             continue;
         }
         if (!includeStatic && body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+        if (!passesSpatialFilter(
+                body->getCollisionFilter(),
+                body->isSensor(),
+                collisionMask,
+                includeSensors
+            ))
         {
             continue;
         }
@@ -1549,7 +1709,9 @@ std::vector<RigidBody*> PhysicsWorld::queryPoint(
 
 std::vector<RigidBody*> PhysicsWorld::queryShape(
     const RigidBody& probeShape,
-    bool includeStatic
+    bool includeStatic,
+    std::uint16_t collisionMask,
+    bool includeSensors
 ) const
 {
     std::vector<RigidBody*> results;
@@ -1562,6 +1724,15 @@ std::vector<RigidBody*> PhysicsWorld::queryShape(
             continue;
         }
         if (!includeStatic && body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+        if (!passesSpatialFilter(
+                body->getCollisionFilter(),
+                body->isSensor(),
+                collisionMask,
+                includeSensors
+            ))
         {
             continue;
         }

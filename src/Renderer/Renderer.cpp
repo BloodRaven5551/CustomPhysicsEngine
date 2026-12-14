@@ -87,6 +87,8 @@ Renderer::Renderer(
             std::string("SDL_CreateRenderer failed: ") + SDL_GetError()
         );
     }
+
+    SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
 }
 
 Renderer::~Renderer()
@@ -190,6 +192,11 @@ void Renderer::drawPlane(const PlaneCollider& plane, SDL_Color color) const
 
 SDL_Color Renderer::getBodyColor(const RigidBody& body) const
 {
+    if (body.isSensor())
+    {
+        return SDL_Color{ 255, 205, 70, 72 };
+    }
+
     if (body.getInverseMass() == 0.0f)
     {
         return SDL_Color{ 110, 125, 145, 255 };

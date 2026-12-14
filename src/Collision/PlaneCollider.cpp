@@ -64,6 +64,31 @@ const Material& PlaneCollider::getMaterial() const
     return material;
 }
 
+const CollisionFilter& PlaneCollider::getCollisionFilter() const
+{
+    return filter;
+}
+
+void PlaneCollider::setCollisionFilter(const CollisionFilter& newFilter)
+{
+    filter = newFilter;
+}
+
+void PlaneCollider::setCategoryBits(std::uint16_t bits)
+{
+    filter.categoryBits = bits;
+}
+
+void PlaneCollider::setMaskBits(std::uint16_t bits)
+{
+    filter.maskBits = bits;
+}
+
+void PlaneCollider::setGroupIndex(std::int16_t group)
+{
+    filter.groupIndex = group;
+}
+
 void PlaneCollider::setRestitution(float restitution)
 {
     material.setRestitution(restitution);
