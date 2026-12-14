@@ -14,6 +14,7 @@
 #include "Physics/RigidBody.h"
 #include "Physics/WeldJoint.h"
 #include "Physics/WheelJoint.h"
+#include "Collision/CollisionDetector.h"
 #include "Collision/PlaneCollider.h"
 
 class PhysicsWorld
@@ -141,6 +142,36 @@ public:
     RigidBody* findBodyAtPoint(
         const Vector2& worldPoint,
         bool includeStatic = false
+    ) const;
+
+    RaycastHit raycast(
+        const Vector2& start,
+        const Vector2& end,
+        bool includePlanes = true,
+        bool includeStatic = true
+    ) const;
+
+    std::vector<RaycastHit> raycastAll(
+        const Vector2& start,
+        const Vector2& end,
+        bool includePlanes = true,
+        bool includeStatic = true
+    ) const;
+
+    std::vector<RigidBody*> queryAABB(
+        const WorldAABB& aabb,
+        bool includeStatic = true,
+        bool exactShapeTest = true
+    ) const;
+
+    std::vector<RigidBody*> queryPoint(
+        const Vector2& worldPoint,
+        bool includeStatic = true
+    ) const;
+
+    std::vector<RigidBody*> queryShape(
+        const RigidBody& probeShape,
+        bool includeStatic = true
     ) const;
 
     void step(float frameTime);

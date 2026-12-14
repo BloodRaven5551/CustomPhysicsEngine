@@ -1370,6 +1370,213 @@ RigidBody* PhysicsWorld::findBodyAtPoint(
     return nullptr;
 }
 
+namespace
+{
+    template <typename Visitor>
+    void visitRaycastHits(
+        const std::vector<RigidBody*>& bodies,
+        const std::vector<PlaneCollider*>& planes,
+        const Vector2& start,
+        const Vector2& end,
+        bool includePlanes,
+        bool includeStatic,
+        Visitor&& onHit
+    )
+    {
+        const WorldAABB rayBounds{
+            Vector2(std::min(start.x, end.x), std::min(start.y, end.y)),
+            Vector2(std::max(start.x, end.x), std::max(start.y, end.y))
+        };
+
+        for (RigidBody* body : bodies)
+        {
+            if (body == nullptr)
+            {
+                continue;
+            }
+            if (!includeStatic && body->getInverseMass() == 0.0f)
+            {
+                continue;
+            }
+            if (!BroadPhase::computeBodyAABB(*body).overlaps(rayBounds))
+            {
+                continue;
+            }
+
+            const RaycastHit candidate =
+                CollisionDetector::raycastBody(*body, start, end);
+            if (candidate.hit)
+            {
+                onHit(candidate);
+            }
+        }
+
+        if (includePlanes)
+        {
+            for (const PlaneCollider* plane : planes)
+            {
+                if (plane == nullptr)
+                {
+                    continue;
+                }
+                const RaycastHit candidate =
+                    CollisionDetector::raycastPlane(*plane, start, end);
+                if (candidate.hit)
+                {
+                    onHit(candidate);
+                }
+            }
+        }
+    }
+}
+
+RaycastHit PhysicsWorld::raycast(
+    const Vector2& start,
+    const Vector2& end,
+    bool includePlanes,
+    bool includeStatic
+) const
+{
+    RaycastHit closest;
+    visitRaycastHits(
+        bodies,
+        planes,
+        start,
+        end,
+        includePlanes,
+        includeStatic,
+        [&closest](const RaycastHit& candidate)
+        {
+            if (!closest.hit || candidate.fraction < closest.fraction)
+            {
+                closest = candidate;
+            }
+        }
+    );
+    return closest;
+}
+
+std::vector<RaycastHit> PhysicsWorld::raycastAll(
+    const Vector2& start,
+    const Vector2& end,
+    bool includePlanes,
+    bool includeStatic
+) const
+{
+    std::vector<RaycastHit> hits;
+    visitRaycastHits(
+        bodies,
+        planes,
+        start,
+        end,
+        includePlanes,
+        includeStatic,
+        [&hits](const RaycastHit& candidate)
+        {
+            hits.push_back(candidate);
+        }
+    );
+
+    std::sort(
+        hits.begin(),
+        hits.end(),
+        [](const RaycastHit& a, const RaycastHit& b)
+        {
+            return a.fraction < b.fraction;
+        }
+    );
+    return hits;
+}
+
+std::vector<RigidBody*> PhysicsWorld::queryAABB(
+    const WorldAABB& aabb,
+    bool includeStatic,
+    bool exactShapeTest
+) const
+{
+    std::vector<RigidBody*> results;
+    for (RigidBody* body : bodies)
+    {
+        if (body == nullptr)
+        {
+            continue;
+        }
+        if (!includeStatic && body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+        if (!BroadPhase::computeBodyAABB(*body).overlaps(aabb))
+        {
+            continue;
+        }
+        if (!exactShapeTest || CollisionDetector::checkAABBOverlap(*body, aabb))
+        {
+            results.push_back(body);
+        }
+    }
+    return results;
+}
+
+std::vector<RigidBody*> PhysicsWorld::queryPoint(
+    const Vector2& worldPoint,
+    bool includeStatic
+) const
+{
+    std::vector<RigidBody*> results;
+    for (RigidBody* body : bodies)
+    {
+        if (body == nullptr)
+        {
+            continue;
+        }
+        if (!includeStatic && body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+        const WorldAABB bounds = BroadPhase::computeBodyAABB(*body);
+        if (worldPoint.x < bounds.min.x || worldPoint.x > bounds.max.x ||
+            worldPoint.y < bounds.min.y || worldPoint.y > bounds.max.y)
+        {
+            continue;
+        }
+        if (CollisionDetector::isPointInsideBody(*body, worldPoint))
+        {
+            results.push_back(body);
+        }
+    }
+    return results;
+}
+
+std::vector<RigidBody*> PhysicsWorld::queryShape(
+    const RigidBody& probeShape,
+    bool includeStatic
+) const
+{
+    std::vector<RigidBody*> results;
+    const WorldAABB probeBounds = BroadPhase::computeBodyAABB(probeShape);
+
+    for (RigidBody* body : bodies)
+    {
+        if (body == nullptr || body == &probeShape)
+        {
+            continue;
+        }
+        if (!includeStatic && body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+        if (!BroadPhase::computeBodyAABB(*body).overlaps(probeBounds))
+        {
+            continue;
+        }
+        if (CollisionDetector::checkShapeOverlap(*body, probeShape))
+        {
+            results.push_back(body);
+        }
+    }
+    return results;
+}
+
 void PhysicsWorld::step(float frameTime)
 {
     accumulator += frameTime;

@@ -2725,3 +2725,295 @@ TimeOfImpactResult CollisionDetector::computePlaneTimeOfImpact(
         1.0f
     };
 }
+
+namespace
+{
+    RaycastHit raycastCircleGeometry(
+        const Vector2& center,
+        float radius,
+        const Vector2& start,
+        const Vector2& delta
+    )
+    {
+        const Vector2 m = start - center;
+        const float c = m.dot(m) - radius * radius;
+        if (c <= 0.0f)
+        {
+            return {};
+        }
+
+        const float a = delta.dot(delta);
+        const float b = m.dot(delta);
+        if (a <= 1e-10f || b >= 0.0f)
+        {
+            return {};
+        }
+
+        const float disc = b * b - a * c;
+        if (disc < 0.0f)
+        {
+            return {};
+        }
+
+        const float t = (-b - std::sqrt(disc)) / a;
+        if (t < 0.0f || t > 1.0f)
+        {
+            return {};
+        }
+
+        const Vector2 pt = start + delta * t;
+        const Vector2 normal = (pt - center) / radius;
+        return RaycastHit{
+            true,
+            t,
+            pt,
+            normal,
+            nullptr,
+            nullptr
+        };
+    }
+
+    RaycastHit raycastPolyGeometry(
+        const PolyProxy& poly,
+        const Vector2& start,
+        const Vector2& delta
+    )
+    {
+        float lower = 0.0f;
+        float upper = 1.0f;
+        bool allInside = true;
+        Vector2 hitNormal(0.0f, 0.0f);
+
+        for (std::size_t i = 0; i < poly.vertices.size(); ++i)
+        {
+            const float num = (start - poly.vertices[i]).dot(poly.normals[i]);
+            if (num > 0.0f)
+            {
+                allInside = false;
+            }
+
+            const float den = delta.dot(poly.normals[i]);
+            if (std::fabs(den) < 1e-8f)
+            {
+                if (num > 0.0f)
+                {
+                    return {};
+                }
+            }
+            else
+            {
+                const float tEdge = -num / den;
+                if (den < 0.0f)
+                {
+                    if (tEdge > lower)
+                    {
+                        lower = tEdge;
+                        hitNormal = poly.normals[i];
+                    }
+                }
+                else if (tEdge < upper)
+                {
+                    upper = tEdge;
+                }
+
+                if (upper < lower)
+                {
+                    return {};
+                }
+            }
+        }
+
+        if (allInside || lower < 0.0f || lower > 1.0f)
+        {
+            return {};
+        }
+
+        return RaycastHit{
+            true,
+            lower,
+            start + delta * lower,
+            hitNormal,
+            nullptr,
+            nullptr
+        };
+    }
+
+    RaycastHit raycastCapsuleGeometry(
+        const RigidBody& body,
+        const Vector2& start,
+        const Vector2& delta
+    )
+    {
+        const CapsuleCollider& capsule = body.getCapsuleCollider();
+        Vector2 pA;
+        Vector2 pB;
+        capsule.getWorldEndpoints(body.getPosition(), body.getRotation(), pA, pB);
+        const float r = capsule.getRadius();
+
+        if ((start - closestPointOnSegment(start, pA, pB)).squaredMagnitude() <= r * r)
+        {
+            return {};
+        }
+
+        RaycastHit best;
+        auto consider = [&best](const RaycastHit& candidate)
+        {
+            if (candidate.hit && (!best.hit || candidate.fraction < best.fraction))
+            {
+                best = candidate;
+            }
+        };
+
+        consider(raycastCircleGeometry(pA, r, start, delta));
+        consider(raycastCircleGeometry(pB, r, start, delta));
+
+        const Vector2 spine = pB - pA;
+        const float len = spine.magnitude();
+        if (len > 1e-6f)
+        {
+            const Vector2 u = spine / len;
+            const Vector2 perp(-u.y, u.x);
+            const float denom = delta.dot(perp);
+
+            auto checkSide = [&](const Vector2& sideNormal, float expectedSign)
+            {
+                if (denom * expectedSign >= -1e-8f)
+                {
+                    return;
+                }
+
+                const float startDist = (start - pA).dot(sideNormal) - r;
+                if (startDist <= 0.0f)
+                {
+                    return;
+                }
+
+                const float rate = delta.dot(sideNormal);
+                const float t = -startDist / rate;
+                if (t < 0.0f || t > 1.0f)
+                {
+                    return;
+                }
+
+                const Vector2 pt = start + delta * t;
+                const float s = (pt - pA).dot(u);
+                if (s >= 0.0f && s <= len)
+                {
+                    consider(RaycastHit{ true, t, pt, sideNormal, nullptr, nullptr });
+                }
+            };
+
+            checkSide(perp, 1.0f);
+            checkSide(perp * -1.0f, -1.0f);
+        }
+
+        return best;
+    }
+}
+
+RaycastHit CollisionDetector::raycastBody(
+    const RigidBody& body,
+    const Vector2& start,
+    const Vector2& end
+)
+{
+    const Vector2 delta = end - start;
+    if (delta.squaredMagnitude() <= 1e-10f)
+    {
+        return {};
+    }
+
+    RaycastHit hit;
+    switch (body.getColliderType())
+    {
+    case ColliderType::Circle:
+        hit = raycastCircleGeometry(
+            body.getPosition(),
+            body.getCollider().getRadius(),
+            start,
+            delta
+        );
+        break;
+    case ColliderType::Capsule:
+        hit = raycastCapsuleGeometry(body, start, delta);
+        break;
+    case ColliderType::AABB:
+    case ColliderType::OBB:
+    case ColliderType::Polygon:
+    default:
+        hit = raycastPolyGeometry(
+            makePolyProxyAt(body, body.getPosition(), body.getRotation()),
+            start,
+            delta
+        );
+        break;
+    }
+
+    if (hit.hit)
+    {
+        hit.body = const_cast<RigidBody*>(&body);
+    }
+    return hit;
+}
+
+RaycastHit CollisionDetector::raycastPlane(
+    const PlaneCollider& plane,
+    const Vector2& start,
+    const Vector2& end
+)
+{
+    const Vector2 delta = end - start;
+    if (delta.squaredMagnitude() <= 1e-10f)
+    {
+        return {};
+    }
+
+    const Vector2 normal = plane.getNormal();
+    const float sd = start.dot(normal) - plane.getDistance();
+    const float denom = delta.dot(normal);
+
+    if (sd <= 0.0f || denom >= -1e-8f)
+    {
+        return {};
+    }
+
+    const float t = -sd / denom;
+    if (t < 0.0f || t > 1.0f)
+    {
+        return {};
+    }
+
+    return RaycastHit{
+        true,
+        t,
+        start + delta * t,
+        normal,
+        nullptr,
+        &plane
+    };
+}
+
+bool CollisionDetector::checkAABBOverlap(
+    const RigidBody& body,
+    const WorldAABB& aabb
+)
+{
+    const Vector2 halfExtents(
+        std::max((aabb.max.x - aabb.min.x) * 0.5f, 1e-5f),
+        std::max((aabb.max.y - aabb.min.y) * 0.5f, 1e-5f)
+    );
+    const Vector2 center(
+        (aabb.min.x + aabb.max.x) * 0.5f,
+        (aabb.min.y + aabb.max.y) * 0.5f
+    );
+    const RigidBody queryBox(0.0f, center, AABBCollider(halfExtents));
+    return getCollisionInfo(body, queryBox).isColliding;
+}
+
+bool CollisionDetector::checkShapeOverlap(
+    const RigidBody& bodyA,
+    const RigidBody& bodyB
+)
+{
+    return getCollisionInfo(bodyA, bodyB).isColliding;
+}

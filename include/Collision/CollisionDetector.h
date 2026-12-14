@@ -4,8 +4,9 @@
 #include <array>
 #include <cstdint>
 
-#include "Physics/RigidBody.h"
+#include "Collision/BroadPhase.h"
 #include "Collision/PlaneCollider.h"
+#include "Physics/RigidBody.h"
 
 struct CollisionInfo
 {
@@ -42,6 +43,16 @@ struct TimeOfImpactResult
 
     State state = State::Separated;
     float t = 1.0f;
+};
+
+struct RaycastHit
+{
+    bool hit = false;
+    float fraction = 1.0f;
+    Vector2 point;
+    Vector2 normal;
+    RigidBody* body = nullptr;
+    const PlaneCollider* plane = nullptr;
 };
 
 class CollisionDetector
@@ -173,5 +184,27 @@ public:
         float angularDisplacement,
         const PlaneCollider& plane,
         float targetDistance = 5e-4f
+    );
+
+    static RaycastHit raycastBody(
+        const RigidBody& body,
+        const Vector2& start,
+        const Vector2& end
+    );
+
+    static RaycastHit raycastPlane(
+        const PlaneCollider& plane,
+        const Vector2& start,
+        const Vector2& end
+    );
+
+    static bool checkAABBOverlap(
+        const RigidBody& body,
+        const WorldAABB& aabb
+    );
+
+    static bool checkShapeOverlap(
+        const RigidBody& bodyA,
+        const RigidBody& bodyB
     );
 };

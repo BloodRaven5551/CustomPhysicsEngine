@@ -1084,5 +1084,89 @@ int main()
         assert(std::fabs(planeToi.t - 0.5f) < 0.01f);
     }
 
+    // Test raycasting (Circle, AABB, OBB, Polygon, Capsule, Plane) & exact AABB/Shape overlap
+    {
+        // 1. Circle raycast: outside hit, miss, and start-inside exclusion
+        RigidBody circle(1.0f, Vector2(0.0f, 0.0f), 1.0f);
+        const RaycastHit cHit = CollisionDetector::raycastBody(
+            circle,
+            Vector2(-4.0f, 0.0f),
+            Vector2(4.0f, 0.0f)
+        );
+        assert(cHit.hit);
+        assert(cHit.body == &circle);
+        assert(std::fabs(cHit.fraction - 0.375f) < 1e-4f);
+        assert(nearlyEqual(cHit.point.x, -1.0f) && nearlyEqual(cHit.point.y, 0.0f));
+        assert(nearlyEqual(cHit.normal.x, -1.0f) && nearlyEqual(cHit.normal.y, 0.0f));
+
+        assert(!CollisionDetector::raycastBody(circle, Vector2(-4.0f, 2.0f), Vector2(4.0f, 2.0f)).hit);
+        assert(!CollisionDetector::raycastBody(circle, Vector2(0.2f, 0.0f), Vector2(4.0f, 0.0f)).hit);
+
+        // 2. Rotated OBB raycast
+        const float quarterPi = 3.14159265f * 0.25f;
+        RigidBody rotObb(1.0f, Vector2(0.0f, 0.0f), OBBCollider(1.0f, 0.5f), quarterPi);
+        const RaycastHit obbHit = CollisionDetector::raycastBody(
+            rotObb,
+            Vector2(-4.0f, 0.0f),
+            Vector2(4.0f, 0.0f)
+        );
+        assert(obbHit.hit);
+        assert(obbHit.point.x < 0.0f);
+        assert(obbHit.normal.x < 0.0f);
+        assert(nearlyEqual(obbHit.normal.magnitude(), 1.0f));
+
+        // 3. Polygon raycast
+        RigidBody pentagon(1.0f, Vector2(5.0f, 0.0f), PolygonCollider::makeRegular(5, 1.0f), 0.0f);
+        const RaycastHit polyHit = CollisionDetector::raycastBody(
+            pentagon,
+            Vector2(0.0f, 0.0f),
+            Vector2(10.0f, 0.0f)
+        );
+        assert(polyHit.hit);
+        assert(polyHit.point.x > 3.9f && polyHit.point.x < 5.0f);
+        assert(polyHit.normal.x < 0.0f);
+
+        // 4. Capsule raycast: barrel side hit + endcap hit
+        const float halfPi = 3.14159265f * 0.5f;
+        RigidBody horizCap(1.0f, Vector2(0.0f, 0.0f), CapsuleCollider(0.4f, 1.0f), halfPi);
+        const RaycastHit barrelHit = CollisionDetector::raycastBody(
+            horizCap,
+            Vector2(0.0f, -3.0f),
+            Vector2(0.0f, 3.0f)
+        );
+        assert(barrelHit.hit);
+        assert(nearlyEqual(barrelHit.point.x, 0.0f));
+        assert(nearlyEqual(barrelHit.point.y, -0.4f));
+        assert(nearlyEqual(barrelHit.normal.y, -1.0f));
+
+        const RaycastHit capEndHit = CollisionDetector::raycastBody(
+            horizCap,
+            Vector2(-4.0f, 0.0f),
+            Vector2(4.0f, 0.0f)
+        );
+        assert(capEndHit.hit);
+        assert(nearlyEqual(capEndHit.point.x, -1.4f));
+        assert(nearlyEqual(capEndHit.normal.x, -1.0f));
+
+        // 5. Plane raycast
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -6.0f);
+        const RaycastHit pHit = CollisionDetector::raycastPlane(
+            floor,
+            Vector2(2.0f, 2.0f),
+            Vector2(6.0f, 10.0f)
+        );
+        assert(pHit.hit);
+        assert(pHit.plane == &floor);
+        assert(std::fabs(pHit.fraction - 0.5f) < 1e-4f);
+        assert(nearlyEqual(pHit.point.x, 4.0f) && nearlyEqual(pHit.point.y, 6.0f));
+        assert(nearlyEqual(pHit.normal.y, -1.0f));
+
+        // 6. Exact AABB overlap distinguishes tight WorldAABB corners on diagonal OBB
+        RigidBody thinDiag(1.0f, Vector2(0.0f, 0.0f), OBBCollider(2.0f, 0.1f), quarterPi);
+        const WorldAABB cornerBox{ Vector2(-1.45f, 0.9f), Vector2(-0.9f, 1.45f) };
+        assert(BroadPhase::computeBodyAABB(thinDiag).overlaps(cornerBox));
+        assert(!CollisionDetector::checkAABBOverlap(thinDiag, cornerBox));
+    }
+
     return 0;
 }

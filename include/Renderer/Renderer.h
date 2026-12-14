@@ -109,6 +109,11 @@ public:
         const Vector2& bodyAnchor,
         const Vector2& cursorWorld
     ) const;
+    void drawRaycast(
+        const Vector2& start,
+        const Vector2& end,
+        const RaycastHit& hit
+    ) const;
 
     Vector2 worldToScreen(const Vector2& worldPos) const;
     Vector2 screenToWorld(int screenX, int screenY) const;

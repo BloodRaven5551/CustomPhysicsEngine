@@ -892,6 +892,50 @@ void Renderer::drawDragTether(
     drawFilledCircle(cursorWorld, 0.06f, SDL_Color{ 255, 255, 255, 255 });
 }
 
+void Renderer::drawRaycast(
+    const Vector2& start,
+    const Vector2& end,
+    const RaycastHit& hit
+) const
+{
+    const Vector2 beamEnd = hit.hit ? hit.point : end;
+    const Vector2 sStart = worldToScreen(start);
+    const Vector2 sBeamEnd = worldToScreen(beamEnd);
+
+    SDL_SetRenderDrawColor(
+        sdlRenderer,
+        hit.hit ? 255 : 210,
+        hit.hit ? 90 : 75,
+        hit.hit ? 90 : 75,
+        255
+    );
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sStart.x),
+        static_cast<int>(sStart.y),
+        static_cast<int>(sBeamEnd.x),
+        static_cast<int>(sBeamEnd.y)
+    );
+
+    drawFilledCircle(start, 0.08f, SDL_Color{ 255, 130, 90, 255 });
+
+    if (hit.hit)
+    {
+        drawFilledCircle(hit.point, 0.085f, SDL_Color{ 255, 235, 90, 255 });
+
+        const Vector2 tip = hit.point + hit.normal * 0.45f;
+        const Vector2 sTip = worldToScreen(tip);
+        SDL_SetRenderDrawColor(sdlRenderer, 120, 255, 170, 255);
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(sBeamEnd.x),
+            static_cast<int>(sBeamEnd.y),
+            static_cast<int>(sTip.x),
+            static_cast<int>(sTip.y)
+        );
+    }
+}
+
 void Renderer::setWindowTitle(const std::string& title) const
 {
     if (window != nullptr)

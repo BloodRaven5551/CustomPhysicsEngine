@@ -1425,6 +1425,75 @@ int main()
         assert(angledCapsule.getVelocity().x < 100.0f);
     }
 
+    // Test 37: PhysicsWorld::raycast and raycastAll filtering + ascending hit order
+    {
+        PhysicsWorld rayWorld;
+        PlaneCollider wall(Vector2(-1.0f, 0.0f), -14.0f);
+        rayWorld.addPlane(&wall);
+
+        RigidBody staticBox(0.0f, Vector2(4.0f, 0.0f), AABBCollider(0.5f, 1.0f));
+        RigidBody midCircle(1.0f, Vector2(8.0f, 0.0f), 0.5f);
+        RigidBody farCap(1.0f, Vector2(11.0f, 0.0f), CapsuleCollider(0.3f, 0.6f), 0.0f);
+        rayWorld.addBody(&farCap);
+        rayWorld.addBody(&midCircle);
+        rayWorld.addBody(&staticBox);
+
+        const RaycastHit closest = rayWorld.raycast(Vector2(0.0f, 0.0f), Vector2(16.0f, 0.0f));
+        assert(closest.hit && closest.body == &staticBox);
+        assert(std::fabs(closest.point.x - 3.5f) < 1e-3f);
+
+        const RaycastHit skipStatic =
+            rayWorld.raycast(Vector2(0.0f, 0.0f), Vector2(16.0f, 0.0f), true, false);
+        assert(skipStatic.hit && skipStatic.body == &midCircle);
+        assert(std::fabs(skipStatic.point.x - 7.5f) < 1e-3f);
+
+        const std::vector<RaycastHit> bodyHits =
+            rayWorld.raycastAll(Vector2(0.0f, 0.0f), Vector2(16.0f, 0.0f), false, true);
+        assert(bodyHits.size() == 3);
+        assert(bodyHits[0].body == &staticBox);
+        assert(bodyHits[1].body == &midCircle);
+        assert(bodyHits[2].body == &farCap);
+
+        const std::vector<RaycastHit> allHits =
+            rayWorld.raycastAll(Vector2(0.0f, 0.0f), Vector2(16.0f, 0.0f), true, true);
+        assert(allHits.size() == 4);
+        assert(allHits[3].plane == &wall);
+        assert(std::fabs(allHits[3].point.x - 14.0f) < 1e-3f);
+    }
+
+    // Test 38: PhysicsWorld::queryAABB, queryPoint, and queryShape spatial queries
+    {
+        PhysicsWorld queryWorld;
+        const float quarterPi = 3.14159265f * 0.25f;
+
+        RigidBody staticAnchor(0.0f, Vector2(0.0f, 0.0f), 0.6f);
+        RigidBody diagObb(1.0f, Vector2(5.0f, 0.0f), OBBCollider(2.0f, 0.1f), quarterPi);
+        RigidBody poly(1.0f, Vector2(10.0f, 0.0f), PolygonCollider::makeRegular(5, 0.8f), 0.0f);
+        queryWorld.addBody(&staticAnchor);
+        queryWorld.addBody(&diagObb);
+        queryWorld.addBody(&poly);
+
+        // Corner query AABB overlaps diagObb's WorldAABB, but not the rotated OBB itself.
+        const WorldAABB cornerRegion{ Vector2(3.55f, 0.95f), Vector2(4.1f, 1.45f) };
+        assert(queryWorld.queryAABB(cornerRegion, true, true).empty());
+        assert(queryWorld.queryAABB(cornerRegion, true, false).size() == 1);
+
+        // Region spanning staticAnchor and diagObb: static filter works cleanly.
+        const WorldAABB wideRegion{ Vector2(-1.0f, -1.0f), Vector2(6.0f, 1.0f) };
+        assert(queryWorld.queryAABB(wideRegion, true, true).size() == 2);
+        assert(queryWorld.queryAABB(wideRegion, false, true).size() == 1);
+
+        // Point query
+        assert(queryWorld.queryPoint(Vector2(0.2f, 0.2f), true).size() == 1);
+        assert(queryWorld.queryPoint(Vector2(0.2f, 0.2f), false).empty());
+
+        // Arbitrary Circle shape query overlapping poly only (plus probe-in-world exclusion test)
+        const RigidBody sensorCircle(1.0f, Vector2(9.2f, 0.0f), 0.5f);
+        const std::vector<RigidBody*> hits = queryWorld.queryShape(sensorCircle, true);
+        assert(hits.size() == 1 && hits[0] == &poly);
+        assert(queryWorld.queryShape(poly, true).empty());
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

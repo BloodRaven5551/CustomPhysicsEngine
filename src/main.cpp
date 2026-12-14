@@ -62,6 +62,7 @@ namespace
             << "  R           : Reset current preset\n"
             << "  T           : Toggle Continuous Collision Detection (CCD)\n"
             << "  F           : Fire high-speed bullet projectile\n"
+            << "  L           : Toggle live cursor Raycast Laser\n"
             << "  B           : Toggle Broad-Phase AABBs\n"
             << "  V           : Toggle Velocity vectors\n"
             << "  C           : Toggle Center-of-mass markers\n"
@@ -781,6 +782,7 @@ int main()
 
         ScenePreset activePreset = ScenePreset::MixedSandbox;
         bool ccdEnabled = true;
+        bool raycastLaserEnabled = false;
         bool paused = false;
         ColliderType spawnType = ColliderType::Circle;
 
@@ -933,6 +935,12 @@ int main()
                         break;
                     case SDLK_k:
                         opts.drawContacts = !opts.drawContacts;
+                        break;
+                    case SDLK_l:
+                        raycastLaserEnabled = !raycastLaserEnabled;
+                        std::cout << "\n[Raycast Laser] "
+                                  << (raycastLaserEnabled ? "ON" : "OFF")
+                                  << "\n";
                         break;
                     case SDLK_1:
                         spawnType = ColliderType::Circle;
@@ -1111,6 +1119,22 @@ int main()
                     dragJoint->getWorldAnchorB(),
                     dragJoint->getWorldAnchorA()
                 );
+            }
+
+            if (raycastLaserEnabled)
+            {
+                int mx = 0;
+                int my = 0;
+                SDL_GetMouseState(&mx, &my);
+                const Vector2 rayOrigin(10.0f, 0.5f);
+                const Vector2 cursorWorld = renderer.screenToWorld(mx, my);
+                Vector2 dir = cursorWorld - rayOrigin;
+                dir = dir.squaredMagnitude() > 1e-4f
+                    ? dir.normalized()
+                    : Vector2(0.0f, 1.0f);
+                const Vector2 rayEnd = rayOrigin + dir * 24.0f;
+                const RaycastHit hit = world.raycast(rayOrigin, rayEnd);
+                renderer.drawRaycast(rayOrigin, rayEnd, hit);
             }
 
             renderer.drawStatusOverlay(
