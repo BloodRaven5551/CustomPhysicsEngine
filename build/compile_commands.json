@@ -31,9 +31,21 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DSDL_MAIN_HANDLED -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\GearJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\GearJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/GearJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/GearJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DSDL_MAIN_HANDLED -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\PrismaticJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PrismaticJoint.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/PrismaticJoint.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PrismaticJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DSDL_MAIN_HANDLED -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\PulleyJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PulleyJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/PulleyJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/PulleyJoint.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -46,6 +58,12 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DSDL_MAIN_HANDLED -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\WeldJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\WeldJoint.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/WeldJoint.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/WeldJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DSDL_MAIN_HANDLED -IE:/CustomPhysicsEngine/include -isystem C:/msys64/ucrt64/include/SDL2 -g -std=c++20 -o CMakeFiles\\CustomPhysicsEngine.dir\\src\\Physics\\WheelJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\WheelJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/WheelJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/CustomPhysicsEngine.dir/src/Physics/WheelJoint.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -187,9 +205,21 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Physics\\GearJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\GearJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/GearJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Physics/GearJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Physics\\PrismaticJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PrismaticJoint.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/PrismaticJoint.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Physics/PrismaticJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Physics\\PulleyJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PulleyJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/PulleyJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Physics/PulleyJoint.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -202,6 +232,12 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Physics\\WeldJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\WeldJoint.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/WeldJoint.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Physics/WeldJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsWorldTests.dir\\src\\Physics\\WheelJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\WheelJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/WheelJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsWorldTests.dir/src/Physics/WheelJoint.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -457,9 +493,21 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Physics\\GearJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\GearJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/GearJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/GearJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Physics\\PrismaticJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PrismaticJoint.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/PrismaticJoint.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PrismaticJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Physics\\PulleyJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PulleyJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/PulleyJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/PulleyJoint.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -472,6 +520,12 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Physics\\WeldJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\WeldJoint.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/WeldJoint.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/WeldJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\PhysicsDiagnosticsTests.dir\\src\\Physics\\WheelJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\WheelJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/WheelJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/WheelJoint.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -553,9 +607,21 @@
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\GearJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\GearJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/GearJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/GearJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\PrismaticJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PrismaticJoint.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/PrismaticJoint.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/PrismaticJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\PulleyJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\PulleyJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/PulleyJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/PulleyJoint.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",
@@ -568,6 +634,12 @@
   "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\WeldJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\WeldJoint.cpp",
   "file": "E:/CustomPhysicsEngine/src/Physics/WeldJoint.cpp",
   "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/WeldJoint.cpp.obj"
+},
+{
+  "directory": "E:/CustomPhysicsEngine/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -IE:/CustomPhysicsEngine/include -g -std=c++20 -o CMakeFiles\\JointTests.dir\\src\\Physics\\WheelJoint.cpp.obj -c E:\\CustomPhysicsEngine\\src\\Physics\\WheelJoint.cpp",
+  "file": "E:/CustomPhysicsEngine/src/Physics/WheelJoint.cpp",
+  "output": "E:/CustomPhysicsEngine/build/CMakeFiles/JointTests.dir/src/Physics/WheelJoint.cpp.obj"
 },
 {
   "directory": "E:/CustomPhysicsEngine/build",

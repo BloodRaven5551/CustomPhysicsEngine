@@ -11,11 +11,14 @@
 #include "Collision/PlaneCollider.h"
 #include "Math/Vector2.h"
 #include "Physics/DistanceJoint.h"
+#include "Physics/GearJoint.h"
 #include "Physics/PhysicsWorld.h"
 #include "Physics/PrismaticJoint.h"
+#include "Physics/PulleyJoint.h"
 #include "Physics/RevoluteJoint.h"
 #include "Physics/RigidBody.h"
 #include "Physics/WeldJoint.h"
+#include "Physics/WheelJoint.h"
 
 struct RenderOptions
 {
@@ -96,6 +99,9 @@ public:
     void drawRevoluteJoint(const RevoluteJoint& joint) const;
     void drawWeldJoint(const WeldJoint& joint) const;
     void drawPrismaticJoint(const PrismaticJoint& joint) const;
+    void drawPulleyJoint(const PulleyJoint& joint) const;
+    void drawGearJoint(const GearJoint& joint) const;
+    void drawWheelJoint(const WheelJoint& joint) const;
     void drawContactGizmos(
         const std::vector<PhysicsWorld::ContactDebugInfo>& contacts
     ) const;

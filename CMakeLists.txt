@@ -17,9 +17,12 @@ add_executable(CustomPhysicsEngine
     src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
     src/Physics/DistanceJoint.cpp
+    src/Physics/GearJoint.cpp
     src/Physics/PrismaticJoint.cpp
+    src/Physics/PulleyJoint.cpp
     src/Physics/RevoluteJoint.cpp
     src/Physics/WeldJoint.cpp
+    src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/CollisionDetector.cpp
@@ -86,9 +89,12 @@ add_executable(PhysicsWorldTests
     src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
     src/Physics/DistanceJoint.cpp
+    src/Physics/GearJoint.cpp
     src/Physics/PrismaticJoint.cpp
+    src/Physics/PulleyJoint.cpp
     src/Physics/RevoluteJoint.cpp
     src/Physics/WeldJoint.cpp
+    src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/CollisionDetector.cpp
@@ -195,9 +201,12 @@ add_executable(
     src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
     src/Physics/DistanceJoint.cpp
+    src/Physics/GearJoint.cpp
     src/Physics/PrismaticJoint.cpp
+    src/Physics/PulleyJoint.cpp
     src/Physics/RevoluteJoint.cpp
     src/Physics/WeldJoint.cpp
+    src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
     src/Physics/PhysicsDiagnostics.cpp
     src/Collision/BroadPhase.cpp
@@ -227,9 +236,12 @@ add_executable(
     src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
     src/Physics/DistanceJoint.cpp
+    src/Physics/GearJoint.cpp
     src/Physics/PrismaticJoint.cpp
+    src/Physics/PulleyJoint.cpp
     src/Physics/RevoluteJoint.cpp
     src/Physics/WeldJoint.cpp
+    src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/PlaneCollider.cpp

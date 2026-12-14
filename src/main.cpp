@@ -447,70 +447,110 @@ namespace
         std::vector<DistanceJoint>& distanceJoints,
         std::vector<RevoluteJoint>& revoluteJoints,
         std::vector<WeldJoint>& weldJoints,
-        std::vector<PrismaticJoint>& prismaticJoints
+        std::vector<PrismaticJoint>& prismaticJoints,
+        std::vector<PulleyJoint>& pulleyJoints,
+        std::vector<GearJoint>& gearJoints,
+        std::vector<WheelJoint>& wheelJoints
     )
     {
-        // Motorized rotating paddle wheel (RevoluteJoint motor).
-        const std::size_t wheelPinIdx = bodies.size();
-        bodies.emplace_back(0.0f, Vector2(5.2f, 7.2f), 0.16f, 0.2f);
-        const std::size_t bladeIdx = bodies.size();
-        bodies.emplace_back(2.0f, Vector2(5.2f, 7.2f), OBBCollider(1.7f, 0.16f), 0.0f, 0.3f);
-        bodies.back().setAngularDamping(0.05f);
+        // 1. Overhead PulleyJoint Atwood mechanism on the left.
+        const std::size_t pulleyLeftIdx = bodies.size();
+        bodies.emplace_back(1.8f, Vector2(2.6f, 6.4f), OBBCollider(0.35f, 0.35f), 0.0f, 0.1f);
+        const std::size_t pulleyRightIdx = bodies.size();
+        bodies.emplace_back(1.4f, Vector2(4.2f, 5.2f), OBBCollider(0.35f, 0.35f), 0.0f, 0.1f);
 
-        // Flexible welded bridge beam spanning between two static anchors.
+        // 2. Coupled RevoluteJoint pair linked by a GearJoint (meshing 2:1 speed ratio).
+        const std::size_t gearPinAIdx = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(7.0f, 3.8f), 0.14f, 0.2f);
+        const std::size_t gearBodyAIdx = bodies.size();
+        bodies.emplace_back(1.5f, Vector2(7.0f, 3.8f), OBBCollider(0.65f, 0.22f), 0.0f, 0.2f);
+
+        const std::size_t gearPinBIdx = bodies.size();
+        bodies.emplace_back(0.0f, Vector2(9.2f, 3.8f), 0.14f, 0.2f);
+        const std::size_t gearBodyBIdx = bodies.size();
+        bodies.emplace_back(2.0f, Vector2(9.2f, 3.8f), OBBCollider(0.95f, 0.24f), 0.0f, 0.2f);
+
+        // 3. Flexible welded bridge beam spanning between two static anchors.
         const std::size_t leftAnchorIdx = bodies.size();
-        bodies.emplace_back(0.0f, Vector2(9.2f, 9.2f), AABBCollider(0.35f, 0.35f), 0.2f);
+        bodies.emplace_back(0.0f, Vector2(11.4f, 7.8f), AABBCollider(0.35f, 0.35f), 0.2f);
         const std::size_t plankAIdx = bodies.size();
-        bodies.emplace_back(1.2f, Vector2(10.4f, 9.2f), OBBCollider(0.75f, 0.14f), 0.0f, 0.2f);
+        bodies.emplace_back(1.2f, Vector2(12.6f, 7.8f), OBBCollider(0.75f, 0.14f), 0.0f, 0.2f);
         const std::size_t plankBIdx = bodies.size();
-        bodies.emplace_back(1.2f, Vector2(12.0f, 9.2f), OBBCollider(0.75f, 0.14f), 0.0f, 0.2f);
-        const std::size_t plankCIdx = bodies.size();
-        bodies.emplace_back(1.2f, Vector2(13.6f, 9.2f), OBBCollider(0.75f, 0.14f), 0.0f, 0.2f);
+        bodies.emplace_back(1.2f, Vector2(14.2f, 7.8f), OBBCollider(0.75f, 0.14f), 0.0f, 0.2f);
         const std::size_t rightAnchorIdx = bodies.size();
-        bodies.emplace_back(0.0f, Vector2(14.8f, 9.2f), AABBCollider(0.35f, 0.35f), 0.2f);
+        bodies.emplace_back(0.0f, Vector2(15.4f, 7.8f), AABBCollider(0.35f, 0.35f), 0.2f);
 
-        // Prismatic slider rail with limits and gentle motor drive.
+        // 4. Prismatic slider rail + damped DistanceJoint spring pendulum.
         const std::size_t pistonPinIdx = bodies.size();
-        bodies.emplace_back(0.0f, Vector2(12.0f, 2.8f), 0.14f, 0.2f);
+        bodies.emplace_back(0.0f, Vector2(13.0f, 2.4f), 0.14f, 0.2f);
         const std::size_t pistonBoxIdx = bodies.size();
-        bodies.emplace_back(1.4f, Vector2(12.2f, 2.8f), OBBCollider(0.45f, 0.26f), 0.0f, 0.2f);
+        bodies.emplace_back(1.4f, Vector2(13.2f, 2.4f), OBBCollider(0.45f, 0.26f), 0.0f, 0.2f);
 
-        // Soft spring suspension pair + dynamic toys dropping onto the bridge & wheel.
         const std::size_t springPinIdx = bodies.size();
-        bodies.emplace_back(0.0f, Vector2(16.8f, 2.2f), 0.15f, 0.2f);
+        bodies.emplace_back(0.0f, Vector2(17.2f, 2.2f), 0.15f, 0.2f);
         const std::size_t springBobIdx = bodies.size();
-        bodies.emplace_back(1.5f, Vector2(17.1f, 3.8f), OBBCollider(0.5f, 0.32f), 0.25f, 0.3f);
+        bodies.emplace_back(1.5f, Vector2(17.5f, 3.8f), OBBCollider(0.5f, 0.32f), 0.25f, 0.3f);
 
-        bodies.emplace_back(1.1f, Vector2(11.6f, 6.2f), PolygonCollider::makeRegular(5, 0.48f), 0.2f, 0.25f);
-        bodies.emplace_back(1.0f, Vector2(5.5f, 3.8f), 0.42f, 0.55f);
-        bodies.emplace_back(1.1f, Vector2(13.0f, 6.4f), CapsuleCollider(0.28f, 0.48f), 0.4f, 0.25f);
+        // 5. Two-wheel suspension rover (WheelJoints) + floor bump obstacle.
+        const std::size_t chassisIdx = bodies.size();
+        bodies.emplace_back(2.8f, Vector2(7.0f, 10.6f), OBBCollider(1.1f, 0.28f), 0.0f, 0.1f);
+        const std::size_t rearWheelIdx = bodies.size();
+        bodies.emplace_back(0.8f, Vector2(6.1f, 11.35f), 0.42f, 0.2f);
+        const std::size_t frontWheelIdx = bodies.size();
+        bodies.emplace_back(0.8f, Vector2(7.9f, 11.35f), 0.42f, 0.2f);
+
+        // Gentle bump ramp on the floor for the rover suspension to traverse.
+        const PolygonCollider speedBump({
+            Vector2(-1.4f, 0.35f),
+            Vector2(1.4f, 0.35f),
+            Vector2(0.0f, -0.25f)
+        });
+        bodies.emplace_back(0.0f, Vector2(12.8f, 11.83f), speedBump, 0.0f, 0.2f);
 
         for (RigidBody& body : bodies)
         {
-            body.getMaterial().setStaticFriction(0.65f);
-            body.getMaterial().setDynamicFriction(0.45f);
+            body.getMaterial().setStaticFriction(0.85f);
+            body.getMaterial().setDynamicFriction(0.65f);
             world.addBody(&body);
         }
 
-        revoluteJoints.emplace_back(&bodies[wheelPinIdx], &bodies[bladeIdx], Vector2(5.2f, 7.2f), false);
-        revoluteJoints.back().enableMotor(true);
-        revoluteJoints.back().setMotorSpeed(2.8f);
-        revoluteJoints.back().setMaxMotorTorque(35.0f);
-        world.addRevoluteJoint(&revoluteJoints.back());
+        pulleyJoints.emplace_back(
+            &bodies[pulleyLeftIdx],
+            &bodies[pulleyRightIdx],
+            Vector2(2.6f, 2.6f),
+            Vector2(4.2f, 2.6f),
+            Vector2(2.6f, 6.05f),
+            Vector2(4.2f, 4.85f),
+            1.0f,
+            true
+        );
+        world.addPulleyJoint(&pulleyJoints.back());
 
-        weldJoints.emplace_back(&bodies[leftAnchorIdx], &bodies[plankAIdx], Vector2(9.6f, 9.2f), 5.0f, 0.45f, false);
+        revoluteJoints.emplace_back(&bodies[gearPinAIdx], &bodies[gearBodyAIdx], Vector2(7.0f, 3.8f), false);
+        revoluteJoints.back().enableMotor(true);
+        revoluteJoints.back().setMotorSpeed(2.6f);
+        revoluteJoints.back().setMaxMotorTorque(30.0f);
+        RevoluteJoint* revGearA = &revoluteJoints.back();
+        world.addRevoluteJoint(revGearA);
+
+        revoluteJoints.emplace_back(&bodies[gearPinBIdx], &bodies[gearBodyBIdx], Vector2(9.2f, 3.8f), false);
+        RevoluteJoint* revGearB = &revoluteJoints.back();
+        world.addRevoluteJoint(revGearB);
+
+        gearJoints.emplace_back(revGearA, revGearB, 2.0f, false);
+        world.addGearJoint(&gearJoints.back());
+
+        weldJoints.emplace_back(&bodies[leftAnchorIdx], &bodies[plankAIdx], Vector2(11.8f, 7.8f), 5.0f, 0.45f, false);
         world.addWeldJoint(&weldJoints.back());
-        weldJoints.emplace_back(&bodies[plankAIdx], &bodies[plankBIdx], Vector2(11.2f, 9.2f), 5.0f, 0.45f, false);
+        weldJoints.emplace_back(&bodies[plankAIdx], &bodies[plankBIdx], Vector2(13.4f, 7.8f), 5.0f, 0.45f, false);
         world.addWeldJoint(&weldJoints.back());
-        weldJoints.emplace_back(&bodies[plankBIdx], &bodies[plankCIdx], Vector2(12.8f, 9.2f), 5.0f, 0.45f, false);
-        world.addWeldJoint(&weldJoints.back());
-        weldJoints.emplace_back(&bodies[plankCIdx], &bodies[rightAnchorIdx], Vector2(14.4f, 9.2f), 5.0f, 0.45f, false);
+        weldJoints.emplace_back(&bodies[plankBIdx], &bodies[rightAnchorIdx], Vector2(15.0f, 7.8f), 5.0f, 0.45f, false);
         world.addWeldJoint(&weldJoints.back());
 
         prismaticJoints.emplace_back(
             &bodies[pistonPinIdx],
             &bodies[pistonBoxIdx],
-            Vector2(12.0f, 2.8f),
+            Vector2(13.0f, 2.4f),
             Vector2(1.0f, 0.0f),
             false
         );
@@ -524,14 +564,46 @@ namespace
         distanceJoints.emplace_back(
             &bodies[springPinIdx],
             &bodies[springBobIdx],
-            Vector2(16.8f, 2.2f),
-            Vector2(17.1f, 3.8f),
+            Vector2(17.2f, 2.2f),
+            Vector2(17.5f, 3.8f),
             2.4f,
             0.25f,
             true
         );
         distanceJoints.back().setRestLength(1.2f);
         world.addDistanceJoint(&distanceJoints.back());
+
+        wheelJoints.emplace_back(
+            &bodies[chassisIdx],
+            &bodies[rearWheelIdx],
+            Vector2(6.1f, 11.35f),
+            Vector2(0.0f, 1.0f),
+            4.5f,
+            0.7f,
+            false
+        );
+        wheelJoints.back().setLimits(-0.35f, 0.35f);
+        wheelJoints.back().enableLimit(true);
+        wheelJoints.back().enableMotor(true);
+        wheelJoints.back().setMotorSpeed(6.0f);
+        wheelJoints.back().setMaxMotorTorque(22.0f);
+        world.addWheelJoint(&wheelJoints.back());
+
+        wheelJoints.emplace_back(
+            &bodies[chassisIdx],
+            &bodies[frontWheelIdx],
+            Vector2(7.9f, 11.35f),
+            Vector2(0.0f, 1.0f),
+            4.5f,
+            0.7f,
+            false
+        );
+        wheelJoints.back().setLimits(-0.35f, 0.35f);
+        wheelJoints.back().enableLimit(true);
+        wheelJoints.back().enableMotor(true);
+        wheelJoints.back().setMotorSpeed(6.0f);
+        wheelJoints.back().setMaxMotorTorque(22.0f);
+        world.addWheelJoint(&wheelJoints.back());
     }
 
     void setupDemoScene(
@@ -542,6 +614,9 @@ namespace
         std::vector<RevoluteJoint>& revoluteJoints,
         std::vector<WeldJoint>& weldJoints,
         std::vector<PrismaticJoint>& prismaticJoints,
+        std::vector<PulleyJoint>& pulleyJoints,
+        std::vector<GearJoint>& gearJoints,
+        std::vector<WheelJoint>& wheelJoints,
         PlaneCollider& floor,
         PlaneCollider& leftWall,
         PlaneCollider& rightWall,
@@ -564,6 +639,12 @@ namespace
         weldJoints.reserve(16);
         prismaticJoints.clear();
         prismaticJoints.reserve(16);
+        pulleyJoints.clear();
+        pulleyJoints.reserve(16);
+        gearJoints.clear();
+        gearJoints.reserve(16);
+        wheelJoints.clear();
+        wheelJoints.reserve(16);
 
         bodies.clear();
         bodies.reserve(256);
@@ -583,7 +664,10 @@ namespace
                 distanceJoints,
                 revoluteJoints,
                 weldJoints,
-                prismaticJoints
+                prismaticJoints,
+                pulleyJoints,
+                gearJoints,
+                wheelJoints
             );
             break;
         case ScenePreset::MixedSandbox:
@@ -706,6 +790,9 @@ int main()
         std::vector<RevoluteJoint> revoluteJoints;
         std::vector<WeldJoint> weldJoints;
         std::vector<PrismaticJoint> prismaticJoints;
+        std::vector<PulleyJoint> pulleyJoints;
+        std::vector<GearJoint> gearJoints;
+        std::vector<WheelJoint> wheelJoints;
 
         RigidBody mouseAnchor(0.0f, Vector2(0.0f, 0.0f), 0.05f);
         std::unique_ptr<DistanceJoint> dragJoint;
@@ -744,6 +831,9 @@ int main()
                 revoluteJoints,
                 weldJoints,
                 prismaticJoints,
+                pulleyJoints,
+                gearJoints,
+                wheelJoints,
                 floor,
                 leftWall,
                 rightWall,
@@ -996,6 +1086,21 @@ int main()
             for (const PrismaticJoint& joint : prismaticJoints)
             {
                 renderer.drawPrismaticJoint(joint);
+            }
+
+            for (const PulleyJoint& joint : pulleyJoints)
+            {
+                renderer.drawPulleyJoint(joint);
+            }
+
+            for (const GearJoint& joint : gearJoints)
+            {
+                renderer.drawGearJoint(joint);
+            }
+
+            for (const WheelJoint& joint : wheelJoints)
+            {
+                renderer.drawWheelJoint(joint);
             }
 
             renderer.drawContactGizmos(world.getLastContactDebugInfo());

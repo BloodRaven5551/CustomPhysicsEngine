@@ -205,7 +205,7 @@ This document tracks the development progress of the custom 2D physics engine fr
 - [x] Implement `WeldJoint` (3-DOF $3\times 3$ coupled lock plus optional flexible bending via `frequencyHz` / `dampingRatio`).
 - [x] Implement `PrismaticJoint` (1-DOF axis slider with moving lever arm, linear travel limits `[lower, upper]`, and force-clamped linear motor).
 - [x] Render `DistanceJoint`, `RevoluteJoint`, `WeldJoint`, and `PrismaticJoint` in `Renderer` and verify with `JointTests`.
-- [ ] Explore pulley, gear, and wheel suspension constraints.
+- [x] Explore pulley, gear, and wheel suspension constraints (`PulleyJoint` with mechanical-advantage ratio, `GearJoint` coupling any two `RevoluteJoint`/`PrismaticJoint` coordinates, and `WheelJoint` damped suspension spring + travel limits + drive motor).
 - [ ] Implement raycasting and AABB / point / shape overlap queries (`PhysicsWorld::raycast`, `queryAABB`).
 - [ ] Implement collision filtering (`categoryBits`, `maskBits`) and non-resolving sensor/trigger colliders.
 - [ ] Explore Verlet / position-based soft bodies and composite compound shapes (multiple colliders attached to one `RigidBody`).
@@ -244,4 +244,4 @@ All **9** current test suites pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWo
 
 Current focus:
 
-**Phase 15 (remaining items) — Raycasting & spatial queries (`raycast`, `queryAABB`), collision filtering (`categoryBits`, `maskBits`) & sensors, pulley/gear/wheel joints, and composite/soft bodies.**
+**Phase 15 (remaining items) — Raycasting & spatial queries (`raycast`, `queryAABB`), collision filtering (`categoryBits`, `maskBits`) & sensors, and composite/soft bodies.**

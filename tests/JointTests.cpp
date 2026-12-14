@@ -4,10 +4,13 @@
 #include <stdexcept>
 
 #include "Physics/DistanceJoint.h"
+#include "Physics/GearJoint.h"
 #include "Physics/PhysicsWorld.h"
 #include "Physics/PrismaticJoint.h"
+#include "Physics/PulleyJoint.h"
 #include "Physics/RevoluteJoint.h"
 #include "Physics/WeldJoint.h"
+#include "Physics/WheelJoint.h"
 
 namespace
 {
@@ -377,6 +380,197 @@ int main()
         }
 
         assert(!base.isAwake() && !welded.isAwake() && !slider.isAwake());
+    }
+
+    // Test 12: PulleyJoint Atwood machine matches analytical acceleration a = (mA - mB)/(mA + mB) * g
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 10.0f));
+        world.setSleepingEnabled(false);
+
+        RigidBody blockA(3.0f, Vector2(-1.0f, 3.0f), 0.3f);
+        RigidBody blockB(1.0f, Vector2(1.0f, 3.0f), 0.3f);
+        world.addBody(&blockA);
+        world.addBody(&blockB);
+
+        PulleyJoint pulley(
+            &blockA,
+            &blockB,
+            Vector2(-1.0f, 0.0f),
+            Vector2(1.0f, 0.0f),
+            Vector2(-1.0f, 3.0f),
+            Vector2(1.0f, 3.0f),
+            1.0f,
+            true
+        );
+        world.addPulleyJoint(&pulley);
+
+        // 30 steps = 0.5 s; a = (3 - 1)/(3 + 1) * 10 = 5.0 m/s^2 -> v = 2.5 m/s
+        for (int step = 0; step < 30; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        assert(nearlyEqual(blockA.getVelocity().y, 2.5f, 0.12f));
+        assert(nearlyEqual(blockB.getVelocity().y, -2.5f, 0.12f));
+        const float currentSum =
+            pulley.getCurrentLengthA() + pulley.getRatio() * pulley.getCurrentLengthB();
+        assert(nearlyEqual(currentSum, pulley.getConstantLength(), 0.02f));
+    }
+
+    // Test 13: PulleyJoint 2:1 mechanical advantage holds mA=1 kg vs mB=2 kg in equilibrium
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 9.8f));
+        world.setSleepingEnabled(false);
+
+        RigidBody lightBody(1.0f, Vector2(-1.0f, 3.0f), 0.25f);
+        RigidBody heavyBody(2.0f, Vector2(1.0f, 3.0f), 0.25f);
+        world.addBody(&lightBody);
+        world.addBody(&heavyBody);
+
+        PulleyJoint tackle(
+            &lightBody,
+            &heavyBody,
+            Vector2(-1.0f, 0.0f),
+            Vector2(1.0f, 0.0f),
+            Vector2(-1.0f, 3.0f),
+            Vector2(1.0f, 3.0f),
+            2.0f,
+            true
+        );
+        world.addPulleyJoint(&tackle);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        assert(std::fabs(lightBody.getVelocity().y) < 0.05f);
+        assert(std::fabs(heavyBody.getVelocity().y) < 0.05f);
+    }
+
+    // Test 14: GearJoint couples two RevoluteJoints with inverse speed ratio -1/R
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 0.0f));
+
+        RigidBody ground(0.0f, Vector2(0.0f, 0.0f), 0.2f);
+        RigidBody gear1(1.0f, Vector2(-1.5f, 0.0f), 0.6f);
+        RigidBody gear2(1.0f, Vector2(1.5f, 0.0f), 0.9f);
+        world.addBody(&ground);
+        world.addBody(&gear1);
+        world.addBody(&gear2);
+
+        RevoluteJoint rev1(&ground, &gear1, Vector2(-1.5f, 0.0f), false);
+        rev1.enableMotor(true);
+        rev1.setMotorSpeed(4.0f);
+        rev1.setMaxMotorTorque(40.0f);
+
+        RevoluteJoint rev2(&ground, &gear2, Vector2(1.5f, 0.0f), false);
+        GearJoint gear(&rev1, &rev2, 2.0f, false);
+
+        world.addRevoluteJoint(&rev1);
+        world.addRevoluteJoint(&rev2);
+        world.addGearJoint(&gear);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        assert(nearlyEqual(gear1.getAngularVelocity(), 4.0f, 0.05f));
+        assert(nearlyEqual(gear2.getAngularVelocity(), -2.0f, 0.05f));
+        assert(std::fabs(gear.getCurrentError()) < 0.02f);
+    }
+
+    // Test 15: GearJoint rack-and-pinion couples RevoluteJoint rotation to PrismaticJoint linear motion
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 0.0f));
+
+        RigidBody frame(0.0f, Vector2(0.0f, 0.0f), 0.2f);
+        RigidBody pinion(1.0f, Vector2(0.0f, 0.0f), 0.5f);
+        RigidBody rack(1.0f, Vector2(0.0f, 2.0f), OBBCollider(0.5f, 0.2f), 0.0f);
+        world.addBody(&frame);
+        world.addBody(&pinion);
+        world.addBody(&rack);
+
+        RevoluteJoint rev(&frame, &pinion, Vector2(0.0f, 0.0f), false);
+        rev.enableMotor(true);
+        rev.setMotorSpeed(3.0f);
+        rev.setMaxMotorTorque(50.0f);
+
+        PrismaticJoint pris(&frame, &rack, Vector2(0.0f, 2.0f), Vector2(1.0f, 0.0f), false);
+        GearJoint rackPinion(&rev, &pris, 1.0f, false);
+
+        world.addRevoluteJoint(&rev);
+        world.addPrismaticJoint(&pris);
+        world.addGearJoint(&rackPinion);
+
+        for (int step = 0; step < 30; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        assert(nearlyEqual(rack.getVelocity().x, -pinion.getAngularVelocity(), 0.08f));
+        assert(rack.getPosition().x < -0.5f);
+    }
+
+    // Test 16 & 17: WheelJoint spring suspension, motorized rolling, and idle island sleeping
+    {
+        PhysicsWorld world;
+        world.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f, 0.0f, 0.9f, 0.8f);
+        world.addPlane(&floor);
+
+        RigidBody chassis(2.5f, Vector2(0.0f, 4.0f), OBBCollider(1.0f, 0.25f), 0.0f, 0.0f);
+        RigidBody wheel(0.8f, Vector2(0.0f, 4.6f), 0.4f, 0.0f);
+        wheel.getMaterial().setStaticFriction(0.95f);
+        wheel.getMaterial().setDynamicFriction(0.85f);
+        world.addBody(&chassis);
+        world.addBody(&wheel);
+
+        WheelJoint suspension(
+            &chassis,
+            &wheel,
+            Vector2(0.0f, 4.6f),
+            Vector2(0.0f, 1.0f),
+            4.5f,
+            0.7f,
+            false
+        );
+        suspension.setLimits(-0.3f, 0.3f);
+        suspension.enableLimit(true);
+        suspension.enableMotor(true);
+        suspension.setMotorSpeed(5.0f);
+        suspension.setMaxMotorTorque(20.0f);
+        world.addWheelJoint(&suspension);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        // Suspension stays aligned and within limits, while motor propels chassis + wheel forward.
+        assert(chassis.isAwake() && wheel.isAwake());
+        assert(chassis.getVelocity().x > 0.8f);
+        assert(chassis.getPosition().x > 0.3f);
+        assert(suspension.getJointTranslation() >= -0.32f &&
+               suspension.getJointTranslation() <= 0.32f);
+
+        // Turn off motor and brake velocities to verify coupled island sleeps together.
+        suspension.enableMotor(false);
+        chassis.setLinearDamping(4.0f);
+        wheel.setLinearDamping(4.0f);
+        wheel.setAngularDamping(4.0f);
+        for (int step = 0; step < 120; ++step)
+        {
+            world.update(1.0f / 60.0f);
+        }
+
+        assert(!chassis.isAwake() && !wheel.isAwake());
     }
 
     std::cout << "All Joint tests passed!" << std::endl;

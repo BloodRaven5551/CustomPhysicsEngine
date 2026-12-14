@@ -7,10 +7,13 @@
 #include <vector>
 
 #include "Physics/DistanceJoint.h"
+#include "Physics/GearJoint.h"
 #include "Physics/PrismaticJoint.h"
+#include "Physics/PulleyJoint.h"
 #include "Physics/RevoluteJoint.h"
 #include "Physics/RigidBody.h"
 #include "Physics/WeldJoint.h"
+#include "Physics/WheelJoint.h"
 #include "Collision/PlaneCollider.h"
 
 class PhysicsWorld
@@ -43,6 +46,9 @@ private:
     std::vector<RevoluteJoint*> revoluteJoints;
     std::vector<WeldJoint*> weldJoints;
     std::vector<PrismaticJoint*> prismaticJoints;
+    std::vector<PulleyJoint*> pulleyJoints;
+    std::vector<GearJoint*> gearJoints;
+    std::vector<WheelJoint*> wheelJoints;
 
     std::unordered_map<ContactKey, CachedContactImpulse, ContactKeyHash>
         contactCache;
@@ -105,11 +111,17 @@ public:
     void addRevoluteJoint(RevoluteJoint* joint);
     void addWeldJoint(WeldJoint* joint);
     void addPrismaticJoint(PrismaticJoint* joint);
+    void addPulleyJoint(PulleyJoint* joint);
+    void addGearJoint(GearJoint* joint);
+    void addWheelJoint(WheelJoint* joint);
 
     const std::vector<DistanceJoint*>& getDistanceJoints() const;
     const std::vector<RevoluteJoint*>& getRevoluteJoints() const;
     const std::vector<WeldJoint*>& getWeldJoints() const;
     const std::vector<PrismaticJoint*>& getPrismaticJoints() const;
+    const std::vector<PulleyJoint*>& getPulleyJoints() const;
+    const std::vector<GearJoint*>& getGearJoints() const;
+    const std::vector<WheelJoint*>& getWheelJoints() const;
 
     void update(float deltaTime);
 

@@ -229,6 +229,30 @@ void PhysicsWorld::addPrismaticJoint(PrismaticJoint* joint)
     }
 }
 
+void PhysicsWorld::addPulleyJoint(PulleyJoint* joint)
+{
+    if (joint != nullptr)
+    {
+        pulleyJoints.push_back(joint);
+    }
+}
+
+void PhysicsWorld::addGearJoint(GearJoint* joint)
+{
+    if (joint != nullptr)
+    {
+        gearJoints.push_back(joint);
+    }
+}
+
+void PhysicsWorld::addWheelJoint(WheelJoint* joint)
+{
+    if (joint != nullptr)
+    {
+        wheelJoints.push_back(joint);
+    }
+}
+
 const std::vector<DistanceJoint*>& PhysicsWorld::getDistanceJoints() const
 {
     return distanceJoints;
@@ -247,6 +271,21 @@ const std::vector<WeldJoint*>& PhysicsWorld::getWeldJoints() const
 const std::vector<PrismaticJoint*>& PhysicsWorld::getPrismaticJoints() const
 {
     return prismaticJoints;
+}
+
+const std::vector<PulleyJoint*>& PhysicsWorld::getPulleyJoints() const
+{
+    return pulleyJoints;
+}
+
+const std::vector<GearJoint*>& PhysicsWorld::getGearJoints() const
+{
+    return gearJoints;
+}
+
+const std::vector<WheelJoint*>& PhysicsWorld::getWheelJoints() const
+{
+    return wheelJoints;
 }
 
 void PhysicsWorld::applyRollingResistance(
@@ -330,6 +369,7 @@ void PhysicsWorld::update(float deltaTime)
     {
         wakeMotorizedBodies(revoluteJoints, angularSleepThreshold);
         wakeMotorizedBodies(prismaticJoints, linearSleepThreshold);
+        wakeMotorizedBodies(wheelJoints, angularSleepThreshold);
 
         auto wakePair = [](RigidBody* bodyA, RigidBody* bodyB) -> bool
         {
@@ -385,6 +425,20 @@ void PhysicsWorld::update(float deltaTime)
             wokeAny |= wakeJoints(revoluteJoints);
             wokeAny |= wakeJoints(weldJoints);
             wokeAny |= wakeJoints(prismaticJoints);
+            wokeAny |= wakeJoints(pulleyJoints);
+            wokeAny |= wakeJoints(wheelJoints);
+
+            for (const GearJoint* gear : gearJoints)
+            {
+                const auto connected = gear->getConnectedBodies();
+                for (std::size_t idx = 1; idx < connected.size(); ++idx)
+                {
+                    if (wakePair(connected[0], connected[idx]))
+                    {
+                        wokeAny = true;
+                    }
+                }
+            }
         }
     }
 
@@ -432,6 +486,9 @@ void PhysicsWorld::update(float deltaTime)
     collectIgnoredJointPairs(revoluteJoints, appendIgnored);
     collectIgnoredJointPairs(weldJoints, appendIgnored);
     collectIgnoredJointPairs(prismaticJoints, appendIgnored);
+    collectIgnoredJointPairs(pulleyJoints, appendIgnored);
+    collectIgnoredJointPairs(gearJoints, appendIgnored);
+    collectIgnoredJointPairs(wheelJoints, appendIgnored);
 
     auto shouldIgnorePair = [&ignoredPairs, &makeOrderedPair](
         const RigidBody* a,
@@ -593,6 +650,33 @@ void PhysicsWorld::update(float deltaTime)
         prepareActiveJoints(weldJoints, sleepingEnabled, deltaTime);
     std::vector<PrismaticJoint*> activePrismaticJoints =
         prepareActiveJoints(prismaticJoints, sleepingEnabled, deltaTime);
+    std::vector<PulleyJoint*> activePulleyJoints =
+        prepareActiveJoints(pulleyJoints, sleepingEnabled, deltaTime);
+    std::vector<WheelJoint*> activeWheelJoints =
+        prepareActiveJoints(wheelJoints, sleepingEnabled, deltaTime);
+    std::vector<GearJoint*> activeGearJoints;
+    activeGearJoints.reserve(gearJoints.size());
+    for (GearJoint* gear : gearJoints)
+    {
+        const auto connected = gear->getConnectedBodies();
+        bool anyAwake = !sleepingEnabled;
+        if (!anyAwake)
+        {
+            for (const RigidBody* body : connected)
+            {
+                if (body != nullptr && body->isAwake())
+                {
+                    anyAwake = true;
+                    break;
+                }
+            }
+        }
+        if (anyAwake)
+        {
+            gear->prepare(deltaTime);
+            activeGearJoints.push_back(gear);
+        }
+    }
 
     if (warmStartingEnabled)
     {
@@ -622,6 +706,9 @@ void PhysicsWorld::update(float deltaTime)
         for (RevoluteJoint* joint : activeRevoluteJoints) { joint->warmStart(dtScale); }
         for (WeldJoint* joint : activeWeldJoints) { joint->warmStart(dtScale); }
         for (PrismaticJoint* joint : activePrismaticJoints) { joint->warmStart(dtScale); }
+        for (PulleyJoint* joint : activePulleyJoints) { joint->warmStart(dtScale); }
+        for (WheelJoint* joint : activeWheelJoints) { joint->warmStart(dtScale); }
+        for (GearJoint* joint : activeGearJoints) { joint->warmStart(dtScale); }
     }
 
     if (stepStats.activeContactCount > 0)
@@ -644,6 +731,9 @@ void PhysicsWorld::update(float deltaTime)
         for (RevoluteJoint* joint : activeRevoluteJoints) { joint->solveVelocity(); }
         for (WeldJoint* joint : activeWeldJoints) { joint->solveVelocity(); }
         for (PrismaticJoint* joint : activePrismaticJoints) { joint->solveVelocity(); }
+        for (PulleyJoint* joint : activePulleyJoints) { joint->solveVelocity(); }
+        for (WheelJoint* joint : activeWheelJoints) { joint->solveVelocity(); }
+        for (GearJoint* joint : activeGearJoints) { joint->solveVelocity(); }
     }
 
     lastContactDebugInfo.clear();
@@ -954,6 +1044,9 @@ void PhysicsWorld::update(float deltaTime)
         for (RevoluteJoint* joint : activeRevoluteJoints) { joint->solvePosition(); }
         for (WeldJoint* joint : activeWeldJoints) { joint->solvePosition(); }
         for (PrismaticJoint* joint : activePrismaticJoints) { joint->solvePosition(); }
+        for (PulleyJoint* joint : activePulleyJoints) { joint->solvePosition(); }
+        for (WheelJoint* joint : activeWheelJoints) { joint->solvePosition(); }
+        for (GearJoint* joint : activeGearJoints) { joint->solvePosition(); }
     }
 
     // Store active contact impulses and prune separated contacts.
@@ -1119,9 +1212,20 @@ void PhysicsWorld::update(float deltaTime)
         linkJoints(revoluteJoints);
         linkJoints(weldJoints);
         linkJoints(prismaticJoints);
+        linkJoints(pulleyJoints);
+        linkJoints(wheelJoints);
+        for (const GearJoint* gear : gearJoints)
+        {
+            const auto connected = gear->getConnectedBodies();
+            for (std::size_t idx = 1; idx < connected.size(); ++idx)
+            {
+                unionDynamicPair(connected[0], connected[idx]);
+            }
+        }
 
         preventSleepOnMotors(revoluteJoints, angularSleepThreshold);
         preventSleepOnMotors(prismaticJoints, linearSleepThreshold);
+        preventSleepOnMotors(wheelJoints, angularSleepThreshold);
 
         std::vector<bool> islandCanSleep(bodyCount, true);
         for (size_t i = 0; i < bodyCount; ++i)

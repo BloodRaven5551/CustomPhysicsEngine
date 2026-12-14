@@ -736,6 +736,89 @@ void Renderer::drawPrismaticJoint(const PrismaticJoint& joint) const
     SDL_RenderFillRect(sdlRenderer, &sliderBox);
 }
 
+void Renderer::drawPulleyJoint(const PulleyJoint& joint) const
+{
+    const Vector2 gA = joint.getGroundAnchorA();
+    const Vector2 gB = joint.getGroundAnchorB();
+    const Vector2 aA = joint.getWorldAnchorA();
+    const Vector2 aB = joint.getWorldAnchorB();
+
+    const Vector2 sGA = worldToScreen(gA);
+    const Vector2 sGB = worldToScreen(gB);
+    const Vector2 sAA = worldToScreen(aA);
+    const Vector2 sAB = worldToScreen(aB);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 235, 200, 110, 255);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sAA.x),
+        static_cast<int>(sAA.y),
+        static_cast<int>(sGA.x),
+        static_cast<int>(sGA.y)
+    );
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sGA.x),
+        static_cast<int>(sGA.y),
+        static_cast<int>(sGB.x),
+        static_cast<int>(sGB.y)
+    );
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sGB.x),
+        static_cast<int>(sGB.y),
+        static_cast<int>(sAB.x),
+        static_cast<int>(sAB.y)
+    );
+
+    drawFilledCircle(gA, 0.10f, SDL_Color{ 240, 175, 70, 255 });
+    drawFilledCircle(gB, 0.10f, SDL_Color{ 240, 175, 70, 255 });
+    drawFilledCircle(aA, 0.06f, SDL_Color{ 255, 225, 130, 255 });
+    drawFilledCircle(aB, 0.06f, SDL_Color{ 255, 225, 130, 255 });
+}
+
+void Renderer::drawGearJoint(const GearJoint& joint) const
+{
+    const Vector2 p1 = joint.getAnchor1();
+    const Vector2 p2 = joint.getAnchor2();
+    const Vector2 s1 = worldToScreen(p1);
+    const Vector2 s2 = worldToScreen(p2);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 255, 150, 220, 255);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(s1.x),
+        static_cast<int>(s1.y),
+        static_cast<int>(s2.x),
+        static_cast<int>(s2.y)
+    );
+
+    drawFilledCircle(p1, 0.08f, SDL_Color{ 255, 150, 220, 255 });
+    drawFilledCircle(p2, 0.08f, SDL_Color{ 255, 150, 220, 255 });
+}
+
+void Renderer::drawWheelJoint(const WheelJoint& joint) const
+{
+    const Vector2 chassisPt = joint.getWorldAnchorA();
+    const Vector2 wheelPt = joint.getWorldAnchorB();
+    const Vector2 sA = worldToScreen(chassisPt);
+    const Vector2 sB = worldToScreen(wheelPt);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 110, 230, 255, 255);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sA.x),
+        static_cast<int>(sA.y),
+        static_cast<int>(sB.x),
+        static_cast<int>(sB.y)
+    );
+
+    const SDL_Color hubColor = joint.isMotorEnabled()
+        ? SDL_Color{ 90, 240, 190, 255 }
+        : SDL_Color{ 140, 210, 255, 255 };
+    drawFilledCircle(wheelPt, 0.08f, hubColor);
+}
+
 void Renderer::drawContactGizmos(
     const std::vector<PhysicsWorld::ContactDebugInfo>& contacts
 ) const
