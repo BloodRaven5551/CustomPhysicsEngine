@@ -129,6 +129,14 @@ void PhysicsWorld::addDistanceJoint(DistanceJoint* joint)
     }
 }
 
+void PhysicsWorld::removeDistanceJoint(DistanceJoint* joint)
+{
+    if (joint != nullptr)
+    {
+        std::erase(distanceJoints, joint);
+    }
+}
+
 void PhysicsWorld::addRevoluteJoint(RevoluteJoint* joint)
 {
     if (joint != nullptr)
@@ -570,6 +578,21 @@ void PhysicsWorld::update(float deltaTime)
         for (PrismaticJoint* joint : activePrismaticJoints) { joint->solveVelocity(); }
     }
 
+    lastContactDebugInfo.clear();
+    lastContactDebugInfo.reserve(contacts.size());
+    for (const Contact& contact : contacts)
+    {
+        if (contact.collision.isColliding)
+        {
+            lastContactDebugInfo.push_back(ContactDebugInfo{
+                contact.collision.contactPoint,
+                contact.collision.normal,
+                contact.collision.penetration,
+                contact.accumulatedNormalImpulse
+            });
+        }
+    }
+
     // Integrate positions using constraint-resolved velocities.
     for (RigidBody* body : bodies)
     {
@@ -887,6 +910,36 @@ bool PhysicsWorld::isSleepingEnabled() const
 const PhysicsWorld::StepStats& PhysicsWorld::getLastStepStats() const
 {
     return lastStepStats;
+}
+
+const std::vector<PhysicsWorld::ContactDebugInfo>&
+PhysicsWorld::getLastContactDebugInfo() const
+{
+    return lastContactDebugInfo;
+}
+
+RigidBody* PhysicsWorld::findBodyAtPoint(
+    const Vector2& worldPoint,
+    bool includeStatic
+) const
+{
+    for (auto it = bodies.rbegin(); it != bodies.rend(); ++it)
+    {
+        RigidBody* body = *it;
+        if (body == nullptr)
+        {
+            continue;
+        }
+        if (!includeStatic && body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+        if (CollisionDetector::isPointInsideBody(*body, worldPoint))
+        {
+            return body;
+        }
+    }
+    return nullptr;
 }
 
 void PhysicsWorld::step(float frameTime)

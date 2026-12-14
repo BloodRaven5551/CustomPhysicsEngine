@@ -735,3 +735,76 @@ void Renderer::drawPrismaticJoint(const PrismaticJoint& joint) const
     };
     SDL_RenderFillRect(sdlRenderer, &sliderBox);
 }
+
+void Renderer::drawContactGizmos(
+    const std::vector<PhysicsWorld::ContactDebugInfo>& contacts
+) const
+{
+    if (!options.drawContacts)
+    {
+        return;
+    }
+
+    for (const PhysicsWorld::ContactDebugInfo& info : contacts)
+    {
+        drawFilledCircle(info.point, 0.055f, SDL_Color{ 255, 70, 110, 255 });
+
+        const float arrowLen =
+            0.25f + std::min(info.normalImpulse * 0.06f, 0.55f);
+        const Vector2 tipWorld = info.point + info.normal * arrowLen;
+        const Vector2 tangent(-info.normal.y, info.normal.x);
+        const Vector2 headAWorld =
+            tipWorld - info.normal * 0.08f + tangent * 0.05f;
+        const Vector2 headBWorld =
+            tipWorld - info.normal * 0.08f - tangent * 0.05f;
+
+        const Vector2 sStart = worldToScreen(info.point);
+        const Vector2 sTip = worldToScreen(tipWorld);
+        const Vector2 sHeadA = worldToScreen(headAWorld);
+        const Vector2 sHeadB = worldToScreen(headBWorld);
+
+        SDL_SetRenderDrawColor(sdlRenderer, 255, 240, 130, 255);
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(sStart.x),
+            static_cast<int>(sStart.y),
+            static_cast<int>(sTip.x),
+            static_cast<int>(sTip.y)
+        );
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(sTip.x),
+            static_cast<int>(sTip.y),
+            static_cast<int>(sHeadA.x),
+            static_cast<int>(sHeadA.y)
+        );
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(sTip.x),
+            static_cast<int>(sTip.y),
+            static_cast<int>(sHeadB.x),
+            static_cast<int>(sHeadB.y)
+        );
+    }
+}
+
+void Renderer::drawDragTether(
+    const Vector2& bodyAnchor,
+    const Vector2& cursorWorld
+) const
+{
+    const Vector2 sA = worldToScreen(bodyAnchor);
+    const Vector2 sB = worldToScreen(cursorWorld);
+
+    SDL_SetRenderDrawColor(sdlRenderer, 100, 255, 220, 255);
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sA.x),
+        static_cast<int>(sA.y),
+        static_cast<int>(sB.x),
+        static_cast<int>(sB.y)
+    );
+
+    drawFilledCircle(bodyAnchor, 0.07f, SDL_Color{ 100, 255, 220, 255 });
+    drawFilledCircle(cursorWorld, 0.06f, SDL_Color{ 255, 255, 255, 255 });
+}

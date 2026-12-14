@@ -947,5 +947,30 @@ int main()
         assert(nearlyEqual(capBounds.max.y - capBounds.min.y, 2.0f * pill.getRadius()));
     }
 
+    // Test isPointInsideBody across all collider types (Circle, AABB, OBB, Polygon, Capsule)
+    {
+        RigidBody circle(1.0f, Vector2(2.0f, 3.0f), 0.5f);
+        assert(CollisionDetector::isPointInsideBody(circle, Vector2(2.3f, 3.2f)));
+        assert(!CollisionDetector::isPointInsideBody(circle, Vector2(2.6f, 3.0f)));
+
+        RigidBody aabb(1.0f, Vector2(0.0f, 0.0f), AABBCollider(1.0f, 0.5f));
+        assert(CollisionDetector::isPointInsideBody(aabb, Vector2(-0.9f, 0.4f)));
+        assert(!CollisionDetector::isPointInsideBody(aabb, Vector2(1.1f, 0.0f)));
+
+        const float quarterPi = 3.14159265f * 0.25f;
+        RigidBody obb(1.0f, Vector2(0.0f, 0.0f), OBBCollider(2.0f, 0.5f), quarterPi);
+        const Vector2 diagPoint(1.2f * std::cos(quarterPi), 1.2f * std::sin(quarterPi));
+        assert(CollisionDetector::isPointInsideBody(obb, diagPoint));
+        assert(!CollisionDetector::isPointInsideBody(obb, Vector2(1.2f, -1.2f)));
+
+        RigidBody hex(1.0f, Vector2(-3.0f, 1.0f), PolygonCollider::makeRegular(6, 1.0f), 0.2f);
+        assert(CollisionDetector::isPointInsideBody(hex, Vector2(-2.6f, 1.3f)));
+        assert(!CollisionDetector::isPointInsideBody(hex, Vector2(-1.8f, 1.0f)));
+
+        RigidBody cap(1.0f, Vector2(4.0f, 0.0f), CapsuleCollider(0.4f, 1.0f), 0.0f);
+        assert(CollisionDetector::isPointInsideBody(cap, Vector2(4.0f, 1.25f)));
+        assert(!CollisionDetector::isPointInsideBody(cap, Vector2(4.45f, 0.0f)));
+    }
+
     return 0;
 }

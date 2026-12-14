@@ -189,13 +189,14 @@ Location: `include/Collision/` and `src/Collision/`
 Location: `include/Renderer/` and `src/Renderer/`
 
 - **`Renderer`**: RAII owner of `SDL_Window` and `SDL_Renderer` (initializing SDL video cleanly and releasing resources deterministically on destruction).
-- Provides world-to-screen / screen-to-world coordinate transforms (`pixelsPerUnit`, `cameraOffset`), frame lifecycle (`beginFrame`, `endFrame`), infinite plane rendering (`drawPlane`), shape-aware rigid-body rendering (`Circle`, `AABB`, `OBB`, `Polygon`, `Capsule`), and constraint rendering (`drawDistanceJoint` rods/coils, `drawRevoluteJoint` pins, `drawWeldJoint` plates, `drawPrismaticJoint` rails/sliders).
+- Provides world-to-screen / screen-to-world coordinate transforms (`pixelsPerUnit`, `cameraOffset`), frame lifecycle (`beginFrame`, `endFrame`), infinite plane rendering (`drawPlane`), shape-aware rigid-body rendering (`Circle`, `AABB`, `OBB`, `Polygon`, `Capsule`), constraint rendering (`drawDistanceJoint` rods/coils, `drawRevoluteJoint` pins, `drawWeldJoint` plates, `drawPrismaticJoint` rails/sliders), and interactive gizmos (`drawContactGizmos`, `drawDragTether`).
 - Configurable `RenderOptions` overlays:
   - `highlightSleepingBodies`: dims sleeping dynamic bodies so island transitions are directly visible.
   - `drawBroadPhaseAABBs`: draws Sweep-and-Prune world bounding boxes from `BroadPhase::computeBodyAABB`.
   - `drawVelocityVectors`: draws scaled velocity vectors on dynamic bodies.
   - `drawCenterMarkers`: draws center-of-mass crosshairs.
-- **`src/main.cpp`**: cleanly isolated to scene setup (`setupDemoScene`), keyboard/mouse controls (pause/single-step/reset/overlay toggles/cursor spawning), fixed-timestep stepping, and diagnostics output.
+  - `drawContacts`: renders active contact points and normal-impulse arrows from `PhysicsWorld::getLastContactDebugInfo()`.
+- **`src/main.cpp`**: cleanly isolated to scene setup (`setupDemoScene`), keyboard/mouse controls (pause/single-step/reset/overlay toggles/cursor spawning and left-drag spring picking), fixed-timestep stepping, and diagnostics output.
 
 ---
 

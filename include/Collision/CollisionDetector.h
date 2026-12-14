@@ -117,4 +117,9 @@ public:
         const RigidBody& body,
         const PlaneCollider& plane
     );
+
+    static bool isPointInsideBody(
+        const RigidBody& body,
+        const Vector2& worldPoint
+    );
 };

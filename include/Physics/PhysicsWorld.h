@@ -74,8 +74,17 @@ public:
         int solverIterationsUsed = 0;
     };
 
+    struct ContactDebugInfo
+    {
+        Vector2 point;
+        Vector2 normal;
+        float penetration = 0.0f;
+        float normalImpulse = 0.0f;
+    };
+
 private:
     StepStats lastStepStats;
+    std::vector<ContactDebugInfo> lastContactDebugInfo;
 
     void applyRollingResistance(
         RigidBody& body,
@@ -89,6 +98,7 @@ public:
     void addBody(RigidBody* body);
     void addPlane(PlaneCollider* plane);
     void addDistanceJoint(DistanceJoint* joint);
+    void removeDistanceJoint(DistanceJoint* joint);
     void addRevoluteJoint(RevoluteJoint* joint);
     void addWeldJoint(WeldJoint* joint);
     void addPrismaticJoint(PrismaticJoint* joint);
@@ -109,6 +119,12 @@ public:
     void setSleepingEnabled(bool enabled);
     bool isSleepingEnabled() const;
     const StepStats& getLastStepStats() const;
+    const std::vector<ContactDebugInfo>& getLastContactDebugInfo() const;
+
+    RigidBody* findBodyAtPoint(
+        const Vector2& worldPoint,
+        bool includeStatic = false
+    ) const;
 
     void step(float frameTime);
 };

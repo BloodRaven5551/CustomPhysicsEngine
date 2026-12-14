@@ -1852,3 +1852,71 @@ CollisionInfo CollisionDetector::getCirclePlaneCollisionInfo(
         contactPoint
     };
 }
+
+bool CollisionDetector::isPointInsideBody(
+    const RigidBody& body,
+    const Vector2& worldPoint
+)
+{
+    const Vector2 pos = body.getPosition();
+
+    switch (body.getColliderType())
+    {
+    case ColliderType::Circle:
+    {
+        const float r = body.getCollider().getRadius();
+        return (worldPoint - pos).squaredMagnitude() <= r * r;
+    }
+    case ColliderType::AABB:
+    {
+        const AABBCollider& box = body.getAABBCollider();
+        const Vector2 diff = worldPoint - pos;
+        return std::fabs(diff.x) <= box.getHalfWidth() &&
+            std::fabs(diff.y) <= box.getHalfHeight();
+    }
+    case ColliderType::OBB:
+    {
+        const OBBCollider& box = body.getOBBCollider();
+        const float rot = body.getRotation();
+        const Vector2 diff = worldPoint - pos;
+        const float lx = diff.dot(OBBCollider::getAxisX(rot));
+        const float ly = diff.dot(OBBCollider::getAxisY(rot));
+        return std::fabs(lx) <= box.getHalfWidth() &&
+            std::fabs(ly) <= box.getHalfHeight();
+    }
+    case ColliderType::Polygon:
+    {
+        const PolygonCollider& poly = body.getPolygonCollider();
+        const float c = std::cos(-body.getRotation());
+        const float s = std::sin(-body.getRotation());
+        const Vector2 diff = worldPoint - pos;
+        const Vector2 localPt(
+            diff.x * c - diff.y * s,
+            diff.x * s + diff.y * c
+        );
+
+        const auto& verts = poly.getVertices();
+        const auto& norms = poly.getNormals();
+        for (std::size_t i = 0; i < verts.size(); ++i)
+        {
+            if ((localPt - verts[i]).dot(norms[i]) > 0.0f)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+    case ColliderType::Capsule:
+    {
+        const CapsuleCollider& capsule = body.getCapsuleCollider();
+        Vector2 endA;
+        Vector2 endB;
+        capsule.getWorldEndpoints(pos, body.getRotation(), endA, endB);
+        const Vector2 closest = closestPointOnSegment(worldPoint, endA, endB);
+        const float r = capsule.getRadius();
+        return (worldPoint - closest).squaredMagnitude() <= r * r;
+    }
+    default:
+        return false;
+    }
+}

@@ -5,11 +5,13 @@
 #endif
 
 #include <string>
+#include <vector>
 #include <SDL.h>
 
 #include "Collision/PlaneCollider.h"
 #include "Math/Vector2.h"
 #include "Physics/DistanceJoint.h"
+#include "Physics/PhysicsWorld.h"
 #include "Physics/PrismaticJoint.h"
 #include "Physics/RevoluteJoint.h"
 #include "Physics/RigidBody.h"
@@ -21,6 +23,7 @@ struct RenderOptions
     bool drawVelocityVectors = false;
     bool highlightSleepingBodies = true;
     bool drawCenterMarkers = false;
+    bool drawContacts = true;
 };
 
 class Renderer
@@ -84,6 +87,13 @@ public:
     void drawRevoluteJoint(const RevoluteJoint& joint) const;
     void drawWeldJoint(const WeldJoint& joint) const;
     void drawPrismaticJoint(const PrismaticJoint& joint) const;
+    void drawContactGizmos(
+        const std::vector<PhysicsWorld::ContactDebugInfo>& contacts
+    ) const;
+    void drawDragTether(
+        const Vector2& bodyAnchor,
+        const Vector2& cursorWorld
+    ) const;
 
     Vector2 worldToScreen(const Vector2& worldPos) const;
     Vector2 screenToWorld(int screenX, int screenY) const;

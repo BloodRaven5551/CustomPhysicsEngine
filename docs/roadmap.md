@@ -190,8 +190,9 @@ This document tracks the development progress of the custom 2D physics engine fr
 - [x] Improve debugging visualization (toggleable broad-phase AABBs, velocity vectors, center-of-mass markers).
 - [x] Visualize sleeping vs. awake bodies distinctly (`RenderOptions::highlightSleepingBodies`).
 - [x] Add interactive simulation controls (pause/step, reset, overlay toggles, cursor shape spawning).
-- [ ] Visualize active contact points, contact normals, and per-step impulse magnitudes on-screen.
-- [ ] Add interactive drag/impulse picking and configurable UI/scene presets.
+- [x] Visualize active contact points, contact normals, and per-step impulse magnitudes on-screen (`RenderOptions::drawContacts`).
+- [x] Add interactive cursor drag-picking (`CollisionDetector::isPointInsideBody`, `PhysicsWorld::findBodyAtPoint`, `DistanceJoint` spring tether).
+- [ ] Add configurable UI/scene preset switcher.
 
 ## Phase 15 — Constraints, Joints & Spatial Queries
 

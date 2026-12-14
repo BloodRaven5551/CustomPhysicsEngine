@@ -1263,6 +1263,53 @@ int main()
         assert(std::fabs(roller.getAngularVelocity()) < 0.01f);
     }
 
+    // Test 32: findBodyAtPoint picking, removeDistanceJoint, and ContactDebugInfo telemetry
+    {
+        PhysicsWorld gizmoWorld;
+        gizmoWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -5.0f, 0.0f, 0.8f, 0.6f);
+        gizmoWorld.addPlane(&floor);
+
+        RigidBody staticAnchor(0.0f, Vector2(0.0f, 3.0f), 0.2f);
+        RigidBody crate(2.0f, Vector2(0.0f, 4.5f), OBBCollider(0.6f, 0.5f), 0.0f, 0.0f);
+        gizmoWorld.addBody(&staticAnchor);
+        gizmoWorld.addBody(&crate);
+
+        assert(gizmoWorld.findBodyAtPoint(Vector2(0.0f, 3.0f)) == nullptr); // static skipped by default
+        assert(gizmoWorld.findBodyAtPoint(Vector2(0.0f, 3.0f), true) == &staticAnchor);
+        assert(gizmoWorld.findBodyAtPoint(Vector2(0.3f, 4.7f)) == &crate);
+
+        // Resting flat OBB produces 2 active ContactDebugInfo entries with non-zero support impulse
+        gizmoWorld.update(1.0f / 60.0f);
+        const auto& debugContacts = gizmoWorld.getLastContactDebugInfo();
+        assert(debugContacts.size() == 2);
+        assert(nearlyEqual(debugContacts[0].normal.y, -1.0f));
+        assert(debugContacts[0].normalImpulse > 0.0f);
+
+        // Attach temporary mouse-style pull joint, drag upward, then remove cleanly
+        DistanceJoint picker(
+            &staticAnchor,
+            &crate,
+            Vector2(0.0f, 3.0f),
+            crate.getPosition(),
+            5.0f,
+            0.7f,
+            true
+        );
+        picker.setRestLength(0.0f);
+        gizmoWorld.addDistanceJoint(&picker);
+
+        for (int step = 0; step < 30; ++step)
+        {
+            gizmoWorld.update(1.0f / 60.0f);
+        }
+        assert(crate.getPosition().y < 4.2f);
+
+        gizmoWorld.removeDistanceJoint(&picker);
+        assert(gizmoWorld.getDistanceJoints().empty());
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

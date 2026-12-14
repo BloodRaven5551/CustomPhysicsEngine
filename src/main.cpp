@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <iostream>
+#include <memory>
 #include <vector>
 
 #include "Physics/PhysicsDiagnostics.h"
@@ -19,8 +20,10 @@ namespace
             << "  V           : Toggle Velocity vectors\n"
             << "  C           : Toggle Center-of-mass markers\n"
             << "  S           : Toggle Sleeping body highlight\n"
+            << "  K           : Toggle Contact points & normals\n"
             << "  1/2/3/4     : Select spawn shape (Circle / OBB / Pentagon / Capsule)\n"
-            << "  Left Click  : Spawn selected shape at cursor\n\n";
+            << "  Left Drag   : Grab & drag dynamic body (empty space spawns)\n"
+            << "  Right Click : Spawn selected shape at cursor\n\n";
     }
 
     void printDiagnostics(
@@ -394,6 +397,18 @@ int main()
         bool paused = false;
         ColliderType spawnType = ColliderType::Circle;
 
+        RigidBody mouseAnchor(0.0f, Vector2(0.0f, 0.0f), 0.05f);
+        std::unique_ptr<DistanceJoint> dragJoint;
+
+        auto releaseDrag = [&]()
+        {
+            if (dragJoint)
+            {
+                world.removeDistanceJoint(dragJoint.get());
+                dragJoint.reset();
+            }
+        };
+
         bool running = true;
         SDL_Event event;
 
@@ -421,6 +436,7 @@ int main()
                         }
                         break;
                     case SDLK_r:
+                        releaseDrag();
                         setupDemoScene(
                             world,
                             bodies,
@@ -446,6 +462,9 @@ int main()
                     case SDLK_s:
                         opts.highlightSleepingBodies = !opts.highlightSleepingBodies;
                         break;
+                    case SDLK_k:
+                        opts.drawContacts = !opts.drawContacts;
+                        break;
                     case SDLK_1:
                         spawnType = ColliderType::Circle;
                         break;
@@ -462,14 +481,57 @@ int main()
                         break;
                     }
                 }
-                else if (event.type == SDL_MOUSEBUTTONDOWN &&
-                         event.button.button == SDL_BUTTON_LEFT)
+                else if (event.type == SDL_MOUSEBUTTONDOWN)
                 {
                     const Vector2 worldPos = renderer.screenToWorld(
                         event.button.x,
                         event.button.y
                     );
-                    spawnShapeAt(world, bodies, spawnType, worldPos);
+
+                    if (event.button.button == SDL_BUTTON_LEFT)
+                    {
+                        RigidBody* pickedBody = world.findBodyAtPoint(worldPos);
+                        if (pickedBody != nullptr)
+                        {
+                            releaseDrag();
+                            mouseAnchor.setPosition(worldPos);
+                            pickedBody->setAwake(true);
+
+                            dragJoint = std::make_unique<DistanceJoint>(
+                                &mouseAnchor,
+                                pickedBody,
+                                worldPos,
+                                worldPos,
+                                4.5f,
+                                0.7f,
+                                true
+                            );
+                            dragJoint->setRestLength(0.0f);
+                            world.addDistanceJoint(dragJoint.get());
+                        }
+                        else
+                        {
+                            spawnShapeAt(world, bodies, spawnType, worldPos);
+                        }
+                    }
+                    else if (event.button.button == SDL_BUTTON_RIGHT)
+                    {
+                        spawnShapeAt(world, bodies, spawnType, worldPos);
+                    }
+                }
+                else if (event.type == SDL_MOUSEMOTION && dragJoint)
+                {
+                    const Vector2 worldPos = renderer.screenToWorld(
+                        event.motion.x,
+                        event.motion.y
+                    );
+                    mouseAnchor.setPosition(worldPos);
+                    dragJoint->getBodyB()->setAwake(true);
+                }
+                else if (event.type == SDL_MOUSEBUTTONUP &&
+                         event.button.button == SDL_BUTTON_LEFT)
+                {
+                    releaseDrag();
                 }
             }
 
@@ -524,6 +586,16 @@ int main()
             for (const PrismaticJoint& joint : prismaticJoints)
             {
                 renderer.drawPrismaticJoint(joint);
+            }
+
+            renderer.drawContactGizmos(world.getLastContactDebugInfo());
+
+            if (dragJoint)
+            {
+                renderer.drawDragTether(
+                    dragJoint->getWorldAnchorB(),
+                    dragJoint->getWorldAnchorA()
+                );
             }
 
             renderer.endFrame();
