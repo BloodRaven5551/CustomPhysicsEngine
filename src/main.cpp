@@ -102,30 +102,36 @@ namespace
         bodies.back().getMaterial().setStaticFriction(0.7f);
         bodies.back().getMaterial().setDynamicFriction(0.5f);
 
-        // Vertical stack of 3 dynamic AABB crates on the left platform.
-        const AABBCollider crateShape(0.6f, 0.5f);
+        // Vertical stack of 3 dynamic OBB crates on the left platform.
+        const OBBCollider crateShape(0.6f, 0.5f);
         for (int i = 0; i < 3; ++i)
         {
             bodies.emplace_back(
                 1.5f,
                 Vector2(5.0f, 6.9f - static_cast<float>(i) * 1.1f),
                 crateShape,
+                0.0f,
                 0.1f
             );
             bodies.back().getMaterial().setStaticFriction(0.8f);
             bodies.back().getMaterial().setDynamicFriction(0.6f);
+            bodies.back().setLinearDamping(0.05f);
+            bodies.back().setAngularDamping(0.25f);
         }
 
-        // Sliding AABB crate on the floor.
+        // Sliding OBB crate on the floor.
         bodies.emplace_back(
             2.0f,
             Vector2(11.0f, 11.4f),
-            AABBCollider(0.75f, 0.6f),
+            OBBCollider(0.75f, 0.6f),
+            0.0f,
             0.2f
         );
         bodies.back().setVelocity(Vector2(-3.0f, 0.0f));
         bodies.back().getMaterial().setStaticFriction(0.5f);
         bodies.back().getMaterial().setDynamicFriction(0.3f);
+        bodies.back().setLinearDamping(0.05f);
+        bodies.back().setAngularDamping(0.25f);
 
         // Dynamic rotating OBB boxes dropping onto the ramp, floor, and stack.
         const OBBCollider obbBox(0.65f, 0.35f);
