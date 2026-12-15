@@ -402,6 +402,41 @@ int main()
         assert(nearlyEqual(rocket.getVelocity().magnitude(), 0.0f));
     }
 
+    // Test 21: Post-spawn mass & collider editing wakes sleeping bodies and updates inertia
+    {
+        RigidBody morph(2.0f, Vector2(0.0f, 0.0f), 0.5f, 0.1f);
+        assert(nearlyEqual(morph.getMass(), 2.0f));
+        assert(nearlyEqual(morph.getMomentOfInertia(), 0.5f * 2.0f * 0.25f));
+
+        morph.setAwake(false);
+        assert(!morph.isAwake());
+
+        morph.setMass(6.0f);
+        assert(morph.isAwake());
+        assert(nearlyEqual(morph.getMass(), 6.0f));
+        assert(nearlyEqual(morph.getInverseMass(), 1.0f / 6.0f));
+        assert(nearlyEqual(morph.getMomentOfInertia(), 0.5f * 6.0f * 0.25f));
+
+        morph.setAwake(false);
+        morph.setOBBCollider(OBBCollider(0.6f, 0.4f));
+        assert(morph.isAwake());
+        assert(morph.getColliderType() == ColliderType::OBB);
+        assert(morph.getMomentOfInertia() > 0.0f);
+
+        morph.setPolygonCollider(PolygonCollider::makeRegular(6, 0.5f));
+        assert(morph.getColliderType() == ColliderType::Polygon);
+        assert(morph.getPolygonCollider().getVertexCount() == 6);
+        assert(morph.getMomentOfInertia() > 0.0f);
+
+        morph.setCapsuleCollider(CapsuleCollider(0.3f, 0.7f));
+        assert(morph.getColliderType() == ColliderType::Capsule);
+        assert(morph.getMomentOfInertia() > 0.5f * 6.0f * 0.09f);
+
+        morph.setCircleCollider(CircleCollider(0.5f));
+        assert(morph.getColliderType() == ColliderType::Circle);
+        assert(nearlyEqual(morph.getMomentOfInertia(), 0.5f * 6.0f * 0.25f));
+    }
+
     std::cout << "All RigidBody tests passed!" << std::endl;
 
     return 0;

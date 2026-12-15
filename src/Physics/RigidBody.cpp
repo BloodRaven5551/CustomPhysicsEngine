@@ -942,21 +942,37 @@ bool RigidBody::isDynamic() const
     return bodyType == BodyType::Dynamic;
 }
 
-void RigidBody::setBodyType(BodyType type)
+float RigidBody::computeShapeInertia(float targetMass) const
 {
-    if (type == bodyType)
+    if (targetMass <= 0.0f)
     {
-        return;
+        return 0.0f;
     }
 
-    if (mass > 0.0f)
+    switch (colliderType)
     {
-        dynamicMass = mass;
-        dynamicMomentOfInertia = momentOfInertia;
+    case ColliderType::Circle:
+        return 0.5f * targetMass * collider.getRadius() * collider.getRadius();
+    case ColliderType::OBB:
+        return (1.0f / 3.0f) * targetMass *
+            (obbCollider.getHalfWidth() * obbCollider.getHalfWidth() +
+             obbCollider.getHalfHeight() * obbCollider.getHalfHeight());
+    case ColliderType::Polygon:
+        return targetMass * polygonCollider.getUnitMomentOfInertia();
+    case ColliderType::Capsule:
+        return targetMass * capsuleCollider.getUnitMomentOfInertia();
+    case ColliderType::Compound:
+        return targetMass * compoundCollider.getUnitMomentOfInertia();
+    case ColliderType::Chain:
+        return targetMass * chainCollider.getUnitMomentOfInertia();
+    case ColliderType::AABB:
+    default:
+        return 0.0f;
     }
+}
 
-    bodyType = type;
-
+void RigidBody::syncMassAndInertiaForType()
+{
     if (bodyType == BodyType::Static)
     {
         mass = 0.0f;
@@ -989,37 +1005,7 @@ void RigidBody::setBodyType(BodyType type)
     else
     {
         const float targetMass = (dynamicMass > 0.0f) ? dynamicMass : 1.0f;
-        float targetInertia = dynamicMomentOfInertia;
-        if (targetInertia <= 0.0f)
-        {
-            switch (colliderType)
-            {
-            case ColliderType::Circle:
-                targetInertia = 0.5f * targetMass * collider.getRadius() * collider.getRadius();
-                break;
-            case ColliderType::OBB:
-                targetInertia = (1.0f / 3.0f) * targetMass *
-                    (obbCollider.getHalfWidth() * obbCollider.getHalfWidth() +
-                     obbCollider.getHalfHeight() * obbCollider.getHalfHeight());
-                break;
-            case ColliderType::Polygon:
-                targetInertia = targetMass * polygonCollider.getUnitMomentOfInertia();
-                break;
-            case ColliderType::Capsule:
-                targetInertia = targetMass * capsuleCollider.getUnitMomentOfInertia();
-                break;
-            case ColliderType::Compound:
-                targetInertia = targetMass * compoundCollider.getUnitMomentOfInertia();
-                break;
-            case ColliderType::Chain:
-                targetInertia = targetMass * chainCollider.getUnitMomentOfInertia();
-                break;
-            case ColliderType::AABB:
-            default:
-                targetInertia = 0.0f;
-                break;
-            }
-        }
+        const float targetInertia = computeShapeInertia(targetMass);
 
         mass = targetMass;
         inverseMass = 1.0f / targetMass;
@@ -1030,4 +1016,91 @@ void RigidBody::setBodyType(BodyType type)
         allowSleep = true;
         setAwake(true);
     }
+}
+
+void RigidBody::setMass(float newMass)
+{
+    if (newMass < 0.0f)
+    {
+        throw std::invalid_argument("Mass cannot be negative");
+    }
+
+    if (newMass == 0.0f)
+    {
+        dynamicMass = 0.0f;
+        dynamicMomentOfInertia = 0.0f;
+        if (bodyType == BodyType::Dynamic)
+        {
+            setBodyType(BodyType::Static);
+        }
+        return;
+    }
+
+    dynamicMass = newMass;
+    dynamicMomentOfInertia = computeShapeInertia(newMass);
+    if (bodyType == BodyType::Dynamic)
+    {
+        syncMassAndInertiaForType();
+    }
+}
+
+void RigidBody::setCircleCollider(const CircleCollider& newCircle)
+{
+    colliderType = ColliderType::Circle;
+    collider = newCircle;
+    dynamicMomentOfInertia = computeShapeInertia(dynamicMass);
+    if (bodyType == BodyType::Dynamic)
+    {
+        syncMassAndInertiaForType();
+    }
+}
+
+void RigidBody::setOBBCollider(const OBBCollider& newOBB)
+{
+    colliderType = ColliderType::OBB;
+    obbCollider = newOBB;
+    dynamicMomentOfInertia = computeShapeInertia(dynamicMass);
+    if (bodyType == BodyType::Dynamic)
+    {
+        syncMassAndInertiaForType();
+    }
+}
+
+void RigidBody::setPolygonCollider(const PolygonCollider& newPolygon)
+{
+    colliderType = ColliderType::Polygon;
+    polygonCollider = newPolygon;
+    dynamicMomentOfInertia = computeShapeInertia(dynamicMass);
+    if (bodyType == BodyType::Dynamic)
+    {
+        syncMassAndInertiaForType();
+    }
+}
+
+void RigidBody::setCapsuleCollider(const CapsuleCollider& newCapsule)
+{
+    colliderType = ColliderType::Capsule;
+    capsuleCollider = newCapsule;
+    dynamicMomentOfInertia = computeShapeInertia(dynamicMass);
+    if (bodyType == BodyType::Dynamic)
+    {
+        syncMassAndInertiaForType();
+    }
+}
+
+void RigidBody::setBodyType(BodyType type)
+{
+    if (type == bodyType)
+    {
+        return;
+    }
+
+    if (mass > 0.0f)
+    {
+        dynamicMass = mass;
+        dynamicMomentOfInertia = momentOfInertia;
+    }
+
+    bodyType = type;
+    syncMassAndInertiaForType();
 }

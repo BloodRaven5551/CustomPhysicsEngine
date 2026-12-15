@@ -777,39 +777,53 @@ void EditorUI::renderCreateTab(
         sy += 34;
     }
 
-    // 4. Quick Prefabs
+    // 4. Quick Prefabs (click button, then click anywhere on canvas to place!)
     sy += 4;
-    drawSectionLabel(sdl, sx, sy, sw, "QUICK PREFABS");
+    drawSectionLabel(
+        sdl,
+        sx,
+        sy,
+        sw,
+        "PREFABS (CLICK -> PLACE)",
+        "Place Anywhere",
+        "Click any prefab button below, then click anywhere on the canvas to place it right at your cursor."
+    );
     sy += 23;
-    if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "+ Soft Ring", false, SDL_Color{ 46, 124, 246, 255 }, true))
+    auto togglePrefab = [&](PrefabPlacementType ptype)
     {
-        actions.spawnSoftRing = true;
+        state.pendingPrefab =
+            (state.pendingPrefab == ptype) ? PrefabPlacementType::None : ptype;
+    };
+    const SDL_Color placeCyan{ 24, 165, 195, 255 };
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "+ Soft Ring", state.pendingPrefab == PrefabPlacementType::SoftRing, placeCyan, true))
+    {
+        togglePrefab(PrefabPlacementType::SoftRing);
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "+ Cloth Sheet", false, SDL_Color{ 46, 124, 246, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "+ Cloth Sheet", state.pendingPrefab == PrefabPlacementType::ClothSheet, placeCyan, true))
     {
-        actions.spawnCloth = true;
-    }
-    sy += 28;
-    if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "+ Rope", false, SDL_Color{ 46, 124, 246, 255 }, true))
-    {
-        actions.spawnRope = true;
-    }
-    if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "+ Crate Tower", false, SDL_Color{ 46, 124, 246, 255 }, true))
-    {
-        actions.spawnTower = true;
+        togglePrefab(PrefabPlacementType::ClothSheet);
     }
     sy += 28;
-    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 24 }, "+ Bowl", false, SDL_Color{ 24, 165, 148, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "+ Rope", state.pendingPrefab == PrefabPlacementType::Rope, placeCyan, true))
     {
-        actions.spawnTerrainBowl = true;
+        togglePrefab(PrefabPlacementType::Rope);
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 24 }, "+ Conveyor", false, SDL_Color{ 218, 138, 32, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "+ Crate Tower", state.pendingPrefab == PrefabPlacementType::CrateTower, placeCyan, true))
     {
-        actions.spawnConveyorBelt = true;
+        togglePrefab(PrefabPlacementType::CrateTower);
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 24 }, "+ 1-Way", false, SDL_Color{ 26, 168, 120, 255 }, true))
+    sy += 28;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 24 }, "+ Bowl", state.pendingPrefab == PrefabPlacementType::TerrainBowl, SDL_Color{ 24, 165, 148, 255 }, true))
     {
-        actions.spawnOneWayPlatform = true;
+        togglePrefab(PrefabPlacementType::TerrainBowl);
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 24 }, "+ Conveyor", state.pendingPrefab == PrefabPlacementType::ConveyorBelt, SDL_Color{ 218, 138, 32, 255 }, true))
+    {
+        togglePrefab(PrefabPlacementType::ConveyorBelt);
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 24 }, "+ 1-Way", state.pendingPrefab == PrefabPlacementType::OneWayPlatform, SDL_Color{ 26, 168, 120, 255 }, true))
+    {
+        togglePrefab(PrefabPlacementType::OneWayPlatform);
     }
 }
 
@@ -1256,216 +1270,274 @@ void EditorUI::renderInspectTab(
 )
 {
     const int halfW = (sw - 6) / 2;
+    const int quarterW = (sw - 12) / 4;
     const SDL_Color blue{ 46, 124, 246, 255 };
 
-    drawSectionLabel(sdl, sx, sy, sw, "SELECTED BODY");
-    sy += 23;
-
-    if (selectedBody != nullptr)
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "Properties", state.inspectSubMode == InspectSubMode::Properties, blue, true))
     {
-        const bool isDynamic = selectedBody->isDynamic();
-        const bool canMove = !selectedBody->isStatic();
-        const Vector2 pos = selectedBody->getPosition();
-        const Vector2 vel = selectedBody->getVelocity();
+        state.inspectSubMode = InspectSubMode::Properties;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "Energy & Graph", state.inspectSubMode == InspectSubMode::Telemetry, blue, true))
+    {
+        state.inspectSubMode = InspectSubMode::Telemetry;
+    }
+    sy += 30;
 
-        const char* typeTag = isDynamic ? "Dynamic" : (selectedBody->isKinematic() ? "Kinematic" : "Static");
-        const std::string header =
-            getColliderName(selectedBody->getColliderType()) +
-            (isDynamic ? ("  (" + fmtFloat(selectedBody->getMass(), 2) + " kg)") : (std::string("  (") + typeTag + ")"));
-        textRenderer.drawText(sx, sy, header, SDL_Color{ 245, 200, 90, 255 }, TextStyle::Header);
-        sy += 20;
+    if (state.inspectSubMode == InspectSubMode::Properties)
+    {
+        drawSectionLabel(sdl, sx, sy, sw, "SELECTED BODY");
+        sy += 22;
 
-        const int thirdW = (sw - 8) / 3;
-        if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 22 }, "Dynamic", selectedBody->isDynamic(), blue, true))
+        if (selectedBody != nullptr)
         {
-            selectedBody->setBodyType(BodyType::Dynamic);
-        }
-        if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 22 }, "Kinematic", selectedBody->isKinematic(), SDL_Color{ 24, 165, 148, 255 }, true))
-        {
-            selectedBody->setBodyType(BodyType::Kinematic);
-        }
-        if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 22 }, "Static", selectedBody->isStatic(), SDL_Color{ 218, 138, 32, 255 }, true))
-        {
-            selectedBody->setBodyType(BodyType::Static);
-        }
-        sy += 26;
+            const bool isDynamic = selectedBody->isDynamic();
+            const bool canMove = !selectedBody->isStatic();
+            const Vector2 pos = selectedBody->getPosition();
+            const Vector2 vel = selectedBody->getVelocity();
 
-        textRenderer.drawText(
-            sx,
-            sy,
-            "Pos: (" + fmtFloat(pos.x, 2) + ", " + fmtFloat(pos.y, 2) + ") m   Ang: " + fmtFloat(selectedBody->getRotation(), 2) + " r",
-            SDL_Color{ 198, 210, 228, 255 },
-            TextStyle::Mono
-        );
-        sy += 17;
-        textRenderer.drawText(
-            sx,
-            sy,
-            "Speed: " + fmtFloat(vel.magnitude(), 2) + " m/s   Spin: " + fmtFloat(selectedBody->getAngularVelocity(), 2) + " r/s",
-            SDL_Color{ 175, 194, 218, 255 },
-            TextStyle::Mono
-        );
-        sy += 21;
+            const char* typeTag = isDynamic ? "Dynamic" : (selectedBody->isKinematic() ? "Kinematic" : "Static");
+            const std::string header =
+                getColliderName(selectedBody->getColliderType()) +
+                (isDynamic ? ("  (" + fmtFloat(selectedBody->getMass(), 2) + " kg)") : (std::string("  (") + typeTag + ")"));
+            textRenderer.drawText(sx, sy, header, SDL_Color{ 245, 200, 90, 255 }, TextStyle::Header);
+            sy += 20;
 
-        float vx = vel.x;
-        float vy = vel.y;
-        float w = selectedBody->getAngularVelocity();
-        if (drawSlider(sdl, 401, sx, sy, sw, "Velocity X", vx, -35.0f, 35.0f, " m/s", 1, canMove))
-        {
-            selectedBody->setVelocity(Vector2(vx, vy));
-            selectedBody->setAwake(true);
-        }
-        sy += 33;
-        if (drawSlider(sdl, 402, sx, sy, sw, "Velocity Y", vy, -35.0f, 35.0f, " m/s", 1, canMove))
-        {
-            selectedBody->setVelocity(Vector2(vx, vy));
-            selectedBody->setAwake(true);
-        }
-        sy += 33;
-        if (drawSlider(sdl, 403, sx, sy, sw, "Angular Velocity", w, -20.0f, 20.0f, " r/s", 1, canMove))
-        {
-            selectedBody->setAngularVelocity(w);
-            selectedBody->setAwake(true);
-        }
-        sy += 33;
-
-        float rest = selectedBody->getRestitution();
-        if (drawSlider(sdl, 404, sx, sy, sw, "Bounce", rest, 0.0f, 1.0f, "", 2, true))
-        {
-            selectedBody->setRestitution(rest);
-        }
-        sy += 34;
-
-        float fric = selectedBody->getDynamicFriction();
-        if (drawSlider(sdl, 405, sx, sy, sw, "Friction", fric, 0.0f, 1.0f, "", 2, true))
-        {
-            const float dyn = std::clamp(fric, 0.0f, 1.0f);
-            const float stat = std::min(1.0f, dyn + 0.05f);
-            selectedBody->getMaterial().setDynamicFriction(0.0f);
-            selectedBody->getMaterial().setStaticFriction(stat);
-            selectedBody->getMaterial().setDynamicFriction(dyn);
-        }
-        sy += 36;
-
-        bool isBullet = selectedBody->isBullet();
-        if (drawSwitchRow(sdl, sx, sy, sw, "Bullet CCD Mode", isBullet, "Bullet CCD Mode", "Forces continuous swept impact tests for this specific body.", SDL_Color{ 225, 85, 85, 255 }))
-        {
-            selectedBody->setBullet(isBullet);
-        }
-        sy += 25;
-
-        if (canMove)
-        {
-            bool thrusterActive = selectedHasThruster;
-            if (drawSwitchRow(
-                    sdl,
-                    sx,
-                    sy,
-                    sw,
-                    "Rocket Thruster",
-                    thrusterActive,
-                    "Body Thruster",
-                    "Mounts a continuous local-frame thruster at the body base pushing along its local heading.",
-                    SDL_Color{ 245, 150, 45, 255 }
-                ))
+            const int thirdW = (sw - 8) / 3;
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 22 }, "Dynamic", selectedBody->isDynamic(), blue, true))
             {
-                actions.toggleSelectedThruster = true;
+                selectedBody->setBodyType(BodyType::Dynamic);
             }
-            sy += 24;
-            drawSlider(sdl, 406, sx, sy, sw, "Thrust Force", state.selectedThrusterForce, 5.0f, 120.0f, " N", 0, thrusterActive);
-            sy += 34;
+            if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 22 }, "Kinematic", selectedBody->isKinematic(), SDL_Color{ 24, 165, 148, 255 }, true))
+            {
+                selectedBody->setBodyType(BodyType::Kinematic);
+            }
+            if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 22 }, "Static", selectedBody->isStatic(), SDL_Color{ 218, 138, 32, 255 }, true))
+            {
+                selectedBody->setBodyType(BodyType::Static);
+            }
+            sy += 26;
+
+            // Post-spawn Shape Converter & Geometry Controls
+            const ColliderType ctype = selectedBody->getColliderType();
+            if (ctype != ColliderType::Compound && ctype != ColliderType::Chain)
+            {
+                if (drawPillButton(sdl, SDL_Rect{ sx, sy, quarterW, 22 }, "Circle", ctype == ColliderType::Circle, blue, true))
+                {
+                    actions.requestedSelectedShape = 0;
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + quarterW + 4, sy, quarterW, 22 }, "Box", ctype == ColliderType::OBB || ctype == ColliderType::AABB, blue, true))
+                {
+                    actions.requestedSelectedShape = 1;
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 2, sy, quarterW, 22 }, "Poly", ctype == ColliderType::Polygon, blue, true))
+                {
+                    actions.requestedSelectedShape = 2;
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 3, sy, quarterW, 22 }, "Caps", ctype == ColliderType::Capsule, blue, true))
+                {
+                    actions.requestedSelectedShape = 3;
+                }
+                sy += 26;
+
+                if (ctype == ColliderType::Polygon)
+                {
+                    float sidesF = static_cast<float>(state.selectedPolySides);
+                    if (drawSlider(sdl, 408, sx, sy, sw, "Polygon Sides", sidesF, 3.0f, 8.0f, "", 0, true))
+                    {
+                        state.selectedPolySides = std::clamp(static_cast<int>(std::round(sidesF)), 3, 8);
+                        actions.selectedPolySidesChanged = true;
+                    }
+                    sy += 31;
+                }
+
+                if (drawSlider(sdl, 409, sx, sy, sw, "Shape Size", state.selectedSize, 0.20f, 2.50f, " m", 2, true))
+                {
+                    actions.selectedSizeChanged = true;
+                }
+                sy += 31;
+            }
+
+            if (drawSlider(sdl, 410, sx, sy, sw, "Mass (kg)", state.selectedMass, 0.20f, 25.0f, " kg", 2, isDynamic))
+            {
+                actions.selectedMassChanged = true;
+            }
+            sy += 31;
+
+            float rest = selectedBody->getRestitution();
+            if (drawSlider(sdl, 404, sx, sy, sw, "Bounce", rest, 0.0f, 1.0f, "", 2, true))
+            {
+                selectedBody->setRestitution(rest);
+            }
+            sy += 31;
+
+            float fric = selectedBody->getDynamicFriction();
+            if (drawSlider(sdl, 405, sx, sy, sw, "Friction", fric, 0.0f, 1.0f, "", 2, true))
+            {
+                const float dyn = std::clamp(fric, 0.0f, 1.0f);
+                const float stat = std::min(1.0f, dyn + 0.05f);
+                selectedBody->getMaterial().setDynamicFriction(0.0f);
+                selectedBody->getMaterial().setStaticFriction(stat);
+                selectedBody->getMaterial().setDynamicFriction(dyn);
+            }
+            sy += 31;
+
+            float vx = vel.x;
+            float vy = vel.y;
+            float w = selectedBody->getAngularVelocity();
+            if (drawSlider(sdl, 401, sx, sy, sw, "Velocity X", vx, -35.0f, 35.0f, " m/s", 1, canMove))
+            {
+                selectedBody->setVelocity(Vector2(vx, vy));
+                selectedBody->setAwake(true);
+            }
+            sy += 30;
+            if (drawSlider(sdl, 402, sx, sy, sw, "Velocity Y", vy, -35.0f, 35.0f, " m/s", 1, canMove))
+            {
+                selectedBody->setVelocity(Vector2(vx, vy));
+                selectedBody->setAwake(true);
+            }
+            sy += 30;
+            if (drawSlider(sdl, 403, sx, sy, sw, "Angular Velocity", w, -20.0f, 20.0f, " r/s", 1, canMove))
+            {
+                selectedBody->setAngularVelocity(w);
+                selectedBody->setAwake(true);
+            }
+            sy += 31;
+
+            bool isBullet = selectedBody->isBullet();
+            if (drawSwitchRow(sdl, sx, sy, sw, "Bullet CCD Mode", isBullet, "Bullet CCD Mode", "Forces continuous swept impact tests for this specific body.", SDL_Color{ 225, 85, 85, 255 }))
+            {
+                selectedBody->setBullet(isBullet);
+            }
+            sy += 23;
+
+            if (canMove)
+            {
+                bool thrusterActive = selectedHasThruster;
+                if (drawSwitchRow(
+                        sdl,
+                        sx,
+                        sy,
+                        sw,
+                        "Rocket Thruster",
+                        thrusterActive,
+                        "Body Thruster",
+                        "Mounts a continuous local-frame thruster at the body base pushing along its local heading.",
+                        SDL_Color{ 245, 150, 45, 255 }
+                    ))
+                {
+                    actions.toggleSelectedThruster = true;
+                }
+                sy += 23;
+                drawSlider(sdl, 406, sx, sy, sw, "Thrust Force", state.selectedThrusterForce, 5.0f, 120.0f, " N", 0, thrusterActive);
+                sy += 31;
+            }
+            else
+            {
+                bool oneWay = state.selectedOneWayPlatform;
+                if (drawSwitchRow(
+                        sdl,
+                        sx,
+                        sy,
+                        sw,
+                        "One-Way Platform",
+                        oneWay,
+                        "One-Way PreSolve Filter",
+                        "Bodies jump cleanly upward through this platform and land solidly on its top surface.",
+                        SDL_Color{ 52, 211, 153, 255 }
+                    ))
+                {
+                    state.selectedOneWayPlatform = oneWay;
+                    actions.toggleSelectedOneWay = true;
+                }
+                sy += 23;
+                if (drawSlider(
+                        sdl,
+                        407,
+                        sx,
+                        sy,
+                        sw,
+                        "Conveyor Speed",
+                        state.selectedConveyorSpeed,
+                        -8.0f,
+                        8.0f,
+                        " m/s",
+                        1,
+                        true,
+                        "Surface Tangent Speed",
+                        "Applies PreSolve conveyor belt velocity to resting objects via Coulomb friction (0 = normal ground)."
+                    ))
+                {
+                    actions.conveyorSpeedChanged = true;
+                }
+                sy += 31;
+            }
+
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 22 }, "Zero Velocity", false, blue, true))
+            {
+                actions.zeroSelectedVelocity = true;
+            }
+            if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 22 }, "Impulse Up", false, SDL_Color{ 24, 165, 148, 255 }, true))
+            {
+                actions.nudgeSelectedUp = true;
+            }
+            sy += 25;
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 22 }, "Duplicate", false, blue, true))
+            {
+                actions.duplicateSelectedBody = true;
+            }
+            if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 22 }, "Delete", false, SDL_Color{ 225, 85, 85, 255 }, true))
+            {
+                actions.deleteSelectedBody = true;
+            }
+            sy += 26;
+            textRenderer.drawText(
+                sx,
+                sy,
+                "Pos (" + fmtFloat(pos.x, 1) + "," + fmtFloat(pos.y, 1) + ")  Spd " + fmtFloat(vel.magnitude(), 1) + " m/s",
+                SDL_Color{ 148, 166, 190, 255 },
+                TextStyle::Small
+            );
         }
         else
         {
-            bool oneWay = state.selectedOneWayPlatform;
-            if (drawSwitchRow(
-                    sdl,
-                    sx,
-                    sy,
-                    sw,
-                    "One-Way Platform",
-                    oneWay,
-                    "One-Way PreSolve Filter",
-                    "Bodies jump cleanly upward through this platform and land solidly on its top surface.",
-                    SDL_Color{ 52, 211, 153, 255 }
-                ))
+            drawGuideBox(sdl, sx, sy, sw, "Click any body in Drag or Inspect mode", "to change its Mass, Friction, Shape, Sides, or Thruster!");
+            sy += 50;
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 25 }, "Inspect Mode", state.activeTool == WorkbenchTool::Inspect, blue, true))
             {
-                state.selectedOneWayPlatform = oneWay;
-                actions.toggleSelectedOneWay = true;
+                state.activeTool = WorkbenchTool::Inspect;
             }
-            sy += 24;
-            if (drawSlider(
-                    sdl,
-                    407,
-                    sx,
-                    sy,
-                    sw,
-                    "Conveyor Speed",
-                    state.selectedConveyorSpeed,
-                    -8.0f,
-                    8.0f,
-                    " m/s",
-                    1,
-                    true,
-                    "Surface Tangent Speed",
-                    "Applies PreSolve conveyor belt velocity to resting objects via Coulomb friction (0 = normal ground)."
-                ))
+            if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 25 }, "Select Latest", false, blue, true))
             {
-                actions.conveyorSpeedChanged = true;
+                actions.selectLatestBody = true;
             }
-            sy += 34;
         }
-
-        if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "Zero Velocity", false, blue, true))
-        {
-            actions.zeroSelectedVelocity = true;
-        }
-        if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "Impulse Up", false, SDL_Color{ 24, 165, 148, 255 }, true))
-        {
-            actions.nudgeSelectedUp = true;
-        }
-        sy += 28;
-        if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "Duplicate", false, blue, true))
-        {
-            actions.duplicateSelectedBody = true;
-        }
-        if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "Delete", false, SDL_Color{ 225, 85, 85, 255 }, true))
-        {
-            actions.deleteSelectedBody = true;
-        }
-        sy += 34;
-    }
-    else
-    {
-        drawGuideBox(sdl, sx, sy, sw, "Click any body in Drag or Inspect mode", "to inspect and modify its velocity & material.");
-        sy += 48;
-        if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 25 }, "Inspect Mode", state.activeTool == WorkbenchTool::Inspect, blue, true))
-        {
-            state.activeTool = WorkbenchTool::Inspect;
-        }
-        if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 25 }, "Select Latest", false, blue, true))
-        {
-            actions.selectLatestBody = true;
-        }
-        sy += 35;
+        return;
     }
 
-    drawSectionLabel(sdl, sx, sy, sw, "TELEMETRY");
+    drawSectionLabel(sdl, sx, sy, sw, "TELEMETRY & CONSERVATION");
     sy += 23;
     const float totalKE = linearKE + angularKE;
+    const float potentialE = telemetry.empty() ? 0.0f : telemetry.back().potentialEnergy;
+    const float totalE = totalKE + potentialE;
     textRenderer.drawText(sx, sy, "Total KE:   " + fmtFloat(totalKE, 2) + " J", SDL_Color{ 115, 205, 255, 255 }, TextStyle::Mono);
     sy += 18;
     textRenderer.drawText(sx, sy, "Lin / Rot:  " + fmtFloat(linearKE, 1) + " / " + fmtFloat(angularKE, 1) + " J", SDL_Color{ 175, 190, 212, 255 }, TextStyle::Mono);
     sy += 18;
+    textRenderer.drawText(sx, sy, "Potential:  " + fmtFloat(potentialE, 2) + " J", SDL_Color{ 85, 220, 145, 255 }, TextStyle::Mono);
+    sy += 18;
+    textRenderer.drawText(sx, sy, "Total E:    " + fmtFloat(totalE, 2) + " J", SDL_Color{ 240, 178, 70, 255 }, TextStyle::Mono);
+    sy += 18;
+    textRenderer.drawText(sx, sy, "BVH Pairs:  " + std::to_string(stats.broadPhasePairCount) + "  Sleep: " + std::to_string(stats.sleepingBodyCount), SDL_Color{ 175, 190, 212, 255 }, TextStyle::Mono);
+    sy += 18;
     textRenderer.drawText(sx, sy, "Contacts:   " + std::to_string(stats.activeContactCount) + " (Warm " + std::to_string(stats.warmStartedContactCount) + ")", SDL_Color{ 175, 190, 212, 255 }, TextStyle::Mono);
     sy += 18;
     textRenderer.drawText(sx, sy, "Max Pen:    " + fmtFloat(stats.maxPenetration, 4) + " m", SDL_Color{ 175, 190, 212, 255 }, TextStyle::Mono);
-    sy += 24;
+    sy += 26;
 
-    // Live Oscilloscope Energy Graph (fits cleanly above footer strip)
-    const int graphH = 82;
+    // Large Dual-Trace Oscilloscope Energy Graph
+    const int graphH = std::min(190, std::max(90, windowHeight - 48 - sy));
     const int maxBottom = windowHeight - 48;
-    if (sy + graphH <= maxBottom)
+    if (sy + 90 <= maxBottom)
     {
         const SDL_Rect box{ sx, sy, sw, graphH };
         SDL_SetRenderDrawColor(sdl, 14, 17, 24, 255);
@@ -1473,7 +1545,6 @@ void EditorUI::renderInspectTab(
         SDL_SetRenderDrawColor(sdl, 40, 48, 64, 255);
         SDL_RenderDrawRect(sdl, &box);
 
-        // Subtle mid horizontal reference gridline
         SDL_SetRenderDrawColor(sdl, 28, 34, 46, 255);
         SDL_RenderDrawLine(sdl, box.x + 2, box.y + box.h / 2, box.x + box.w - 2, box.y + box.h / 2);
 
@@ -1481,10 +1552,10 @@ void EditorUI::renderInspectTab(
         for (const TelemetrySample& smp : telemetry)
         {
             const float ke = smp.linearKE + smp.angularKE;
-            maxEnergy = std::max({ maxEnergy, ke, smp.totalEnergy });
+            maxEnergy = std::max({ maxEnergy, ke, smp.potentialEnergy, smp.totalEnergy });
         }
 
-        textRenderer.drawText(box.x + 6, box.y + 4, "KE (cyan)  E (amber)", SDL_Color{ 148, 166, 190, 255 }, TextStyle::Small);
+        textRenderer.drawText(box.x + 6, box.y + 4, "KE(cyan) PE(grn) E(amb)", SDL_Color{ 148, 166, 190, 255 }, TextStyle::Small);
         const std::string peakTag = fmtFloat(maxEnergy, 0) + "J";
         const int peakW = textRenderer.measureWidth(peakTag, TextStyle::Small);
         textRenderer.drawText(box.x + box.w - peakW - 6, box.y + 4, peakTag, SDL_Color{ 130, 148, 174, 255 }, TextStyle::Small);
@@ -1509,11 +1580,12 @@ void EditorUI::renderInspectTab(
                 const int x0 = plotX0 + static_cast<int>((static_cast<float>(i - 1) / static_cast<float>(n - 1)) * plotW);
                 const int x1 = plotX0 + static_cast<int>((static_cast<float>(i) / static_cast<float>(n - 1)) * plotW);
 
-                // Total mechanical energy trace (amber)
+                SDL_SetRenderDrawColor(sdl, 75, 205, 135, 180);
+                SDL_RenderDrawLine(sdl, x0, mapY(telemetry[i - 1].potentialEnergy), x1, mapY(telemetry[i].potentialEnergy));
+
                 SDL_SetRenderDrawColor(sdl, 235, 165, 55, 220);
                 SDL_RenderDrawLine(sdl, x0, mapY(telemetry[i - 1].totalEnergy), x1, mapY(telemetry[i].totalEnergy));
 
-                // Kinetic energy trace (bright cyan)
                 const float ke0 = telemetry[i - 1].linearKE + telemetry[i - 1].angularKE;
                 const float ke1 = telemetry[i].linearKE + telemetry[i].angularKE;
                 SDL_SetRenderDrawColor(sdl, 85, 210, 255, 255);

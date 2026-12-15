@@ -1773,6 +1773,7 @@ int main()
                         break;
                     case SDLK_ESCAPE:
                         pendingJointBodyA = nullptr;
+                        viewState.pendingPrefab = PrefabPlacementType::None;
                         isAimingLaunch = false;
                         isMeasuringRay = false;
                         break;
@@ -1821,6 +1822,142 @@ int main()
                         event.button.x,
                         event.button.y
                     );
+
+                    if (viewState.pendingPrefab != PrefabPlacementType::None)
+                    {
+                        if (event.button.button == SDL_BUTTON_RIGHT)
+                        {
+                            viewState.pendingPrefab = PrefabPlacementType::None;
+                            setToast("Cancelled prefab placement");
+                            continue;
+                        }
+                        if (event.button.button == SDL_BUTTON_LEFT)
+                        {
+                            const float sc = std::clamp(viewState.spawn.scale, 0.5f, 1.8f);
+                            switch (viewState.pendingPrefab)
+                            {
+                            case PrefabPlacementType::SoftRing:
+                                if (softBodies.size() < softBodies.capacity())
+                                {
+                                    softBodies.push_back(SoftBody::makeSquishyRing(
+                                        worldPos,
+                                        0.85f * sc,
+                                        14,
+                                        std::max(0.5f, viewState.spawn.mass),
+                                        1.05f,
+                                        0.88f,
+                                        0.82f,
+                                        0.06f
+                                    ));
+                                    softBodies.back().setRestitution(viewState.spawn.restitution);
+                                    world.addSoftBody(&softBodies.back());
+                                    setToast("Placed Soft Ring");
+                                }
+                                break;
+                            case PrefabPlacementType::ClothSheet:
+                                if (softBodies.size() < softBodies.capacity())
+                                {
+                                    const Vector2 topLeft(worldPos.x - 0.5f * 9.0f * 0.52f, worldPos.y);
+                                    softBodies.push_back(SoftBody::makeClothGrid(
+                                        topLeft,
+                                        4,
+                                        10,
+                                        0.52f,
+                                        0.38f,
+                                        3.6f,
+                                        true,
+                                        0.06f,
+                                        0.96f
+                                    ));
+                                    softBodies.back().setRestitution(0.12f);
+                                    softBodies.back().setFriction(0.65f);
+                                    world.addSoftBody(&softBodies.back());
+                                    setToast("Placed Cloth Sheet");
+                                }
+                                break;
+                            case PrefabPlacementType::Rope:
+                                if (softBodies.size() < softBodies.capacity())
+                                {
+                                    softBodies.push_back(SoftBody::makeRope(
+                                        worldPos - Vector2(1.8f, 0.0f),
+                                        worldPos + Vector2(1.8f, 0.0f),
+                                        10,
+                                        1.2f,
+                                        true,
+                                        false,
+                                        0.06f,
+                                        0.98f
+                                    ));
+                                    world.addSoftBody(&softBodies.back());
+                                    setToast("Placed Hanging Rope");
+                                }
+                                break;
+                            case PrefabPlacementType::CrateTower:
+                            {
+                                SpawnConfig crateCfg = viewState.spawn;
+                                crateCfg.shape = SpawnPresetShape::BoxOBB;
+                                crateCfg.bodyType = BodyType::Dynamic;
+                                for (int i = 0; i < 4; ++i)
+                                {
+                                    selectedBody = spawnConfiguredBody(
+                                        world,
+                                        bodies,
+                                        crateCfg,
+                                        Vector2(worldPos.x, worldPos.y - static_cast<float>(i) * (0.75f * crateCfg.scale))
+                                    );
+                                }
+                                setToast("Placed Crate Tower");
+                                break;
+                            }
+                            case PrefabPlacementType::TerrainBowl:
+                                if (bodies.size() < bodies.capacity())
+                                {
+                                    const ChainCollider bowl = ChainCollider::makeArc(
+                                        worldPos,
+                                        4.2f,
+                                        3.14159265f,
+                                        0.0f,
+                                        18,
+                                        true,
+                                        0.03f
+                                    );
+                                    bodies.emplace_back(0.0f, Vector2(0.0f, 0.0f), bowl, 0.0f, 0.25f);
+                                    applySafeFriction(bodies.back(), 0.2f);
+                                    world.addBody(&bodies.back());
+                                    selectedBody = &bodies.back();
+                                    setToast("Placed Terrain Bowl");
+                                }
+                                break;
+                            case PrefabPlacementType::ConveyorBelt:
+                                if (bodies.size() < bodies.capacity())
+                                {
+                                    bodies.emplace_back(0.0f, worldPos, OBBCollider(3.0f, 0.25f), 0.0f, 0.1f);
+                                    applySafeFriction(bodies.back(), 0.9f);
+                                    world.addBody(&bodies.back());
+                                    conveyorSpeeds[&bodies.back()] = 3.5f;
+                                    selectedBody = &bodies.back();
+                                    setToast("Placed Conveyor Belt (3.5 m/s)");
+                                }
+                                break;
+                            case PrefabPlacementType::OneWayPlatform:
+                                if (bodies.size() < bodies.capacity())
+                                {
+                                    bodies.emplace_back(0.0f, worldPos, OBBCollider(2.6f, 0.2f), 0.0f, 0.15f);
+                                    applySafeFriction(bodies.back(), 0.6f);
+                                    world.addBody(&bodies.back());
+                                    oneWayPlatforms.insert(&bodies.back());
+                                    selectedBody = &bodies.back();
+                                    setToast("Placed One-Way Platform");
+                                }
+                                break;
+                            case PrefabPlacementType::None:
+                            default:
+                                break;
+                            }
+                            viewState.pendingPrefab = PrefabPlacementType::None;
+                            continue;
+                        }
+                    }
 
                     if (event.button.button == SDL_BUTTON_RIGHT)
                     {
@@ -2511,6 +2648,45 @@ int main()
                 renderer.drawRaycast(rayOrigin, rayEnd, hit);
             }
 
+            if (viewState.pendingPrefab != PrefabPlacementType::None)
+            {
+                int mx = 0;
+                int my = 0;
+                SDL_GetMouseState(&mx, &my);
+                if (!editorUI.isPointerOverUI(mx, my))
+                {
+                    const Vector2 cw = renderer.screenToWorld(mx, my);
+                    float hw = 1.5f;
+                    float hh = 0.8f;
+                    if (viewState.pendingPrefab == PrefabPlacementType::ClothSheet) { hw = 2.34f; hh = 0.6f; }
+                    else if (viewState.pendingPrefab == PrefabPlacementType::Rope) { hw = 1.8f; hh = 0.12f; }
+                    else if (viewState.pendingPrefab == PrefabPlacementType::SoftRing) { hw = 0.85f; hh = 0.85f; }
+                    else if (viewState.pendingPrefab == PrefabPlacementType::CrateTower) { hw = 0.6f; hh = 1.4f; }
+                    else if (viewState.pendingPrefab == PrefabPlacementType::TerrainBowl) { hw = 4.2f; hh = 2.1f; }
+                    else if (viewState.pendingPrefab == PrefabPlacementType::ConveyorBelt) { hw = 3.0f; hh = 0.25f; }
+                    else if (viewState.pendingPrefab == PrefabPlacementType::OneWayPlatform) { hw = 2.6f; hh = 0.2f; }
+
+                    const Vector2 tl(cw.x - hw, cw.y - hh);
+                    const Vector2 tr(cw.x + hw, cw.y - hh);
+                    const Vector2 br(cw.x + hw, cw.y + hh);
+                    const Vector2 bl(cw.x - hw, cw.y + hh);
+                    const SDL_Color ghostCol{ 72, 220, 245, 210 };
+                    renderer.drawLineWorld(tl, tr, ghostCol);
+                    renderer.drawLineWorld(tr, br, ghostCol);
+                    renderer.drawLineWorld(br, bl, ghostCol);
+                    renderer.drawLineWorld(bl, tl, ghostCol);
+                }
+
+                const std::string placeHint = "Click canvas to place Prefab (Right-Click / Esc cancels)";
+                const int pw = editorUI.getTextRenderer().measureWidth(placeHint, TextStyle::Header);
+                const SDL_Rect hintRect{ canvasRect.x + (canvasRect.w - pw - 22) / 2, canvasRect.y + 12, pw + 22, 28 };
+                SDL_SetRenderDrawColor(renderer.getSDLRenderer(), 18, 28, 42, 232);
+                SDL_RenderFillRect(renderer.getSDLRenderer(), &hintRect);
+                SDL_SetRenderDrawColor(renderer.getSDLRenderer(), 56, 200, 240, 230);
+                SDL_RenderDrawRect(renderer.getSDLRenderer(), &hintRect);
+                editorUI.getTextRenderer().drawText(hintRect.x + 11, hintRect.y + 6, placeHint, SDL_Color{ 185, 242, 255, 255 }, TextStyle::Header);
+            }
+
             if (activeBodyCount == 0 && softBodies.empty())
             {
                 editorUI.drawEmptyCanvasHint(renderer.getSDLRenderer(), canvasRect);
@@ -2564,6 +2740,42 @@ int main()
                 viewState.selectedOneWayPlatform = oneWayPlatforms.contains(selectedBody);
                 viewState.selectedConveyorSpeed =
                     conveyorSpeeds.contains(selectedBody) ? conveyorSpeeds.at(selectedBody) : 0.0f;
+                viewState.selectedMass = std::max(
+                    0.2f,
+                    selectedBody->isDynamic() ? selectedBody->getMass() : selectedBody->getDynamicMass()
+                );
+
+                switch (selectedBody->getColliderType())
+                {
+                case ColliderType::Circle:
+                    viewState.selectedSize = selectedBody->getCollider().getRadius();
+                    break;
+                case ColliderType::OBB:
+                    viewState.selectedSize = std::max(
+                        selectedBody->getOBBCollider().getHalfWidth(),
+                        selectedBody->getOBBCollider().getHalfHeight()
+                    );
+                    break;
+                case ColliderType::AABB:
+                    viewState.selectedSize = std::max(
+                        selectedBody->getAABBCollider().getHalfWidth(),
+                        selectedBody->getAABBCollider().getHalfHeight()
+                    );
+                    break;
+                case ColliderType::Polygon:
+                    viewState.selectedSize = selectedBody->getPolygonCollider().getBoundingRadius();
+                    viewState.selectedPolySides = std::clamp(
+                        static_cast<int>(selectedBody->getPolygonCollider().getVertexCount()),
+                        3,
+                        8
+                    );
+                    break;
+                case ColliderType::Capsule:
+                    viewState.selectedSize = std::max(0.2f, selectedBody->getCapsuleCollider().getHalfLength());
+                    break;
+                default:
+                    break;
+                }
             }
             else
             {
@@ -2759,6 +2971,45 @@ int main()
                 oneWayPlatforms.insert(&bodies.back());
                 selectedBody = &bodies.back();
                 setToast("Spawned One-Way Platform");
+            }
+            if (actions.selectedMassChanged && selectedBody != nullptr)
+            {
+                selectedBody->setMass(std::max(0.2f, viewState.selectedMass));
+            }
+            if ((actions.requestedSelectedShape >= 0 ||
+                 actions.selectedSizeChanged ||
+                 actions.selectedPolySidesChanged) &&
+                selectedBody != nullptr)
+            {
+                const float sz = std::clamp(viewState.selectedSize, 0.2f, 2.5f);
+                const ColliderType currentType = selectedBody->getColliderType();
+                int targetShape = actions.requestedSelectedShape;
+                if (targetShape < 0)
+                {
+                    if (currentType == ColliderType::Circle) targetShape = 0;
+                    else if (currentType == ColliderType::OBB || currentType == ColliderType::AABB) targetShape = 1;
+                    else if (currentType == ColliderType::Polygon) targetShape = 2;
+                    else if (currentType == ColliderType::Capsule) targetShape = 3;
+                }
+
+                if (targetShape == 0)
+                {
+                    selectedBody->setCircleCollider(CircleCollider(sz));
+                }
+                else if (targetShape == 1)
+                {
+                    selectedBody->setOBBCollider(OBBCollider(sz, sz * 0.72f));
+                }
+                else if (targetShape == 2)
+                {
+                    const int sides = std::clamp(viewState.selectedPolySides, 3, 8);
+                    selectedBody->setPolygonCollider(PolygonCollider::makeRegular(sides, sz));
+                }
+                else if (targetShape == 3)
+                {
+                    selectedBody->setCapsuleCollider(CapsuleCollider(std::max(0.14f, sz * 0.45f), sz));
+                }
+                selectedBody->setAwake(true);
             }
             if (actions.toggleSelectedOneWay && selectedBody != nullptr)
             {

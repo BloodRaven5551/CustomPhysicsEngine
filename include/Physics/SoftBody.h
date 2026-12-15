@@ -15,6 +15,7 @@ struct SoftBodyParticle
     float mass = 1.0f;
     float inverseMass = 1.0f;
     float radius = 0.06f;
+    float loadMass = 0.0f;
 };
 
 struct SoftBodyDistanceConstraint

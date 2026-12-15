@@ -2443,6 +2443,59 @@ int main()
         assert(smallBox.getPosition().y < 5.5f);
     }
 
+    // Test 60: Increasing mass while resting on cloth wakes the body and visibly deepens cloth sag
+    {
+        PhysicsWorld sagWorld;
+        sagWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f);
+        sagWorld.addPlane(&floor);
+
+        SoftBody cloth = SoftBody::makeClothGrid(
+            Vector2(4.0f, 3.0f),
+            4,
+            9,
+            0.55f,
+            0.4f,
+            3.6f,
+            true,
+            0.06f,
+            0.96f
+        );
+        sagWorld.addSoftBody(&cloth);
+
+        RigidBody ball(0.8f, Vector2(6.2f, 2.5f), 0.35f, 0.1f);
+        sagWorld.addBody(&ball);
+
+        for (int step = 0; step < 90; ++step)
+        {
+            sagWorld.update(1.0f / 60.0f);
+        }
+        const float lightY = ball.getPosition().y;
+
+        // Post-spawn mass increase must wake the body and push deeper into the cloth
+        ball.setMass(12.0f);
+        assert(ball.isAwake());
+
+        for (int step = 0; step < 90; ++step)
+        {
+            sagWorld.update(1.0f / 60.0f);
+        }
+        const float heavyY = ball.getPosition().y;
+        assert(ball.isAwake());
+        assert(heavyY > lightY + 0.35f);
+        assert(heavyY < 10.0f);
+
+        // Post-spawn collider morphing keeps mid-world raycast accurate
+        ball.setPolygonCollider(PolygonCollider::makeRegular(6, 0.45f));
+        const Vector2 center = ball.getPosition();
+        const RaycastHit morphedHit = sagWorld.raycast(
+            Vector2(center.x - 2.0f, center.y),
+            Vector2(center.x + 2.0f, center.y)
+        );
+        assert(morphedHit.hit && morphedHit.body == &ball);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

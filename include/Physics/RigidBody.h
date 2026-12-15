@@ -58,6 +58,8 @@ private:
     float angularDamping;
 
     bool awake;
+    float computeShapeInertia(float targetMass) const;
+    void syncMassAndInertiaForType();
     bool allowSleep;
     float sleepTimer;
     bool bullet = false;
@@ -225,6 +227,12 @@ public:
     float getMinimumExtent() const;
 
     void setRestitution(float restitution);
+    void setMass(float newMass);
+
+    void setCircleCollider(const CircleCollider& newCircle);
+    void setOBBCollider(const OBBCollider& newOBB);
+    void setPolygonCollider(const PolygonCollider& newPolygon);
+    void setCapsuleCollider(const CapsuleCollider& newCapsule);
 
     ColliderType getColliderType() const;
 

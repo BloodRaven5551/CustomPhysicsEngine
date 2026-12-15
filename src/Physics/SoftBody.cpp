@@ -100,6 +100,11 @@ void SoftBody::integrateVerlet(const Vector2& gravity, float deltaTime)
     const float maxDisplacement = 25.0f * deltaTime;
     for (SoftBodyParticle& particle : particles)
     {
+        particle.loadMass *= 0.90f;
+        if (particle.loadMass < 1e-3f)
+        {
+            particle.loadMass = 0.0f;
+        }
         if (particle.inverseMass <= 0.0f)
         {
             particle.previousPosition = particle.position;
@@ -132,7 +137,13 @@ void SoftBody::solveConstraints(int iterations)
             SoftBodyParticle& a = particles[constraint.indexA];
             SoftBodyParticle& b = particles[constraint.indexB];
 
-            const float invMassSum = a.inverseMass + b.inverseMass;
+            const float invMassA = (a.inverseMass > 0.0f)
+                ? (1.0f / (a.mass + a.loadMass))
+                : 0.0f;
+            const float invMassB = (b.inverseMass > 0.0f)
+                ? (1.0f / (b.mass + b.loadMass))
+                : 0.0f;
+            const float invMassSum = invMassA + invMassB;
             if (invMassSum <= 0.0f)
             {
                 continue;
@@ -145,16 +156,23 @@ void SoftBody::solveConstraints(int iterations)
                 continue;
             }
 
+            const float edgeLoadMass = 0.5f * (a.loadMass + b.loadMass);
+            const float effectiveStiffness = (currentLength > constraint.restLength && edgeLoadMass > 0.0f)
+                ? std::max(
+                    constraint.stiffness * 0.025f,
+                    constraint.stiffness / (1.0f + 4.5f * edgeLoadMass)
+                )
+                : constraint.stiffness;
             const float diff = (currentLength - constraint.restLength) / currentLength;
-            const Vector2 correction = delta * (constraint.stiffness * diff);
+            const Vector2 correction = delta * (effectiveStiffness * diff);
 
-            if (a.inverseMass > 0.0f)
+            if (invMassA > 0.0f)
             {
-                a.position += correction * (a.inverseMass / invMassSum);
+                a.position += correction * (invMassA / invMassSum);
             }
-            if (b.inverseMass > 0.0f)
+            if (invMassB > 0.0f)
             {
-                b.position -= correction * (b.inverseMass / invMassSum);
+                b.position -= correction * (invMassB / invMassSum);
             }
         }
 

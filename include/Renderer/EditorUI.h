@@ -23,6 +23,24 @@ enum class JointsSubMode : int
     ForceFields = 1
 };
 
+enum class InspectSubMode : int
+{
+    Properties = 0,
+    Telemetry = 1
+};
+
+enum class PrefabPlacementType : int
+{
+    None = 0,
+    SoftRing = 1,
+    ClothSheet = 2,
+    Rope = 3,
+    CrateTower = 4,
+    TerrainBowl = 5,
+    ConveyorBelt = 6,
+    OneWayPlatform = 7
+};
+
 enum class WorkbenchTool : int
 {
     Drag = 0,
@@ -91,7 +109,9 @@ struct EditorViewState
     int activeSceneIndex = 0; // 0 = Blank Canvas, 1..5 = Presets F1..F5
     StudioTab activeTab = StudioTab::Create;
     JointsSubMode jointsSubMode = JointsSubMode::Constraints;
+    InspectSubMode inspectSubMode = InspectSubMode::Properties;
     WorkbenchTool activeTool = WorkbenchTool::Drag;
+    PrefabPlacementType pendingPrefab = PrefabPlacementType::None;
 
     bool sidebarCollapsed = false;
     bool advancedSpawnOpen = false;
@@ -120,6 +140,9 @@ struct EditorViewState
     float selectedThrusterForce = 28.0f;
     float selectedConveyorSpeed = 0.0f;
     bool selectedOneWayPlatform = false;
+    float selectedMass = 1.5f;
+    float selectedSize = 0.5f;
+    int selectedPolySides = 5;
     bool hasSnapshot = false;
 
     bool isRecordingReplay = false;
@@ -181,6 +204,11 @@ struct EditorActions
     bool scrubReplay = false;
     bool toggleReplayPlay = false;
     bool exitReplay = false;
+
+    int requestedSelectedShape = -1;
+    bool selectedMassChanged = false;
+    bool selectedSizeChanged = false;
+    bool selectedPolySidesChanged = false;
 };
 
 class EditorUI
