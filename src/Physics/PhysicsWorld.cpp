@@ -182,6 +182,13 @@ void PhysicsWorld::addBody(RigidBody* body)
     if (body != nullptr)
     {
         bodies.push_back(body);
+        if (bodyProxies.find(body) == bodyProxies.end())
+        {
+            bodyProxies[body] = broadPhaseTree.createProxy(
+                BroadPhase::computeBodyAABB(*body),
+                body
+            );
+        }
     }
 }
 
@@ -313,7 +320,42 @@ void PhysicsWorld::removeBody(RigidBody* body)
     removeCollision(collisionBeginEvents);
     removeCollision(collisionEndEvents);
 
+    const auto proxyIt = bodyProxies.find(body);
+    if (proxyIt != bodyProxies.end())
+    {
+        broadPhaseTree.destroyProxy(proxyIt->second);
+        bodyProxies.erase(proxyIt);
+    }
+
     std::erase(bodies, body);
+}
+
+void PhysicsWorld::syncSpatialProxies(float velocityLeadTime) const
+{
+    for (RigidBody* body : bodies)
+    {
+        if (body == nullptr)
+        {
+            continue;
+        }
+
+        const WorldAABB tightAABB = BroadPhase::computeBodyAABB(*body);
+        Vector2 displacement(0.0f, 0.0f);
+        if (velocityLeadTime > 0.0f && !body->isStatic())
+        {
+            displacement = body->getVelocity() * velocityLeadTime;
+        }
+
+        auto proxyIt = bodyProxies.find(body);
+        if (proxyIt == bodyProxies.end())
+        {
+            bodyProxies[body] = broadPhaseTree.createProxy(tightAABB, body);
+        }
+        else
+        {
+            broadPhaseTree.moveProxy(proxyIt->second, tightAABB, displacement);
+        }
+    }
 }
 
 void PhysicsWorld::wakeAllBodies()
@@ -733,10 +775,62 @@ void PhysicsWorld::update(float deltaTime)
         currentCollisionEvents.push_back(candidate);
     };
 
-    // Broad-phase sweep-and-prune followed by narrow-phase body-body checks,
-    // propagating wake-ups across colliding chains on the same step.
-    const std::vector<BroadPhasePair> candidatePairs =
-        BroadPhase::findCandidatePairs(bodies);
+    // Broad-phase dynamic BVH (fat AABBs + SAH + AVL balance) followed by narrow-phase
+    // checks, propagating wake-ups across colliding chains on the same step.
+    syncSpatialProxies(deltaTime);
+
+    std::vector<WorldAABB> tightAABBs;
+    tightAABBs.reserve(bodies.size());
+    std::vector<int> proxyToBodyIndex(
+        static_cast<std::size_t>(std::max(broadPhaseTree.getNodeCount(), 0)),
+        -1
+    );
+
+    for (std::size_t i = 0; i < bodies.size(); ++i)
+    {
+        RigidBody* body = bodies[i];
+        tightAABBs.push_back(BroadPhase::computeBodyAABB(*body));
+
+        const auto proxyIt = bodyProxies.find(body);
+        if (proxyIt != bodyProxies.end() &&
+            proxyIt->second >= 0 &&
+            static_cast<std::size_t>(proxyIt->second) < proxyToBodyIndex.size())
+        {
+            proxyToBodyIndex[static_cast<std::size_t>(proxyIt->second)] =
+                static_cast<int>(i);
+        }
+    }
+
+    std::vector<BroadPhasePair> candidatePairs;
+    candidatePairs.reserve(bodies.size() * 2);
+
+    for (std::size_t i = 0; i < bodies.size(); ++i)
+    {
+        RigidBody* bodyA = bodies[i];
+        const WorldAABB& aabbA = tightAABBs[i];
+
+        broadPhaseTree.query(
+            aabbA,
+            [&](int proxyId)
+            {
+                if (proxyId < 0 ||
+                    static_cast<std::size_t>(proxyId) >= proxyToBodyIndex.size())
+                {
+                    return true;
+                }
+                const int j = proxyToBodyIndex[static_cast<std::size_t>(proxyId)];
+                if (j <= static_cast<int>(i))
+                {
+                    return true;
+                }
+                if (aabbA.overlaps(tightAABBs[static_cast<std::size_t>(j)]))
+                {
+                    candidatePairs.push_back(BroadPhasePair{ bodyA, bodies[j] });
+                }
+                return true;
+            }
+        );
+    }
 
     std::vector<bool> pairProcessed(candidatePairs.size(), false);
     bool wokeFromCollision = true;
@@ -885,6 +979,28 @@ void PhysicsWorld::update(float deltaTime)
          deltaTime != previousDeltaTime)
             ? (deltaTime / previousDeltaTime)
             : 1.0f;
+
+    // Apply PreSolve user hooks (contact filtering / conveyor tangent speed / overrides)
+    // before preparing restitution targets and warm-start impulses.
+    if (preSolveCallback)
+    {
+        std::erase_if(
+            contacts,
+            [this](Contact& contact)
+            {
+                ContactModification mod;
+                preSolveCallback(contact, mod);
+                if (!mod.enabled)
+                {
+                    return true;
+                }
+                contact.tangentSpeed = mod.tangentSpeed;
+                contact.frictionOverride = mod.frictionOverride;
+                contact.restitutionOverride = mod.restitutionOverride;
+                return false;
+            }
+        );
+    }
 
     // Prepare all contacts before warm-starting so cached impulses applied to
     // earlier contacts do not trigger spurious restitution on later contacts.
@@ -1283,8 +1399,26 @@ void PhysicsWorld::update(float deltaTime)
                 contact.manifoldIndex = index;
                 contact.collision = manifold.points[index];
 
+                if (preSolveCallback)
+                {
+                    ContactModification mod;
+                    preSolveCallback(contact, mod);
+                    if (!mod.enabled)
+                    {
+                        continue;
+                    }
+                    contact.tangentSpeed = mod.tangentSpeed;
+                    contact.frictionOverride = mod.frictionOverride;
+                    contact.restitutionOverride = mod.restitutionOverride;
+                }
+
                 ContactSolver::prepareContact(contact, gravity, deltaTime);
                 toiContacts.push_back(contact);
+            }
+
+            if (toiContacts.empty())
+            {
+                continue;
             }
 
             for (int iteration = 0; iteration < solverIterations; ++iteration)
@@ -1875,6 +2009,9 @@ void PhysicsWorld::update(float deltaTime)
     }
     activeCollisionEvents = std::move(currentCollisionEvents);
 
+    // Keep BVH synchronized with final post-step positions for external spatial queries.
+    syncSpatialProxies(0.0f);
+
     lastStepStats = stepStats;
     previousDeltaTime = deltaTime;
 }
@@ -2017,11 +2154,46 @@ void PhysicsWorld::setCollisionCallback(CollisionCallback callback)
     collisionCallback = std::move(callback);
 }
 
+void PhysicsWorld::setPreSolveCallback(PreSolveCallback callback)
+{
+    preSolveCallback = std::move(callback);
+}
+
+const DynamicAABBTree& PhysicsWorld::getBroadPhaseTree() const
+{
+    syncSpatialProxies(0.0f);
+    return broadPhaseTree;
+}
+
 RigidBody* PhysicsWorld::findBodyAtPoint(
     const Vector2& worldPoint,
     bool includeStatic
 ) const
 {
+    syncSpatialProxies(0.0f);
+
+    const WorldAABB pointAABB{ worldPoint, worldPoint };
+    std::vector<RigidBody*> candidates;
+    broadPhaseTree.query(
+        pointAABB,
+        [this, &candidates](int proxyId)
+        {
+            RigidBody* body =
+                static_cast<RigidBody*>(broadPhaseTree.getUserData(proxyId));
+            if (body != nullptr)
+            {
+                candidates.push_back(body);
+            }
+            return true;
+        }
+    );
+
+    if (candidates.empty())
+    {
+        return nullptr;
+    }
+
+    // Preserve topmost/last-added pick ordering when multiple bodies overlap.
     for (auto it = bodies.rbegin(); it != bodies.rend(); ++it)
     {
         RigidBody* body = *it;
@@ -2030,6 +2202,11 @@ RigidBody* PhysicsWorld::findBodyAtPoint(
             continue;
         }
         if (!includeStatic && body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+        if (std::find(candidates.begin(), candidates.end(), body) ==
+            candidates.end())
         {
             continue;
         }
@@ -2059,7 +2236,7 @@ namespace
 
     template <typename Visitor>
     void visitRaycastHits(
-        const std::vector<RigidBody*>& bodies,
+        const DynamicAABBTree& broadPhaseTree,
         const std::vector<PlaneCollider*>& planes,
         const Vector2& start,
         const Vector2& end,
@@ -2067,45 +2244,66 @@ namespace
         bool includeStatic,
         std::uint16_t collisionMask,
         bool includeSensors,
+        bool clipRayToHits,
         Visitor&& onHit
     )
     {
-        const WorldAABB rayBounds{
-            Vector2(std::min(start.x, end.x), std::min(start.y, end.y)),
-            Vector2(std::max(start.x, end.x), std::max(start.y, end.y))
-        };
+        const Vector2 rayDelta = end - start;
+        broadPhaseTree.raycast(
+            start,
+            end,
+            [&](int proxyId, float currentMaxFraction) -> float
+            {
+                RigidBody* body = static_cast<RigidBody*>(
+                    broadPhaseTree.getUserData(proxyId)
+                );
+                if (body == nullptr)
+                {
+                    return currentMaxFraction;
+                }
+                if (!includeStatic && body->getInverseMass() == 0.0f)
+                {
+                    return currentMaxFraction;
+                }
+                if (!passesSpatialFilter(
+                        body->getCollisionFilter(),
+                        body->isSensor(),
+                        collisionMask,
+                        includeSensors
+                    ))
+                {
+                    return currentMaxFraction;
+                }
 
-        for (RigidBody* body : bodies)
-        {
-            if (body == nullptr)
-            {
-                continue;
-            }
-            if (!includeStatic && body->getInverseMass() == 0.0f)
-            {
-                continue;
-            }
-            if (!passesSpatialFilter(
-                    body->getCollisionFilter(),
-                    body->isSensor(),
-                    collisionMask,
-                    includeSensors
-                ))
-            {
-                continue;
-            }
-            if (!BroadPhase::computeBodyAABB(*body).overlaps(rayBounds))
-            {
-                continue;
-            }
+                const Vector2 clippedEnd = start + rayDelta * currentMaxFraction;
+                const WorldAABB clippedRayBounds{
+                    Vector2(
+                        std::min(start.x, clippedEnd.x),
+                        std::min(start.y, clippedEnd.y)
+                    ),
+                    Vector2(
+                        std::max(start.x, clippedEnd.x),
+                        std::max(start.y, clippedEnd.y)
+                    )
+                };
+                if (!BroadPhase::computeBodyAABB(*body).overlaps(clippedRayBounds))
+                {
+                    return currentMaxFraction;
+                }
 
-            const RaycastHit candidate =
-                CollisionDetector::raycastBody(*body, start, end);
-            if (candidate.hit)
-            {
-                onHit(candidate);
+                const RaycastHit candidate =
+                    CollisionDetector::raycastBody(*body, start, end);
+                if (candidate.hit && candidate.fraction <= currentMaxFraction)
+                {
+                    onHit(candidate);
+                    if (clipRayToHits)
+                    {
+                        return candidate.fraction;
+                    }
+                }
+                return currentMaxFraction;
             }
-        }
+        );
 
         if (includePlanes)
         {
@@ -2139,9 +2337,11 @@ RaycastHit PhysicsWorld::raycast(
     bool includeSensors
 ) const
 {
+    syncSpatialProxies(0.0f);
+
     RaycastHit closest;
     visitRaycastHits(
-        bodies,
+        broadPhaseTree,
         planes,
         start,
         end,
@@ -2149,6 +2349,7 @@ RaycastHit PhysicsWorld::raycast(
         includeStatic,
         collisionMask,
         includeSensors,
+        true,
         [&closest](const RaycastHit& candidate)
         {
             if (!closest.hit || candidate.fraction < closest.fraction)
@@ -2169,9 +2370,11 @@ std::vector<RaycastHit> PhysicsWorld::raycastAll(
     bool includeSensors
 ) const
 {
+    syncSpatialProxies(0.0f);
+
     std::vector<RaycastHit> hits;
     visitRaycastHits(
-        bodies,
+        broadPhaseTree,
         planes,
         start,
         end,
@@ -2179,6 +2382,7 @@ std::vector<RaycastHit> PhysicsWorld::raycastAll(
         includeStatic,
         collisionMask,
         includeSensors,
+        false,
         [&hits](const RaycastHit& candidate)
         {
             hits.push_back(candidate);
@@ -2204,35 +2408,43 @@ std::vector<RigidBody*> PhysicsWorld::queryAABB(
     bool includeSensors
 ) const
 {
+    syncSpatialProxies(0.0f);
+
     std::vector<RigidBody*> results;
-    for (RigidBody* body : bodies)
-    {
-        if (body == nullptr)
+    broadPhaseTree.query(
+        aabb,
+        [&](int proxyId)
         {
-            continue;
+            RigidBody* body =
+                static_cast<RigidBody*>(broadPhaseTree.getUserData(proxyId));
+            if (body == nullptr)
+            {
+                return true;
+            }
+            if (!includeStatic && body->getInverseMass() == 0.0f)
+            {
+                return true;
+            }
+            if (!passesSpatialFilter(
+                    body->getCollisionFilter(),
+                    body->isSensor(),
+                    collisionMask,
+                    includeSensors
+                ))
+            {
+                return true;
+            }
+            if (!BroadPhase::computeBodyAABB(*body).overlaps(aabb))
+            {
+                return true;
+            }
+            if (!exactShapeTest || CollisionDetector::checkAABBOverlap(*body, aabb))
+            {
+                results.push_back(body);
+            }
+            return true;
         }
-        if (!includeStatic && body->getInverseMass() == 0.0f)
-        {
-            continue;
-        }
-        if (!passesSpatialFilter(
-                body->getCollisionFilter(),
-                body->isSensor(),
-                collisionMask,
-                includeSensors
-            ))
-        {
-            continue;
-        }
-        if (!BroadPhase::computeBodyAABB(*body).overlaps(aabb))
-        {
-            continue;
-        }
-        if (!exactShapeTest || CollisionDetector::checkAABBOverlap(*body, aabb))
-        {
-            results.push_back(body);
-        }
-    }
+    );
     return results;
 }
 
@@ -2243,37 +2455,46 @@ std::vector<RigidBody*> PhysicsWorld::queryPoint(
     bool includeSensors
 ) const
 {
+    syncSpatialProxies(0.0f);
+
+    const WorldAABB pointAABB{ worldPoint, worldPoint };
     std::vector<RigidBody*> results;
-    for (RigidBody* body : bodies)
-    {
-        if (body == nullptr)
+    broadPhaseTree.query(
+        pointAABB,
+        [&](int proxyId)
         {
-            continue;
+            RigidBody* body =
+                static_cast<RigidBody*>(broadPhaseTree.getUserData(proxyId));
+            if (body == nullptr)
+            {
+                return true;
+            }
+            if (!includeStatic && body->getInverseMass() == 0.0f)
+            {
+                return true;
+            }
+            if (!passesSpatialFilter(
+                    body->getCollisionFilter(),
+                    body->isSensor(),
+                    collisionMask,
+                    includeSensors
+                ))
+                {
+                    return true;
+                }
+            const WorldAABB bounds = BroadPhase::computeBodyAABB(*body);
+            if (worldPoint.x < bounds.min.x || worldPoint.x > bounds.max.x ||
+                worldPoint.y < bounds.min.y || worldPoint.y > bounds.max.y)
+            {
+                return true;
+            }
+            if (CollisionDetector::isPointInsideBody(*body, worldPoint))
+            {
+                results.push_back(body);
+            }
+            return true;
         }
-        if (!includeStatic && body->getInverseMass() == 0.0f)
-        {
-            continue;
-        }
-        if (!passesSpatialFilter(
-                body->getCollisionFilter(),
-                body->isSensor(),
-                collisionMask,
-                includeSensors
-            ))
-        {
-            continue;
-        }
-        const WorldAABB bounds = BroadPhase::computeBodyAABB(*body);
-        if (worldPoint.x < bounds.min.x || worldPoint.x > bounds.max.x ||
-            worldPoint.y < bounds.min.y || worldPoint.y > bounds.max.y)
-        {
-            continue;
-        }
-        if (CollisionDetector::isPointInsideBody(*body, worldPoint))
-        {
-            results.push_back(body);
-        }
-    }
+    );
     return results;
 }
 
@@ -2284,37 +2505,45 @@ std::vector<RigidBody*> PhysicsWorld::queryShape(
     bool includeSensors
 ) const
 {
+    syncSpatialProxies(0.0f);
+
     std::vector<RigidBody*> results;
     const WorldAABB probeBounds = BroadPhase::computeBodyAABB(probeShape);
 
-    for (RigidBody* body : bodies)
-    {
-        if (body == nullptr || body == &probeShape)
+    broadPhaseTree.query(
+        probeBounds,
+        [&](int proxyId)
         {
-            continue;
+            RigidBody* body =
+                static_cast<RigidBody*>(broadPhaseTree.getUserData(proxyId));
+            if (body == nullptr || body == &probeShape)
+            {
+                return true;
+            }
+            if (!includeStatic && body->getInverseMass() == 0.0f)
+            {
+                return true;
+            }
+            if (!passesSpatialFilter(
+                    body->getCollisionFilter(),
+                    body->isSensor(),
+                    collisionMask,
+                    includeSensors
+                ))
+            {
+                return true;
+            }
+            if (!BroadPhase::computeBodyAABB(*body).overlaps(probeBounds))
+            {
+                return true;
+            }
+            if (CollisionDetector::checkShapeOverlap(*body, probeShape))
+            {
+                results.push_back(body);
+            }
+            return true;
         }
-        if (!includeStatic && body->getInverseMass() == 0.0f)
-        {
-            continue;
-        }
-        if (!passesSpatialFilter(
-                body->getCollisionFilter(),
-                body->isSensor(),
-                collisionMask,
-                includeSensors
-            ))
-        {
-            continue;
-        }
-        if (!BroadPhase::computeBodyAABB(*body).overlaps(probeBounds))
-        {
-            continue;
-        }
-        if (CollisionDetector::checkShapeOverlap(*body, probeShape))
-        {
-            results.push_back(body);
-        }
-    }
+    );
     return results;
 }
 

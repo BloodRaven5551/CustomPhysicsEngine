@@ -26,6 +26,7 @@ add_executable(CustomPhysicsEngine
     src/Physics/PhysicsWorld.cpp
     src/Physics/SoftBody.cpp
     src/Collision/BroadPhase.cpp
+    src/Collision/DynamicAABBTree.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
     src/Collision/ContactSolver.cpp
@@ -141,6 +142,7 @@ add_executable(PhysicsWorldTests
     src/Physics/PhysicsWorld.cpp
     src/Physics/SoftBody.cpp
     src/Collision/BroadPhase.cpp
+    src/Collision/DynamicAABBTree.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
     src/Collision/PlaneCollider.cpp
@@ -165,6 +167,7 @@ add_executable(CollisionTests
     src/Physics/Material.cpp
     src/Physics/RigidBody.cpp
     src/Collision/BroadPhase.cpp
+    src/Collision/DynamicAABBTree.cpp
     src/Collision/CollisionDetector.cpp
     src/Collision/CollisionResolver.cpp
     src/Collision/PlaneCollider.cpp
@@ -263,6 +266,7 @@ add_executable(
     src/Physics/SoftBody.cpp
     src/Physics/PhysicsDiagnostics.cpp
     src/Collision/BroadPhase.cpp
+    src/Collision/DynamicAABBTree.cpp
     src/Collision/PlaneCollider.cpp
     src/Collision/CapsuleCollider.cpp
     src/Collision/ChainCollider.cpp
@@ -300,6 +304,7 @@ add_executable(
     src/Physics/PhysicsWorld.cpp
     src/Physics/SoftBody.cpp
     src/Collision/BroadPhase.cpp
+    src/Collision/DynamicAABBTree.cpp
     src/Collision/PlaneCollider.cpp
     src/Collision/CapsuleCollider.cpp
     src/Collision/ChainCollider.cpp

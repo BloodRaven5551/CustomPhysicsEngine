@@ -126,6 +126,11 @@ void ContactSolver::prepareContact(
         return;
     }
 
+    if (contact.restitutionOverride >= 0.0f)
+    {
+        restitution = contact.restitutionOverride;
+    }
+
     float velocityAlongNormal =
         relativeVelocity.dot(contact.collision.normal);
 
@@ -454,6 +459,12 @@ void ContactSolver::solveFrictionImpulse(Contact& contact)
         return;
     }
 
+    if (contact.frictionOverride >= 0.0f)
+    {
+        staticFriction = contact.frictionOverride;
+        dynamicFriction = contact.frictionOverride;
+    }
+
     const float crossA = radiusA.cross(direction);
 
     const float effectiveMass =
@@ -466,8 +477,10 @@ void ContactSolver::solveFrictionImpulse(Contact& contact)
         return;
     }
 
+    const float relativeTangentVelocity =
+        relativeVelocity.dot(direction) - contact.tangentSpeed;
     const float impulseChange =
-        -relativeVelocity.dot(direction) / effectiveMass;
+        -relativeTangentVelocity / effectiveMass;
 
     const float oldImpulse = contact.accumulatedTangentImpulse;
     const float normalImpulse = contact.accumulatedNormalImpulse;

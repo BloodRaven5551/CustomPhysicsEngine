@@ -5,6 +5,7 @@
 #include "Collision/BroadPhase.h"
 #include "Collision/CollisionDetector.h"
 #include "Collision/CollisionResolver.h"
+#include "Collision/DynamicAABBTree.h"
 
 bool nearlyEqual(float a, float b)
 {
@@ -1276,6 +1277,91 @@ int main()
         assert(nearlyEqual(chainRay.point.x, 1.5f));
         assert(nearlyEqual(chainRay.point.y, 0.0f));
         assert(nearlyEqual(chainRay.normal.y, -1.0f));
+    }
+
+    // Test DynamicAABBTree BVH: AVL balance, fat AABB hysteresis, AABB queries, raycast & removal
+    {
+        DynamicAABBTree tree;
+        std::vector<WorldAABB> boxes;
+        std::vector<int> proxies;
+        boxes.reserve(500);
+        proxies.reserve(500);
+
+        for (int i = 0; i < 500; ++i)
+        {
+            const float x = static_cast<float>((i % 25) * 4);
+            const float y = static_cast<float>((i / 25) * 4);
+            const WorldAABB box{ Vector2(x, y), Vector2(x + 1.0f, y + 1.0f) };
+            boxes.push_back(box);
+            proxies.push_back(tree.createProxy(box, &boxes[static_cast<std::size_t>(i)]));
+        }
+
+        assert(tree.getProxyCount() == 500);
+        assert(tree.getMaxBalance() <= 1);
+        assert(tree.getHeight() <= 12);
+
+        // Micro motion well within fat margin (0.1m) must not trigger tree reinsertion.
+        const WorldAABB nudged{
+            Vector2(boxes[0].min.x + 0.02f, boxes[0].min.y + 0.02f),
+            Vector2(boxes[0].max.x + 0.02f, boxes[0].max.y + 0.02f)
+        };
+        assert(!tree.moveProxy(proxies[0], nudged, Vector2(0.02f, 0.02f)));
+
+        // Large displacement leaves fat AABB, triggers reinsertion & velocity lead expansion.
+        const WorldAABB jumped{ Vector2(5.0f, 5.0f), Vector2(6.0f, 6.0f) };
+        assert(tree.moveProxy(proxies[0], jumped, Vector2(2.0f, 0.0f)));
+        assert(tree.getFatAABB(proxies[0]).max.x > jumped.max.x + 4.0f);
+        assert(tree.getMaxBalance() <= 1);
+
+        // Move proxy 0 back cleanly so grid coordinates match boxes[] for brute-force parity.
+        assert(tree.moveProxy(proxies[0], boxes[0], Vector2(-5.0f, -5.0f)));
+
+        // Verify exact AABB query parity vs brute force
+        const WorldAABB queryWindow{ Vector2(15.0f, 11.0f), Vector2(33.0f, 29.0f) };
+        std::size_t expectedHits = 0;
+        for (const WorldAABB& box : boxes)
+        {
+            if (box.overlaps(queryWindow))
+            {
+                ++expectedHits;
+            }
+        }
+        std::size_t treeHits = 0;
+        tree.query(
+            queryWindow,
+            [&](int proxyId)
+            {
+                const auto* box =
+                    static_cast<const WorldAABB*>(tree.getUserData(proxyId));
+                if (box->overlaps(queryWindow))
+                {
+                    ++treeHits;
+                }
+                return true;
+            }
+        );
+        assert(treeHits == expectedHits && expectedHits > 10);
+
+        // Raycast along row y = 8.5 hits the 25 boxes in row 2 (y in [8, 9])
+        std::size_t rayLeaves = 0;
+        tree.raycast(
+            Vector2(-2.0f, 8.5f),
+            Vector2(102.0f, 8.5f),
+            [&](int /*proxyId*/, float currentMaxFraction)
+            {
+                ++rayLeaves;
+                return currentMaxFraction;
+            }
+        );
+        assert(rayLeaves == 25);
+
+        // Destroy half the leaves and confirm AVL balance holds
+        for (int i = 0; i < 250; ++i)
+        {
+            tree.destroyProxy(proxies[static_cast<std::size_t>(i * 2)]);
+        }
+        assert(tree.getProxyCount() == 250);
+        assert(tree.getMaxBalance() <= 1);
     }
 
     return 0;

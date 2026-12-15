@@ -255,6 +255,41 @@ void testBlockSolverExactTwoPointLanding()
     assert(nearlyEqual(c1.accumulatedNormalImpulse, 3.0f));
 }
 
+void testPreSolveModifiersAndConveyor()
+{
+    // Box resting on a floor plane with contact.tangentSpeed = +4.0 m/s along tangent (+1, 0)
+    // and frictionOverride = 0.9f accelerates toward +4.0 m/s.
+    RigidBody box(1.0f, Vector2(0.0f, -0.5f), OBBCollider(0.5f, 0.5f), 0.0f, 0.0f);
+    box.getMaterial().setDynamicFriction(0.0f);
+    box.getMaterial().setStaticFriction(0.0f);
+    box.setVelocity(Vector2(0.0f, 2.0f));
+
+    PlaneCollider floor(Vector2(0.0f, -1.0f), 0.0f, 0.0f, 0.0f, 0.0f);
+
+    Contact contact;
+    contact.bodyA = &box;
+    contact.plane = &floor;
+    contact.collision = { true, Vector2(0.0f, -1.0f), 0.01f, Vector2(0.0f, 0.0f), 1U };
+    contact.tangentSpeed = 4.0f;
+    contact.frictionOverride = 1.0f;
+    contact.restitutionOverride = 0.5f;
+
+    ContactSolver::prepareContact(contact, Vector2(0.0f, 9.8f), 1.0f / 60.0f);
+    // Incoming normal velocity vn = -2.0 -> overridden restitution 0.5 sets target = +1.0 m/s
+    assert(nearlyEqual(contact.restitutionTargetVelocity, 1.0f));
+
+    for (int i = 0; i < 6; ++i)
+    {
+        ContactSolver::solveNormalImpulse(contact);
+        ContactSolver::solveFrictionImpulse(contact);
+    }
+    assert(box.getVelocity().y < 0.0f); // bounced upward due to restitutionOverride
+    assert(nearlyEqual(box.getVelocity().x, 1.6f));
+    const float contactTangentVel =
+        box.getVelocity().x + (-box.getAngularVelocity() * 0.5f);
+    assert(nearlyEqual(contactTangentVel, 4.0f)); // bottom contact point matches conveyor tangentSpeed
+}
+
 int main()
 {
     testCircleCircleNormalImpulse();
@@ -266,6 +301,7 @@ int main()
     testCircleCircleWarmStart();
     testCirclePlaneWarmStart();
     testBlockSolverExactTwoPointLanding();
+    testPreSolveModifiersAndConveyor();
 
     std::cout << "All ContactSolver tests passed!\n";
 

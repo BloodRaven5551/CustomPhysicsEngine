@@ -17,6 +17,8 @@
 #include "Physics/WeldJoint.h"
 #include "Physics/WheelJoint.h"
 #include "Collision/CollisionDetector.h"
+#include "Collision/Contact.h"
+#include "Collision/DynamicAABBTree.h"
 #include "Collision/PlaneCollider.h"
 
 class PhysicsWorld
@@ -119,6 +121,20 @@ public:
     using CollisionCallback =
         std::function<void(const CollisionEvent&, bool isBegin)>;
 
+    /**
+     * @brief Mutable surface/activation settings evaluated per contact before solving.
+     */
+    struct ContactModification
+    {
+        bool enabled = true;
+        float tangentSpeed = 0.0f;
+        float frictionOverride = -1.0f;
+        float restitutionOverride = -1.0f;
+    };
+
+    using PreSolveCallback =
+        std::function<void(const Contact& contact, ContactModification& modification)>;
+
 private:
     StepStats lastStepStats;
     std::vector<ContactDebugInfo> lastContactDebugInfo;
@@ -129,6 +145,11 @@ private:
     std::vector<CollisionEvent> collisionBeginEvents;
     std::vector<CollisionEvent> collisionEndEvents;
     CollisionCallback collisionCallback;
+    PreSolveCallback preSolveCallback;
+    mutable DynamicAABBTree broadPhaseTree;
+    mutable std::unordered_map<RigidBody*, int> bodyProxies;
+
+    void syncSpatialProxies(float velocityLeadTime = 0.0f) const;
 
     void applyRollingResistance(
         RigidBody& body,
@@ -189,6 +210,8 @@ public:
     const std::vector<CollisionEvent>& getCollisionStayEvents() const;
     const std::vector<CollisionEvent>& getCollisionEndEvents() const;
     void setCollisionCallback(CollisionCallback callback);
+    void setPreSolveCallback(PreSolveCallback callback);
+    const DynamicAABBTree& getBroadPhaseTree() const;
 
     RigidBody* findBodyAtPoint(
         const Vector2& worldPoint,

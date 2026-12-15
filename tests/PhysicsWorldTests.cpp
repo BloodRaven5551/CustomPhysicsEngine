@@ -1907,6 +1907,132 @@ int main()
         }
     }
 
+    // Test 49: DynamicAABBTree world integration (250 bodies, BVH height, raycast & queries)
+    {
+        PhysicsWorld bvhWorld;
+        bvhWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        std::vector<RigidBody> gridBodies;
+        gridBodies.reserve(250);
+        for (int i = 0; i < 250; ++i)
+        {
+            const float x = static_cast<float>((i % 25) * 4);
+            const float y = static_cast<float>((i / 25) * 4);
+            gridBodies.emplace_back(1.0f, Vector2(x, y), 0.4f);
+            bvhWorld.addBody(&gridBodies.back());
+        }
+
+        assert(bvhWorld.getBroadPhaseTree().getProxyCount() == 250);
+        assert(bvhWorld.getBroadPhaseTree().getHeight() <= 11);
+
+        bvhWorld.update(1.0f / 60.0f);
+        assert(bvhWorld.getLastStepStats().broadPhasePairCount == 0);
+
+        const RaycastHit middleHit =
+            bvhWorld.raycast(Vector2(-3.0f, 12.0f), Vector2(99.0f, 12.0f), false);
+        assert(middleHit.hit && middleHit.body == &gridBodies[75]);
+        assert(std::fabs(middleHit.point.x - (-0.4f)) < 0.01f);
+
+        const auto windowHits = bvhWorld.queryAABB(
+            WorldAABB{ Vector2(7.0f, 7.0f), Vector2(17.0f, 13.0f) },
+            true,
+            true
+        );
+        assert(windowHits.size() == 6);
+
+        for (int i = 0; i < 50; ++i)
+        {
+            bvhWorld.removeBody(&gridBodies[static_cast<std::size_t>(i)]);
+        }
+        assert(bvhWorld.getBroadPhaseTree().getProxyCount() == 200);
+    }
+
+    // Test 50: PreSolve One-Way Platform (pass through going up, land solidly coming down)
+    {
+        PhysicsWorld oneWayWorld;
+        oneWayWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody platform(0.0f, Vector2(0.0f, 5.0f), OBBCollider(4.0f, 0.2f), 0.0f, 0.0f);
+        RigidBody jumper(1.0f, Vector2(0.0f, 7.0f), 0.5f, 0.0f);
+        jumper.setVelocity(Vector2(0.0f, -10.5f)); // Jump upward across y = 5 platform
+
+        oneWayWorld.addBody(&platform);
+        oneWayWorld.addBody(&jumper);
+
+        oneWayWorld.setPreSolveCallback(
+            [&](const Contact& contact, PhysicsWorld::ContactModification& mod)
+            {
+                const RigidBody* other =
+                    (contact.bodyA == &platform) ? contact.bodyB :
+                    ((contact.bodyB == &platform) ? contact.bodyA : nullptr);
+                if (other == nullptr)
+                {
+                    return;
+                }
+                const float platformTopY = platform.getPosition().y - 0.2f;
+                const float otherBottomY = BroadPhase::computeBodyAABB(*other).max.y;
+                // Disable contact if jumper is rising or its bottom center is already below surface.
+                if (other->getVelocity().y < 0.0f ||
+                    otherBottomY > (platformTopY + 0.12f))
+                {
+                    mod.enabled = false;
+                }
+            }
+        );
+
+        float minYReached = jumper.getPosition().y;
+        for (int step = 0; step < 180; ++step)
+        {
+            oneWayWorld.update(1.0f / 60.0f);
+            minYReached = std::min(minYReached, jumper.getPosition().y);
+        }
+
+        // Rose clearly above the one-way platform, then landed and settled on top (y = 4.3).
+        assert(minYReached < 3.0f);
+        assert(std::fabs(jumper.getPosition().y - 4.3f) < 0.08f);
+        assert(std::fabs(jumper.getVelocity().y) < 0.05f);
+    }
+
+    // Test 51: PreSolve Conveyor Belt accelerates resting crate cleanly along belt tangent
+    {
+        PhysicsWorld conveyorWorld;
+        conveyorWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody belt(0.0f, Vector2(0.0f, 5.25f), OBBCollider(6.0f, 0.25f), 0.0f, 0.0f);
+        belt.getMaterial().setStaticFriction(0.9f);
+        belt.getMaterial().setDynamicFriction(0.9f);
+
+        RigidBody crate(1.0f, Vector2(-3.0f, 4.5f), OBBCollider(0.5f, 0.5f), 0.0f, 0.0f);
+        crate.getMaterial().setStaticFriction(0.9f);
+        crate.getMaterial().setDynamicFriction(0.9f);
+
+        conveyorWorld.addBody(&belt);
+        conveyorWorld.addBody(&crate);
+
+        conveyorWorld.setPreSolveCallback(
+            [&](const Contact& contact, PhysicsWorld::ContactModification& mod)
+            {
+                if (contact.bodyA == &belt || contact.bodyB == &belt)
+                {
+                    // Desired rightward surface tangent direction (+1, 0) in world space:
+                    // Contact tangent is (-normal.y, normal.x). Align target speed to match (+1, 0).
+                    const Vector2 tangent(-contact.collision.normal.y, contact.collision.normal.x);
+                    const float desiredBeltSpeed = 3.5f;
+                    const float sign = (contact.bodyB == &belt) ? -1.0f : 1.0f;
+                    mod.tangentSpeed = sign * desiredBeltSpeed * tangent.x;
+                }
+            }
+        );
+
+        for (int step = 0; step < 120; ++step)
+        {
+            conveyorWorld.update(1.0f / 60.0f);
+        }
+
+        assert(crate.getPosition().x > 2.5f);
+        assert(std::fabs(crate.getVelocity().x - 3.5f) < 0.08f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;
