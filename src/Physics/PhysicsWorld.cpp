@@ -2278,10 +2278,16 @@ void PhysicsWorld::update(float deltaTime)
 
                         if (sbIter == 0 && rigidBody->getInverseMass() > 0.0f)
                         {
-                            const Vector2 vP = (p.position - p.previousPosition) / deltaTime;
+                            Vector2 vP = (p.position - p.previousPosition) / deltaTime;
+                            constexpr float kMaxCouplingSpeed = 25.0f;
+                            const float vPSq = vP.squaredMagnitude();
+                            if (vPSq > kMaxCouplingSpeed * kMaxCouplingSpeed)
+                            {
+                                vP *= (kMaxCouplingSpeed / std::sqrt(vPSq));
+                            }
                             const Vector2 vB = rigidBody->getVelocity() +
                                 Vector2(-armB.y, armB.x) * rigidBody->getAngularVelocity();
-                            const float vRel = (vP - vB).dot(info.normal);
+                            const float vRel = std::min((vP - vB).dot(info.normal), 25.0f);
 
                             if (vRel > 0.0f)
                             {
@@ -2301,13 +2307,14 @@ void PhysicsWorld::update(float deltaTime)
                             }
                         }
 
+                        const float safePenetration = std::min(info.penetration, 0.18f);
                         p.position -= info.normal *
-                            (info.penetration * (p.inverseMass / totalInv));
+                            (safePenetration * (p.inverseMass / totalInv));
 
                         if (rigidBody->getInverseMass() > 0.0f)
                         {
                             const float pushB =
-                                info.penetration * (rigidBody->getInverseMass() / totalInv) * 0.25f;
+                                safePenetration * (rigidBody->getInverseMass() / totalInv) * 0.25f;
                             rigidBody->setPosition(
                                 rigidBody->getPosition() + info.normal * pushB
                             );
@@ -2320,9 +2327,53 @@ void PhysicsWorld::update(float deltaTime)
                             const Vector2 disp = p.position - p.previousPosition;
                             const Vector2 tangent(-info.normal.y, info.normal.x);
                             const float tDisp = disp.dot(tangent);
-                            p.previousPosition += tangent * (tDisp * sbFriction);
+                            const float clampedFriction = std::clamp(sbFriction, 0.0f, 0.9f);
+                            p.previousPosition += tangent * (tDisp * clampedFriction);
                         }
                     }
+                }
+            }
+        }
+
+        // Final distance/area stabilization pass + plane floor safety clamp +
+        // post-step Verlet velocity clamping so crushed/pinched nodes cannot explode.
+        const float maxPostStepDisp = 25.0f * deltaTime;
+        for (SoftBody* sb : softBodies)
+        {
+            if (sb == nullptr)
+            {
+                continue;
+            }
+            sb->solveConstraints(3);
+
+            const CollisionFilter& sbFilter = sb->getCollisionFilter();
+            for (SoftBodyParticle& p : sb->getParticles())
+            {
+                if (p.inverseMass <= 0.0f)
+                {
+                    continue;
+                }
+                for (const PlaneCollider* plane : planes)
+                {
+                    if (plane == nullptr ||
+                        !shouldFiltersCollide(sbFilter, plane->getCollisionFilter()))
+                    {
+                        continue;
+                    }
+                    const Vector2 n = plane->getNormal();
+                    const float sd = p.position.dot(n) - plane->getDistance();
+                    if (sd < p.radius)
+                    {
+                        p.position += n * (p.radius - sd);
+                    }
+                }
+
+                const Vector2 stepDisp = p.position - p.previousPosition;
+                const float dispSq = stepDisp.squaredMagnitude();
+                if (dispSq > maxPostStepDisp * maxPostStepDisp)
+                {
+                    p.previousPosition =
+                        p.position - stepDisp * (maxPostStepDisp / std::sqrt(dispSq));
                 }
             }
         }

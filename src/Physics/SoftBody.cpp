@@ -95,18 +95,27 @@ void SoftBody::integrateVerlet(const Vector2& gravity, float deltaTime)
     }
 
     const float dtSq = deltaTime * deltaTime;
+    const float maxDisplacement = 25.0f * deltaTime;
     for (SoftBodyParticle& particle : particles)
     {
         if (particle.inverseMass <= 0.0f)
         {
             particle.previousPosition = particle.position;
+            particle.stepImpulseVelocity = Vector2(0.0f, 0.0f);
             continue;
         }
 
-        const Vector2 displacement =
+        Vector2 displacement =
             (particle.position - particle.previousPosition) * damping;
+        const float dispSq = displacement.squaredMagnitude();
+        if (dispSq > maxDisplacement * maxDisplacement)
+        {
+            displacement *= (maxDisplacement / std::sqrt(dispSq));
+        }
+
         particle.previousPosition = particle.position;
         particle.position += displacement + gravity * dtSq;
+        particle.stepImpulseVelocity = (particle.position - particle.previousPosition) / deltaTime;
     }
 }
 
@@ -152,7 +161,11 @@ void SoftBody::solveConstraints(int iterations)
             const std::size_t count = boundaryIndices.size();
             const float currentArea = computeSignedArea();
             const float targetArea = restArea * pressure;
-            const float areaError = currentArea - targetArea;
+            const float areaError = std::clamp(
+                currentArea - targetArea,
+                -std::fabs(restArea) * 1.5f,
+                std::fabs(restArea) * 1.5f
+            );
 
             std::vector<Vector2> grads(count);
             float denom = 0.0f;
@@ -174,15 +187,22 @@ void SoftBody::solveConstraints(int iterations)
                 denom += particles[currIdx].inverseMass * grads[i].squaredMagnitude();
             }
 
-            if (denom > 1e-8f)
+            if (denom > 1e-4f)
             {
                 const float lambda = areaStiffness * areaError / denom;
+                constexpr float kMaxAreaStep = 0.15f;
                 for (std::size_t i = 0; i < count; ++i)
                 {
                     SoftBodyParticle& p = particles[boundaryIndices[i]];
                     if (p.inverseMass > 0.0f)
                     {
-                        p.position -= grads[i] * (p.inverseMass * lambda);
+                        Vector2 deltaPos = grads[i] * (p.inverseMass * lambda);
+                        const float magSq = deltaPos.squaredMagnitude();
+                        if (magSq > kMaxAreaStep * kMaxAreaStep)
+                        {
+                            deltaPos *= (kMaxAreaStep / std::sqrt(magSq));
+                        }
+                        p.position -= deltaPos;
                     }
                 }
             }

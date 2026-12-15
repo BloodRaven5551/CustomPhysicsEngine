@@ -2348,6 +2348,61 @@ int main()
         assert(nearlyEqual(ball.getPosition().y, finalPos.y));
     }
 
+    // Test 58: Pinned Rope / Cloth crushed inside overlapping boxes never glitches or over-stretches
+    {
+        PhysicsWorld crushWorld;
+        crushWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f);
+        crushWorld.addPlane(&floor);
+
+        SoftBody rope = SoftBody::makeRope(
+            Vector2(5.0f, 3.0f),
+            Vector2(8.5f, 3.5f),
+            10,
+            0.8f,
+            true,
+            false,
+            0.06f,
+            0.98f
+        );
+        crushWorld.addSoftBody(&rope);
+
+        std::vector<RigidBody> heavyCrates;
+        heavyCrates.reserve(16);
+        for (int i = 0; i < 16; ++i)
+        {
+            const float x = 5.2f + static_cast<float>(i % 4) * 0.9f;
+            const float y = 2.0f + static_cast<float>(i / 4) * 0.9f;
+            heavyCrates.emplace_back(2.5f, Vector2(x, y), OBBCollider(0.5f, 0.45f), 0.1f * i, 0.2f);
+            crushWorld.addBody(&heavyCrates.back());
+        }
+
+        for (int step = 0; step < 180; ++step)
+        {
+            crushWorld.update(1.0f / 60.0f);
+        }
+
+        const auto& pts = rope.getParticles();
+        for (const SoftBodyParticle& p : pts)
+        {
+            assert(std::isfinite(p.position.x) && std::isfinite(p.position.y));
+            assert(p.position.y <= 12.1f);
+            assert((p.position - p.previousPosition).magnitude() < 0.6f);
+        }
+        for (const SoftBodyDistanceConstraint& dc : rope.getDistanceConstraints())
+        {
+            const float stretch =
+                (pts[dc.indexB].position - pts[dc.indexA].position).magnitude() /
+                std::max(dc.restLength, 1e-4f);
+            assert(stretch < 2.2f);
+        }
+        for (const RigidBody& c : heavyCrates)
+        {
+            assert(c.getVelocity().magnitude() < 35.0f);
+        }
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;
