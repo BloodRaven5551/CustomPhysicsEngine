@@ -24,6 +24,7 @@ add_executable(CustomPhysicsEngine
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/SceneSerializer.cpp
     src/Physics/SoftBody.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/DynamicAABBTree.cpp
@@ -140,6 +141,7 @@ add_executable(PhysicsWorldTests
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/SceneSerializer.cpp
     src/Physics/SoftBody.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/DynamicAABBTree.cpp
@@ -263,6 +265,7 @@ add_executable(
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/SceneSerializer.cpp
     src/Physics/SoftBody.cpp
     src/Physics/PhysicsDiagnostics.cpp
     src/Collision/BroadPhase.cpp
@@ -302,6 +305,7 @@ add_executable(
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/SceneSerializer.cpp
     src/Physics/SoftBody.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/DynamicAABBTree.cpp

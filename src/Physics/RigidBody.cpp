@@ -456,6 +456,7 @@ Vector2 RigidBody::getVelocity() const { return velocity; }
 Vector2 RigidBody::getAcceleration() const { return acceleration; }
 
 float RigidBody::getMass() const { return mass; }
+float RigidBody::getDynamicMass() const { return dynamicMass; }
 float RigidBody::getInverseMass() const { return inverseMass; }
 
 float RigidBody::getRotation() const { return rotation; }

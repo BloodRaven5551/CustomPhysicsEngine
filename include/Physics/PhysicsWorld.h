@@ -219,6 +219,8 @@ public:
         float angularScatter = 0.2f
     );
 
+    const std::vector<RigidBody*>& getBodies() const;
+    const std::vector<PlaneCollider*>& getPlanes() const;
     const std::vector<DistanceJoint*>& getDistanceJoints() const;
     const std::vector<RevoluteJoint*>& getRevoluteJoints() const;
     const std::vector<WeldJoint*>& getWeldJoints() const;

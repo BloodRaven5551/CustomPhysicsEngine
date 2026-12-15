@@ -246,6 +246,7 @@ float SoftBody::computeSignedArea() const
 }
 
 float SoftBody::getRestArea() const { return restArea; }
+float SoftBody::getAreaStiffness() const { return areaStiffness; }
 
 Vector2 SoftBody::getCenterOfMass() const
 {

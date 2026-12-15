@@ -117,6 +117,9 @@ struct EditorViewState
     float cameraZoom = 1.0f;
     Vector2 cameraCenterWorld = Vector2(10.0f, 6.0f);
     float selectedThrusterForce = 28.0f;
+    float selectedConveyorSpeed = 0.0f;
+    bool selectedOneWayPlatform = false;
+    bool hasSnapshot = false;
     SpawnConfig spawn;
     JointBuildConfig jointBuild;
     ForceFieldConfig forceField;
@@ -155,6 +158,15 @@ struct EditorActions
     bool spawnWaterPool = false;
     bool spawnWindTunnel = false;
     bool clearFluids = false;
+
+    bool captureSnapshot = false;
+    bool restoreSnapshot = false;
+    bool saveSceneFile = false;
+    bool loadSceneFile = false;
+    bool spawnConveyorBelt = false;
+    bool spawnOneWayPlatform = false;
+    bool toggleSelectedOneWay = false;
+    bool conveyorSpeedChanged = false;
 };
 
 class EditorUI

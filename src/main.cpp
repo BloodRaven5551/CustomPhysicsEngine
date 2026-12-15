@@ -1,15 +1,19 @@
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
+#include "Collision/BroadPhase.h"
 #include "Physics/PhysicsDiagnostics.h"
 #include "Physics/PhysicsWorld.h"
+#include "Physics/SceneSerializer.h"
 #include "Renderer/EditorUI.h"
 #include "Renderer/Renderer.h"
 
@@ -1210,19 +1214,26 @@ int main()
         viewState.activeSceneIndex = static_cast<int>(ScenePreset::EmptySandbox);
 
         PhysicsWorld world;
-        std::vector<RigidBody> bodies;
-        std::vector<DistanceJoint> distanceJoints;
-        std::vector<RevoluteJoint> revoluteJoints;
-        std::vector<WeldJoint> weldJoints;
-        std::vector<PrismaticJoint> prismaticJoints;
-        std::vector<PulleyJoint> pulleyJoints;
-        std::vector<GearJoint> gearJoints;
-        std::vector<WheelJoint> wheelJoints;
-        std::vector<SoftBody> softBodies;
-        std::vector<PhysicsWorld::FluidVolume> fluidVolumes;
-        std::vector<PhysicsWorld::BodyThruster> thrusters;
+        SerializedSceneData studioScene;
+        studioScene.clearAndReserve();
+        auto& bodies = studioScene.bodies;
+        auto& distanceJoints = studioScene.distanceJoints;
+        auto& revoluteJoints = studioScene.revoluteJoints;
+        auto& weldJoints = studioScene.weldJoints;
+        auto& prismaticJoints = studioScene.prismaticJoints;
+        auto& pulleyJoints = studioScene.pulleyJoints;
+        auto& gearJoints = studioScene.gearJoints;
+        auto& wheelJoints = studioScene.wheelJoints;
+        auto& softBodies = studioScene.softBodies;
+        auto& fluidVolumes = studioScene.fluidVolumes;
+        auto& thrusters = studioScene.thrusters;
         std::unordered_set<const RigidBody*> removedBodies;
+        std::unordered_map<const RigidBody*, float> conveyorSpeeds;
+        std::unordered_set<const RigidBody*> oneWayPlatforms;
         std::vector<ShockwaveFX> shockwaves;
+        std::string sceneSnapshotJson;
+        std::string statusToastText;
+        float statusToastTimer = 0.0f;
 
         bool isPanningCamera = false;
         int lastPanMouseX = 0;
@@ -1329,6 +1340,157 @@ int main()
         };
 
         float diagnosticTimer = 0.0f;
+        auto setToast = [&](const std::string& msg)
+        {
+            statusToastText = msg;
+            statusToastTimer = 2.6f;
+        };
+
+        auto installPreSolveHandler = [&]()
+        {
+            world.setPreSolveCallback(
+                [&](const Contact& contact, PhysicsWorld::ContactModification& mod)
+                {
+                    auto handleOneWay = [&](const RigidBody* plat, const RigidBody* other)
+                    {
+                        if (plat == nullptr || other == nullptr || !oneWayPlatforms.contains(plat))
+                        {
+                            return false;
+                        }
+                        const WorldAABB platBox = BroadPhase::computeBodyAABB(*plat);
+                        const WorldAABB otherBox = BroadPhase::computeBodyAABB(*other);
+                        if (other->getVelocity().y < 0.0f || otherBox.max.y > (platBox.min.y + 0.14f))
+                        {
+                            mod.enabled = false;
+                            return true;
+                        }
+                        return false;
+                    };
+
+                    if (handleOneWay(contact.bodyA, contact.bodyB) ||
+                        handleOneWay(contact.bodyB, contact.bodyA))
+                    {
+                        return;
+                    }
+
+                    const bool aConv = (contact.bodyA != nullptr && conveyorSpeeds.contains(contact.bodyA));
+                    const bool bConv = (contact.bodyB != nullptr && conveyorSpeeds.contains(contact.bodyB));
+                    if (aConv || bConv)
+                    {
+                        const Vector2 tangent(-contact.collision.normal.y, contact.collision.normal.x);
+                        float netBeltSpeed = 0.0f;
+                        if (aConv)
+                        {
+                            netBeltSpeed += conveyorSpeeds.at(contact.bodyA) * tangent.x;
+                        }
+                        if (bConv)
+                        {
+                            netBeltSpeed -= conveyorSpeeds.at(contact.bodyB) * tangent.x;
+                        }
+                        mod.tangentSpeed = netBeltSpeed;
+                    }
+                }
+            );
+        };
+
+        auto buildSurfaceTags = [&]() -> std::vector<SceneSurfaceTag>
+        {
+            std::vector<SceneSurfaceTag> tags;
+            const auto& activeBodies = world.getBodies();
+            for (std::size_t i = 0; i < activeBodies.size(); ++i)
+            {
+                const RigidBody* b = activeBodies[i];
+                const float conv = conveyorSpeeds.contains(b) ? conveyorSpeeds.at(b) : 0.0f;
+                const bool oneWay = oneWayPlatforms.contains(b);
+                if (std::fabs(conv) > 1e-4f || oneWay)
+                {
+                    tags.push_back(SceneSurfaceTag{ static_cast<int>(i), conv, oneWay });
+                }
+            }
+            return tags;
+        };
+
+        auto restoreFromJsonString = [&](const std::string& jsonText, const std::string& toastMsg)
+        {
+            releaseDrag();
+            isAimingLaunch = false;
+            isMeasuringRay = false;
+            isFieldActive = false;
+            pendingJointBodyA = nullptr;
+            selectedBody = nullptr;
+            removedBodies.clear();
+            conveyorSpeeds.clear();
+            oneWayPlatforms.clear();
+            shockwaves.clear();
+
+            std::string err;
+            if (!SceneSerializer::deserializeFromJson(jsonText, world, studioScene, &studioGroundAnchor, &err))
+            {
+                setToast(err.empty() ? "Scene load failed" : err);
+                return;
+            }
+
+            // Re-sync arena bound toggle cleanly so floor/leftWall/rightWall are not duplicated.
+            auto isArenaPlane = [](const PlaneCollider* p)
+            {
+                if (p == nullptr) return false;
+                const Vector2 n = p->getNormal();
+                const float d = p->getDistance();
+                return (std::fabs(n.y + 1.0f) < 1e-3f && std::fabs(d + 12.0f) < 1e-3f) ||
+                       (std::fabs(n.x - 1.0f) < 1e-3f && std::fabs(d - 1.0f) < 1e-3f) ||
+                       (std::fabs(n.x + 1.0f) < 1e-3f && std::fabs(d + 19.0f) < 1e-3f);
+            };
+            for (PlaneCollider& p : studioScene.planes)
+            {
+                if (isArenaPlane(&p))
+                {
+                    world.removePlane(&p);
+                }
+            }
+
+            const auto& loadedBodies = world.getBodies();
+            for (const SceneSurfaceTag& tag : studioScene.surfaceTags)
+            {
+                if (tag.bodyIndex >= 0 && static_cast<std::size_t>(tag.bodyIndex) < loadedBodies.size())
+                {
+                    RigidBody* b = loadedBodies[static_cast<std::size_t>(tag.bodyIndex)];
+                    if (std::fabs(tag.conveyorSpeed) > 1e-4f)
+                    {
+                        conveyorSpeeds[b] = tag.conveyorSpeed;
+                    }
+                    if (tag.oneWayPlatform)
+                    {
+                        oneWayPlatforms.insert(b);
+                    }
+                }
+            }
+
+            viewState.gravity = world.getGravity();
+            viewState.ccdEnabled = world.isContinuousCollisionEnabled();
+            viewState.warmStartingEnabled = world.isWarmStartingEnabled();
+            viewState.sleepingEnabled = world.isSleepingEnabled();
+            viewState.solverIterations = world.getSolverIterations();
+            viewState.positionIterations = world.getPositionIterations();
+
+            installPreSolveHandler();
+            applyWorldBounds();
+            syncWindowTitle();
+            setToast(toastMsg);
+        };
+
+        auto loadSceneFromFile = [&](const std::string& path)
+        {
+            std::ifstream in(path, std::ios::binary);
+            if (!in.is_open())
+            {
+                setToast("No " + path + " found");
+                return;
+            }
+            std::ostringstream buf;
+            buf << in.rdbuf();
+            restoreFromJsonString(buf.str(), "Loaded " + path);
+        };
+
         auto loadPreset = [&](ScenePreset preset)
         {
             releaseDrag();
@@ -1338,6 +1500,8 @@ int main()
             pendingJointBodyA = nullptr;
             selectedBody = nullptr;
             removedBodies.clear();
+            conveyorSpeeds.clear();
+            oneWayPlatforms.clear();
             shockwaves.clear();
 
             viewState.activeSceneIndex = static_cast<int>(preset);
@@ -1368,6 +1532,7 @@ int main()
             );
             viewState.cameraZoom = 1.0f;
             viewState.cameraCenterWorld = Vector2(10.0f, 6.0f);
+            installPreSolveHandler();
             applyWorldBounds();
             applySolverSettings();
             diagnosticTimer = 0.0f;
@@ -1388,6 +1553,8 @@ int main()
             {
                 pendingJointBodyA = nullptr;
             }
+            conveyorSpeeds.erase(target);
+            oneWayPlatforms.erase(target);
             world.removeBody(target);
             removedBodies.insert(target);
             if (selectedBody == target)
@@ -1439,6 +1606,17 @@ int main()
                         break;
                     case SDLK_F6:
                         loadPreset(ScenePreset::FluidAndRocketLab);
+                        break;
+                    case SDLK_F9:
+                        sceneSnapshotJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
+                        viewState.hasSnapshot = true;
+                        setToast("Snapshot saved (F9)");
+                        break;
+                    case SDLK_F10:
+                        if (!sceneSnapshotJson.empty())
+                        {
+                            restoreFromJsonString(sceneSnapshotJson, "Rewound to snapshot (F10)");
+                        }
                         break;
                     case SDLK_HOME:
                         viewState.cameraZoom = 1.0f;
@@ -1495,13 +1673,35 @@ int main()
                         viewState.drawCenterMarkers = !viewState.drawCenterMarkers;
                         break;
                     case SDLK_s:
-                        viewState.highlightSleepingBodies = !viewState.highlightSleepingBodies;
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            std::string err;
+                            if (SceneSerializer::saveToFile("studio_scene.json", world, buildSurfaceTags(), &err))
+                            {
+                                setToast("Saved studio_scene.json");
+                            }
+                            else
+                            {
+                                setToast(err);
+                            }
+                        }
+                        else
+                        {
+                            viewState.highlightSleepingBodies = !viewState.highlightSleepingBodies;
+                        }
                         break;
                     case SDLK_k:
                         viewState.drawContacts = !viewState.drawContacts;
                         break;
                     case SDLK_l:
-                        viewState.raycastLaserEnabled = !viewState.raycastLaserEnabled;
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            loadSceneFromFile("studio_scene.json");
+                        }
+                        else
+                        {
+                            viewState.raycastLaserEnabled = !viewState.raycastLaserEnabled;
+                        }
                         break;
                     case SDLK_1:
                         viewState.spawn.shape = SpawnPresetShape::Circle;
@@ -1917,6 +2117,10 @@ int main()
             {
                 deltaTime = 0.05f;
             }
+            if (statusToastTimer > 0.0f)
+            {
+                statusToastTimer = std::max(0.0f, statusToastTimer - deltaTime);
+            }
             if (!viewState.paused)
             {
                 totalAnimSeconds += deltaTime;
@@ -2018,6 +2222,33 @@ int main()
                 }
                 ++activeBodyCount;
                 renderer.drawBody(body);
+
+                if (conveyorSpeeds.contains(&body))
+                {
+                    const float speed = conveyorSpeeds.at(&body);
+                    const WorldAABB box = BroadPhase::computeBodyAABB(body);
+                    const float dir = (speed >= 0.0f) ? 1.0f : -1.0f;
+                    const float y = box.min.y - 0.08f;
+                    const float stepX = 0.7f;
+                    const float shift = std::fmod(totalAnimSeconds * std::fabs(speed) * 0.45f, stepX);
+                    for (float x = box.min.x + 0.35f + (dir > 0 ? shift : stepX - shift);
+                         x <= box.max.x - 0.35f;
+                         x += stepX)
+                    {
+                        const Vector2 tip(x + dir * 0.14f, y);
+                        renderer.drawLineWorld(Vector2(x - dir * 0.10f, y - 0.08f), tip, SDL_Color{ 255, 200, 70, 235 });
+                        renderer.drawLineWorld(Vector2(x - dir * 0.10f, y + 0.08f), tip, SDL_Color{ 255, 200, 70, 235 });
+                    }
+                }
+                if (oneWayPlatforms.contains(&body))
+                {
+                    const WorldAABB box = BroadPhase::computeBodyAABB(body);
+                    for (float x = box.min.x; x < box.max.x; x += 0.45f)
+                    {
+                        const float xEnd = std::min(box.max.x, x + 0.28f);
+                        renderer.drawLineWorld(Vector2(x, box.min.y - 0.03f), Vector2(xEnd, box.min.y - 0.03f), SDL_Color{ 70, 235, 160, 240 });
+                    }
+                }
             }
 
             for (const PhysicsWorld::BodyThruster* thruster : world.getThrusters())
@@ -2202,6 +2433,22 @@ int main()
             {
                 editorUI.drawEmptyCanvasHint(renderer.getSDLRenderer(), canvasRect);
             }
+            if (statusToastTimer > 0.0f && !statusToastText.empty())
+            {
+                const int tw = editorUI.getTextRenderer().measureWidth(statusToastText, TextStyle::Header);
+                const SDL_Rect toastRect{ canvasRect.x + 14, canvasRect.y + 12, tw + 22, 28 };
+                SDL_SetRenderDrawColor(renderer.getSDLRenderer(), 20, 26, 36, 225);
+                SDL_RenderFillRect(renderer.getSDLRenderer(), &toastRect);
+                SDL_SetRenderDrawColor(renderer.getSDLRenderer(), 72, 168, 255, 220);
+                SDL_RenderDrawRect(renderer.getSDLRenderer(), &toastRect);
+                editorUI.getTextRenderer().drawText(
+                    toastRect.x + 11,
+                    toastRect.y + 6,
+                    statusToastText,
+                    SDL_Color{ 230, 242, 255, 255 },
+                    TextStyle::Header
+                );
+            }
 
             // Restore full-window clip before drawing Top Bar & Left Studio Panel.
             renderer.setViewportClip(nullptr);
@@ -2229,6 +2476,17 @@ int main()
             if (activeThruster != nullptr && activeThruster->enabled)
             {
                 viewState.selectedThrusterForce = activeThruster->thrustForce;
+            }
+            if (selectedBody != nullptr)
+            {
+                viewState.selectedOneWayPlatform = oneWayPlatforms.contains(selectedBody);
+                viewState.selectedConveyorSpeed =
+                    conveyorSpeeds.contains(selectedBody) ? conveyorSpeeds.at(selectedBody) : 0.0f;
+            }
+            else
+            {
+                viewState.selectedOneWayPlatform = false;
+                viewState.selectedConveyorSpeed = 0.0f;
             }
 
             const EditorActions actions = editorUI.render(
@@ -2378,6 +2636,74 @@ int main()
                 applySafeFriction(bodies.back(), 0.2f);
                 world.addBody(&bodies.back());
                 selectedBody = &bodies.back();
+            }
+            if (actions.spawnConveyorBelt && bodies.size() < bodies.capacity())
+            {
+                bodies.emplace_back(0.0f, Vector2(9.5f, 9.2f), OBBCollider(3.4f, 0.25f), 0.0f, 0.1f);
+                applySafeFriction(bodies.back(), 0.9f);
+                world.addBody(&bodies.back());
+                conveyorSpeeds[&bodies.back()] = 3.5f;
+                selectedBody = &bodies.back();
+                setToast("Spawned Conveyor Belt (3.5 m/s)");
+            }
+            if (actions.spawnOneWayPlatform && bodies.size() < bodies.capacity())
+            {
+                bodies.emplace_back(0.0f, Vector2(10.0f, 7.2f), OBBCollider(2.6f, 0.2f), 0.0f, 0.15f);
+                applySafeFriction(bodies.back(), 0.6f);
+                world.addBody(&bodies.back());
+                oneWayPlatforms.insert(&bodies.back());
+                selectedBody = &bodies.back();
+                setToast("Spawned One-Way Platform");
+            }
+            if (actions.toggleSelectedOneWay && selectedBody != nullptr)
+            {
+                if (viewState.selectedOneWayPlatform)
+                {
+                    oneWayPlatforms.insert(selectedBody);
+                }
+                else
+                {
+                    oneWayPlatforms.erase(selectedBody);
+                }
+            }
+            if (actions.conveyorSpeedChanged && selectedBody != nullptr)
+            {
+                if (std::fabs(viewState.selectedConveyorSpeed) > 0.05f)
+                {
+                    conveyorSpeeds[selectedBody] = viewState.selectedConveyorSpeed;
+                    selectedBody->setAwake(true);
+                    world.wakeAllBodies();
+                }
+                else
+                {
+                    conveyorSpeeds.erase(selectedBody);
+                }
+            }
+            if (actions.captureSnapshot)
+            {
+                sceneSnapshotJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
+                viewState.hasSnapshot = true;
+                setToast("Snapshot captured");
+            }
+            if (actions.restoreSnapshot && !sceneSnapshotJson.empty())
+            {
+                restoreFromJsonString(sceneSnapshotJson, "Rewound to snapshot");
+            }
+            if (actions.saveSceneFile)
+            {
+                std::string err;
+                if (SceneSerializer::saveToFile("studio_scene.json", world, buildSurfaceTags(), &err))
+                {
+                    setToast("Saved studio_scene.json");
+                }
+                else
+                {
+                    setToast(err);
+                }
+            }
+            if (actions.loadSceneFile)
+            {
+                loadSceneFromFile("studio_scene.json");
             }
             if (actions.zeroSelectedVelocity && selectedBody != nullptr)
             {

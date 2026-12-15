@@ -162,6 +162,7 @@ public:
     Vector2 getAcceleration() const;
 
     float getMass() const;
+    float getDynamicMass() const;
     float getInverseMass() const;
 
     BodyType getBodyType() const;

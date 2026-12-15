@@ -795,9 +795,17 @@ void EditorUI::renderCreateTab(
         actions.spawnTower = true;
     }
     sy += 28;
-    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "+ Smooth Terrain Bowl", false, SDL_Color{ 24, 165, 148, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 24 }, "+ Bowl", false, SDL_Color{ 24, 165, 148, 255 }, true))
     {
         actions.spawnTerrainBowl = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 24 }, "+ Conveyor", false, SDL_Color{ 218, 138, 32, 255 }, true))
+    {
+        actions.spawnConveyorBelt = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 24 }, "+ 1-Way", false, SDL_Color{ 26, 168, 120, 255 }, true))
+    {
+        actions.spawnOneWayPlatform = true;
     }
 }
 
@@ -1341,30 +1349,66 @@ void EditorUI::renderInspectTab(
         }
         sy += 25;
 
-        bool thrusterActive = selectedHasThruster;
-        if (drawSwitchRow(
-                sdl,
-                sx,
-                sy,
-                sw,
-                "Rocket Thruster",
-                thrusterActive,
-                "Body Thruster",
-                "Mounts a continuous local-frame thruster at the body base pushing along its local heading.",
-                SDL_Color{ 245, 150, 45, 255 }
-            ))
-        {
-            actions.toggleSelectedThruster = true;
-        }
-        sy += 24;
         if (canMove)
         {
+            bool thrusterActive = selectedHasThruster;
+            if (drawSwitchRow(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    "Rocket Thruster",
+                    thrusterActive,
+                    "Body Thruster",
+                    "Mounts a continuous local-frame thruster at the body base pushing along its local heading.",
+                    SDL_Color{ 245, 150, 45, 255 }
+                ))
+            {
+                actions.toggleSelectedThruster = true;
+            }
+            sy += 24;
             drawSlider(sdl, 406, sx, sy, sw, "Thrust Force", state.selectedThrusterForce, 5.0f, 120.0f, " N", 0, thrusterActive);
             sy += 34;
         }
         else
         {
-            sy += 4;
+            bool oneWay = state.selectedOneWayPlatform;
+            if (drawSwitchRow(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    "One-Way Platform",
+                    oneWay,
+                    "One-Way PreSolve Filter",
+                    "Bodies jump cleanly upward through this platform and land solidly on its top surface.",
+                    SDL_Color{ 52, 211, 153, 255 }
+                ))
+            {
+                state.selectedOneWayPlatform = oneWay;
+                actions.toggleSelectedOneWay = true;
+            }
+            sy += 24;
+            if (drawSlider(
+                    sdl,
+                    407,
+                    sx,
+                    sy,
+                    sw,
+                    "Conveyor Speed",
+                    state.selectedConveyorSpeed,
+                    -8.0f,
+                    8.0f,
+                    " m/s",
+                    1,
+                    true,
+                    "Surface Tangent Speed",
+                    "Applies PreSolve conveyor belt velocity to resting objects via Coulomb friction (0 = normal ground)."
+                ))
+            {
+                actions.conveyorSpeedChanged = true;
+            }
+            sy += 34;
         }
 
         if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "Zero Velocity", false, blue, true))
@@ -1569,6 +1613,36 @@ EditorActions EditorUI::render(
     );
 
     const int fullBtnX = rightEdge - fpsW - 12 - fullBtnW;
+
+    // Scene Snapshot / Rewind + JSON Save / Load toolbar group (drawn if top bar fits)
+    if (x + 228 < fullBtnX)
+    {
+        SDL_SetRenderDrawColor(sdl, 42, 48, 62, 255);
+        SDL_RenderDrawLine(sdl, x, 9, x, kTopBarHeight - 9);
+        x += 10;
+
+        if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "Snap", false, blue, true))
+        {
+            actions.captureSnapshot = true;
+        }
+        x += 50;
+        if (drawPillButton(sdl, SDL_Rect{ x, topY, 56, topH }, "Rewind", state.hasSnapshot, state.hasSnapshot ? amber : blue, true))
+        {
+            actions.restoreSnapshot = true;
+        }
+        x += 62;
+        if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "Save", false, green, true))
+        {
+            actions.saveSceneFile = true;
+        }
+        x += 50;
+        if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "Load", false, blue, true))
+        {
+            actions.loadSceneFile = true;
+        }
+        x += 50;
+    }
+
     if (fullBtnX > x + 6)
     {
         if (drawPillButton(sdl, SDL_Rect{ fullBtnX, topY, fullBtnW, topH }, isFullscreen ? "Window" : "Full (F11)", isFullscreen, blue, true))

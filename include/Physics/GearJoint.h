@@ -89,6 +89,10 @@ public:
 
     LinkedType getType1() const;
     LinkedType getType2() const;
+    const RevoluteJoint* getRevolute1() const;
+    const PrismaticJoint* getPrismatic1() const;
+    const RevoluteJoint* getRevolute2() const;
+    const PrismaticJoint* getPrismatic2() const;
     Vector2 getAnchor1() const;
     Vector2 getAnchor2() const;
 

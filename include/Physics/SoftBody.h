@@ -82,6 +82,7 @@ public:
 
     void setPressure(float newPressure);
     float getPressure() const;
+    float getAreaStiffness() const;
 
     void setDamping(float newDamping);
     float getDamping() const;

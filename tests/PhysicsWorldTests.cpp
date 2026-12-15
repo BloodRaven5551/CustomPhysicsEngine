@@ -1,11 +1,13 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <iostream>
 #include <cassert>
 #include <cmath>
 
 #include "Physics/PhysicsWorld.h"
+#include "Physics/SceneSerializer.h"
 
 bool nearlyEqual(float a, float b)
 {
@@ -2160,6 +2162,146 @@ int main()
         assert(midBody.getVelocity().x > 0.0f);
         assert(std::fabs(farOutside.getVelocity().magnitude()) < 1e-6f);
         assert(std::fabs(staticWall.getVelocity().magnitude()) < 1e-6f);
+    }
+
+    // Test 56: SceneSerializer JSON Round-Trip & Deterministic Simulation Parity
+    {
+        PhysicsWorld srcWorld;
+        srcWorld.setGravity(Vector2(0.0f, 9.8f));
+        srcWorld.setSolverIterations(14);
+        srcWorld.setPositionIterations(6);
+        srcWorld.setSoftBodyIterations(7);
+        srcWorld.setWarmStarting(true);
+        srcWorld.setSleepingEnabled(false);
+        srcWorld.setContinuousCollisionEnabled(false);
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f, 0.25f, 0.7f, 0.5f);
+        srcWorld.addPlane(&floor);
+
+        RigidBody circle(1.5f, Vector2(2.0f, 3.0f), 0.55f, 0.4f);
+        circle.setVelocity(Vector2(1.2f, -0.5f));
+        circle.setAngularVelocity(0.8f);
+        circle.setBullet(true);
+        circle.setCategoryBits(0x0002);
+        circle.setMaskBits(0x000F);
+
+        RigidBody kinematicBox(3.0f, Vector2(6.0f, 8.0f), OBBCollider(1.2f, 0.3f), 0.1f, 0.2f);
+        kinematicBox.setBodyType(BodyType::Kinematic);
+        kinematicBox.setVelocity(Vector2(0.5f, 0.0f));
+
+        RigidBody pentagon(2.2f, Vector2(6.0f, 4.0f), PolygonCollider::makeRegular(5, 0.6f), 0.3f, 0.2f);
+        RigidBody capsule(1.4f, Vector2(9.0f, 4.0f), CapsuleCollider(0.25f, 0.5f), 0.2f, 0.3f);
+
+        const CompoundCollider compoundL({
+            CompoundCollider::makeBox(0.6f, 0.2f, Vector2(0.0f, 0.0f), 0.0f, 1.0f),
+            CompoundCollider::makeCircle(0.3f, Vector2(0.5f, -0.4f), 1.5f)
+        });
+        RigidBody lPiece(2.5f, Vector2(12.0f, 4.0f), compoundL, -0.25f, 0.25f);
+
+        const ChainCollider track({ Vector2(0.0f, 10.5f), Vector2(6.0f, 10.5f), Vector2(12.0f, 9.8f) }, false, true, 0.03f);
+        RigidBody trackBody(0.0f, Vector2(0.0f, 0.0f), track, 0.0f, 0.1f);
+
+        RigidBody aabbPlat(0.0f, Vector2(14.0f, 9.0f), AABBCollider(1.5f, 0.25f), 0.1f);
+
+        srcWorld.addBody(&circle);
+        srcWorld.addBody(&kinematicBox);
+        srcWorld.addBody(&pentagon);
+        srcWorld.addBody(&capsule);
+        srcWorld.addBody(&lPiece);
+        srcWorld.addBody(&trackBody);
+        srcWorld.addBody(&aabbPlat);
+
+        DistanceJoint dj(&circle, &pentagon, circle.getPosition(), pentagon.getPosition(), 4.0f, 0.6f, true);
+        dj.setMaxForce(150.0f);
+        srcWorld.addDistanceJoint(&dj);
+
+        RevoluteJoint rj(&kinematicBox, &capsule, Vector2(7.5f, 6.0f), false);
+        rj.enableMotor(true);
+        rj.setMotorSpeed(2.5f);
+        rj.setMaxMotorTorque(18.0f);
+        rj.setMaxForce(220.0f);
+        srcWorld.addRevoluteJoint(&rj);
+
+        WeldJoint wj(&pentagon, &lPiece, Vector2(9.0f, 4.0f), 5.0f, 0.7f, false);
+        wj.setMaxTorque(90.0f);
+        srcWorld.addWeldJoint(&wj);
+
+        PrismaticJoint pj(&trackBody, &capsule, Vector2(9.0f, 4.0f), Vector2(1.0f, 0.0f), false);
+        pj.enableLimit(true);
+        pj.setLimits(-2.0f, 2.0f);
+        srcWorld.addPrismaticJoint(&pj);
+
+        GearJoint gj(&rj, &pj, 0.75f, true);
+        srcWorld.addGearJoint(&gj);
+
+        SoftBody blob = SoftBody::makeSquishyRing(Vector2(4.0f, 6.0f), 0.6f, 10, 1.2f, 1.05f, 0.85f, 0.8f, 0.05f);
+        srcWorld.addSoftBody(&blob);
+
+        PhysicsWorld::FluidVolume pool{
+            WorldAABB{ Vector2(0.0f, 8.5f), Vector2(18.0f, 12.0f) },
+            2.2f, 2.5f, 1.8f, Vector2(0.5f, 0.0f), true
+        };
+        srcWorld.addFluidVolume(&pool);
+
+        PhysicsWorld::BodyThruster thruster{
+            &lPiece, Vector2(-0.2f, 0.0f), Vector2(0.0f, -1.0f), 14.0f, true
+        };
+        srcWorld.addThruster(&thruster);
+
+        const std::vector<SceneSurfaceTag> tags{
+            SceneSurfaceTag{ 1, 3.5f, false },
+            SceneSurfaceTag{ 6, 0.0f, true }
+        };
+
+        std::string saveErr;
+        assert(SceneSerializer::saveToFile("test_scene_roundtrip.json", srcWorld, tags, &saveErr));
+
+        PhysicsWorld dstWorld;
+        SerializedSceneData dstData;
+        std::string loadErr;
+        assert(SceneSerializer::loadFromFile("test_scene_roundtrip.json", dstWorld, dstData, nullptr, &loadErr));
+
+        // Verify structural & property round-trip fidelity
+        assert(nearlyEqual(dstWorld.getGravity().y, 9.8f));
+        assert(dstWorld.getSolverIterations() == 14);
+        assert(dstWorld.getPositionIterations() == 6);
+        assert(dstWorld.getSoftBodyIterations() == 7);
+        assert(dstWorld.isWarmStartingEnabled());
+        assert(!dstWorld.isSleepingEnabled());
+        assert(!dstWorld.isContinuousCollisionEnabled());
+        assert(dstWorld.getPlanes().size() == 1);
+        assert(dstWorld.getBodies().size() == 7);
+        assert(dstData.bodies[0].getColliderType() == ColliderType::Circle);
+        assert(dstData.bodies[0].isBullet());
+        assert(dstData.bodies[0].getCollisionFilter().categoryBits == 0x0002);
+        assert(dstData.bodies[1].getBodyType() == BodyType::Kinematic);
+        assert(nearlyEqual(dstData.bodies[1].getDynamicMass(), 3.0f));
+        assert(dstData.bodies[3].getColliderType() == ColliderType::Capsule);
+        assert(dstData.bodies[4].getColliderType() == ColliderType::Compound);
+        assert(dstData.bodies[5].getColliderType() == ColliderType::Chain);
+        assert(dstData.bodies[6].getColliderType() == ColliderType::AABB);
+        assert(dstWorld.getDistanceJoints().size() == 1 && nearlyEqual(dstWorld.getDistanceJoints()[0]->getMaxForce(), 150.0f));
+        assert(dstWorld.getRevoluteJoints().size() == 1 && dstWorld.getRevoluteJoints()[0]->isMotorEnabled());
+        assert(dstWorld.getWeldJoints().size() == 1 && nearlyEqual(dstWorld.getWeldJoints()[0]->getMaxTorque(), 90.0f));
+        assert(dstWorld.getPrismaticJoints().size() == 1 && dstWorld.getPrismaticJoints()[0]->isLimitEnabled());
+        assert(dstWorld.getGearJoints().size() == 1 && nearlyEqual(dstWorld.getGearJoints()[0]->getRatio(), 0.75f));
+        assert(dstWorld.getSoftBodies().size() == 1 && dstWorld.getSoftBodies()[0]->isClosedShape());
+        assert(dstWorld.getFluidVolumes().size() == 1 && nearlyEqual(dstWorld.getFluidVolumes()[0]->density, 2.2f));
+        assert(dstWorld.getThrusters().size() == 1 && nearlyEqual(dstWorld.getThrusters()[0]->thrustForce, 14.0f));
+        assert(dstData.surfaceTags.size() == 2 && dstData.surfaceTags[1].oneWayPlatform);
+
+        // Verify deterministic stepping parity between original and restored worlds
+        for (int step = 0; step < 45; ++step)
+        {
+            srcWorld.update(1.0f / 60.0f);
+            dstWorld.update(1.0f / 60.0f);
+        }
+
+        assert(nearlyEqual(circle.getPosition().x, dstData.bodies[0].getPosition().x));
+        assert(nearlyEqual(circle.getPosition().y, dstData.bodies[0].getPosition().y));
+        assert(nearlyEqual(lPiece.getPosition().x, dstData.bodies[4].getPosition().x));
+        assert(nearlyEqual(lPiece.getRotation(), dstData.bodies[4].getRotation()));
+        std::remove("test_scene_roundtrip.json");
     }
 
     std::cout << "All extended PhysicsWorld tests passed!\n";

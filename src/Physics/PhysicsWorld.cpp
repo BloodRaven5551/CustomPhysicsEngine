@@ -586,6 +586,16 @@ std::size_t PhysicsWorld::applyExplosion(
     return affected;
 }
 
+const std::vector<RigidBody*>& PhysicsWorld::getBodies() const
+{
+    return bodies;
+}
+
+const std::vector<PlaneCollider*>& PhysicsWorld::getPlanes() const
+{
+    return planes;
+}
+
 const std::vector<DistanceJoint*>& PhysicsWorld::getDistanceJoints() const
 {
     return distanceJoints;

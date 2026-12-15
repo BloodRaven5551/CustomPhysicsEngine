@@ -383,6 +383,10 @@ std::array<RigidBody*, 4> GearJoint::getConnectedBodies() const
 
 GearJoint::LinkedType GearJoint::getType1() const { return type1; }
 GearJoint::LinkedType GearJoint::getType2() const { return type2; }
+const RevoluteJoint* GearJoint::getRevolute1() const { return revolute1; }
+const PrismaticJoint* GearJoint::getPrismatic1() const { return prismatic1; }
+const RevoluteJoint* GearJoint::getRevolute2() const { return revolute2; }
+const PrismaticJoint* GearJoint::getPrismatic2() const { return prismatic2; }
 
 Vector2 GearJoint::getAnchor1() const
 {
