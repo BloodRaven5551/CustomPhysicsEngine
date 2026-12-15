@@ -23,6 +23,7 @@ struct SoftBodyDistanceConstraint
     std::size_t indexB = 0;
     float restLength = 0.0f;
     float stiffness = 0.9f;
+    bool collideEdge = true;
 };
 
 class SoftBody
@@ -55,7 +56,8 @@ public:
     void addDistanceConstraint(
         std::size_t indexA,
         std::size_t indexB,
-        float stiffness = 0.9f
+        float stiffness = 0.9f,
+        bool collideEdge = true
     );
 
     void enableAreaPreservation(

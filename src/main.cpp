@@ -2686,14 +2686,15 @@ int main()
                     Vector2(7.0f, 3.2f),
                     4,
                     10,
-                    0.55f,
-                    0.4f,
-                    1.2f,
+                    0.52f,
+                    0.38f,
+                    3.6f,
                     true,
                     0.06f,
-                    0.92f
+                    0.96f
                 ));
-                softBodies.back().setRestitution(0.3f);
+                softBodies.back().setRestitution(0.12f);
+                softBodies.back().setFriction(0.65f);
                 world.addSoftBody(&softBodies.back());
             }
             if (actions.spawnRope && softBodies.size() < softBodies.capacity())

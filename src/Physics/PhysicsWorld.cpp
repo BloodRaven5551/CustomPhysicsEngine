@@ -2304,6 +2304,41 @@ void PhysicsWorld::update(float deltaTime)
                                     armB.cross(impulse) *
                                         rigidBody->getInverseMomentOfInertia()
                                 );
+                                p.previousPosition += info.normal *
+                                    (impulseMag * p.inverseMass * deltaTime);
+
+                                const float mu = std::sqrt(
+                                    std::max(0.0f, sbFriction) *
+                                    std::max(0.0f, rigidBody->getDynamicFriction())
+                                );
+                                if (mu > 0.0f)
+                                {
+                                    const Vector2 tangent(-info.normal.y, info.normal.x);
+                                    const Vector2 vBAfter = rigidBody->getVelocity() +
+                                        Vector2(-armB.y, armB.x) * rigidBody->getAngularVelocity();
+                                    const float vRelT = (vP - vBAfter).dot(tangent);
+                                    const float crBT = armB.cross(tangent);
+                                    const float tInv = p.inverseMass +
+                                        rigidBody->getInverseMass() +
+                                        crBT * crBT * rigidBody->getInverseMomentOfInertia();
+                                    if (tInv > 0.0f)
+                                    {
+                                        const float maxJt = mu * std::max(
+                                            impulseMag,
+                                            rigidBody->getMass() * gravity.magnitude() * deltaTime * 0.15f
+                                        );
+                                        const float jt = std::clamp(vRelT / tInv, -maxJt, maxJt);
+                                        const Vector2 fImp = tangent * jt;
+                                        rigidBody->setVelocity(
+                                            rigidBody->getVelocity() +
+                                            fImp * rigidBody->getInverseMass()
+                                        );
+                                        rigidBody->setAngularVelocity(
+                                            rigidBody->getAngularVelocity() +
+                                            armB.cross(fImp) * rigidBody->getInverseMomentOfInertia()
+                                        );
+                                    }
+                                }
                             }
                         }
 
@@ -2314,7 +2349,9 @@ void PhysicsWorld::update(float deltaTime)
                         if (rigidBody->getInverseMass() > 0.0f)
                         {
                             const float pushB =
-                                safePenetration * (rigidBody->getInverseMass() / totalInv) * 0.25f;
+                                safePenetration *
+                                std::max(rigidBody->getInverseMass() / totalInv, 0.12f) *
+                                0.35f;
                             rigidBody->setPosition(
                                 rigidBody->getPosition() + info.normal * pushB
                             );
@@ -2329,6 +2366,205 @@ void PhysicsWorld::update(float deltaTime)
                             const float tDisp = disp.dot(tangent);
                             const float clampedFriction = std::clamp(sbFriction, 0.0f, 0.9f);
                             p.previousPosition += tangent * (tDisp * clampedFriction);
+                        }
+                    }
+                }
+
+                // Continuous edge-segment collision for structural cloth/rope/perimeter links
+                // prevents small or gently placed bodies from slipping through gaps between nodes.
+                const auto& constraints = sb->getDistanceConstraints();
+                for (const SoftBodyDistanceConstraint& dc : constraints)
+                {
+                    if (!dc.collideEdge ||
+                        dc.indexA >= particles.size() ||
+                        dc.indexB >= particles.size())
+                    {
+                        continue;
+                    }
+
+                    SoftBodyParticle& pA = particles[dc.indexA];
+                    SoftBodyParticle& pB = particles[dc.indexB];
+                    if (pA.inverseMass <= 0.0f && pB.inverseMass <= 0.0f)
+                    {
+                        continue;
+                    }
+
+                    const Vector2 segVec = pB.position - pA.position;
+                    const float segLenSq = segVec.squaredMagnitude();
+                    if (segLenSq <= 1e-6f)
+                    {
+                        continue;
+                    }
+
+                    const float edgeRadius = std::max(pA.radius, pB.radius);
+                    const WorldAABB edgeAABB{
+                        Vector2(
+                            std::min(pA.position.x, pB.position.x) - edgeRadius,
+                            std::min(pA.position.y, pB.position.y) - edgeRadius
+                        ),
+                        Vector2(
+                            std::max(pA.position.x, pB.position.x) + edgeRadius,
+                            std::max(pA.position.y, pB.position.y) + edgeRadius
+                        )
+                    };
+
+                    const float segLen = std::sqrt(segLenSq);
+                    const Vector2 segMid = (pA.position + pB.position) * 0.5f;
+                    const float segAngle = std::atan2(segVec.y, segVec.x);
+                    const float segMass =
+                        (pA.inverseMass > 0.0f && pB.inverseMass > 0.0f)
+                            ? (pA.mass + pB.mass)
+                            : (pA.inverseMass > 0.0f ? pA.mass : pB.mass);
+                    const RigidBody probeSeg(
+                        segMass,
+                        segMid,
+                        CapsuleCollider(edgeRadius, 0.5f * segLen),
+                        segAngle
+                    );
+
+                    for (std::size_t bIdx = 0; bIdx < bodies.size(); ++bIdx)
+                    {
+                        RigidBody* rigidBody = bodies[bIdx];
+                        if (rigidBody == nullptr ||
+                            rigidBody->isSensor() ||
+                            !shouldFiltersCollide(sbFilter, rigidBody->getCollisionFilter()) ||
+                            !edgeAABB.overlaps(rigidBounds[bIdx]))
+                        {
+                            continue;
+                        }
+
+                        const CollisionInfo info =
+                            CollisionDetector::getCollisionInfo(probeSeg, *rigidBody);
+                        if (!info.isColliding || info.penetration <= 0.0f)
+                        {
+                            continue;
+                        }
+
+                        const float t = std::clamp(
+                            (info.contactPoint - pA.position).dot(segVec) / segLenSq,
+                            0.0f,
+                            1.0f
+                        );
+                        const float wA = (1.0f - t) * pA.inverseMass;
+                        const float wB = t * pB.inverseMass;
+                        const float segInvMass = (1.0f - t) * wA + t * wB;
+
+                        const Vector2 armB = info.contactPoint - rigidBody->getPosition();
+                        const float crB = armB.cross(info.normal);
+                        const float effInvMassB =
+                            rigidBody->getInverseMass() +
+                            crB * crB * rigidBody->getInverseMomentOfInertia();
+                        const float totalInv = segInvMass + effInvMassB;
+                        if (totalInv <= 0.0f)
+                        {
+                            continue;
+                        }
+
+                        if (sleepingEnabled &&
+                            rigidBody->getInverseMass() > 0.0f &&
+                            !rigidBody->isAwake())
+                        {
+                            rigidBody->setAwake(true);
+                        }
+
+                        if (sbIter == 0 && rigidBody->getInverseMass() > 0.0f)
+                        {
+                            auto clampVel = [deltaTime](const SoftBodyParticle& node)
+                            {
+                                Vector2 v = (node.position - node.previousPosition) / deltaTime;
+                                constexpr float kMaxSpeed = 25.0f;
+                                const float vSq = v.squaredMagnitude();
+                                if (vSq > kMaxSpeed * kMaxSpeed)
+                                {
+                                    v *= (kMaxSpeed / std::sqrt(vSq));
+                                }
+                                return v;
+                            };
+
+                            const Vector2 vSeg = clampVel(pA) * (1.0f - t) + clampVel(pB) * t;
+                            const Vector2 vRigid = rigidBody->getVelocity() +
+                                Vector2(-armB.y, armB.x) * rigidBody->getAngularVelocity();
+                            const float vRel = std::min((vSeg - vRigid).dot(info.normal), 25.0f);
+
+                            if (vRel > 0.0f)
+                            {
+                                const float e = std::min(sbRestitution, rigidBody->getRestitution());
+                                const float impulseMag = (1.0f + e) * vRel / totalInv;
+                                const Vector2 impulse = info.normal * impulseMag;
+
+                                rigidBody->setVelocity(
+                                    rigidBody->getVelocity() +
+                                    impulse * rigidBody->getInverseMass()
+                                );
+                                rigidBody->setAngularVelocity(
+                                    rigidBody->getAngularVelocity() +
+                                    armB.cross(impulse) * rigidBody->getInverseMomentOfInertia()
+                                );
+
+                                if (pA.inverseMass > 0.0f)
+                                {
+                                    pA.previousPosition += info.normal * (impulseMag * wA * deltaTime);
+                                }
+                                if (pB.inverseMass > 0.0f)
+                                {
+                                    pB.previousPosition += info.normal * (impulseMag * wB * deltaTime);
+                                }
+
+                                const float mu = std::sqrt(
+                                    std::max(0.0f, sbFriction) *
+                                    std::max(0.0f, rigidBody->getDynamicFriction())
+                                );
+                                if (mu > 0.0f)
+                                {
+                                    const Vector2 tangent(-info.normal.y, info.normal.x);
+                                    const Vector2 vRigidAfter = rigidBody->getVelocity() +
+                                        Vector2(-armB.y, armB.x) * rigidBody->getAngularVelocity();
+                                    const float vRelT = (vSeg - vRigidAfter).dot(tangent);
+                                    const float crBT = armB.cross(tangent);
+                                    const float tInv = segInvMass +
+                                        rigidBody->getInverseMass() +
+                                        crBT * crBT * rigidBody->getInverseMomentOfInertia();
+                                    if (tInv > 0.0f)
+                                    {
+                                        const float maxJt = mu * std::max(
+                                            impulseMag,
+                                            rigidBody->getMass() * gravity.magnitude() * deltaTime * 0.25f
+                                        );
+                                        const float jt = std::clamp(vRelT / tInv, -maxJt, maxJt);
+                                        const Vector2 fImp = tangent * jt;
+                                        rigidBody->setVelocity(
+                                            rigidBody->getVelocity() +
+                                            fImp * rigidBody->getInverseMass()
+                                        );
+                                        rigidBody->setAngularVelocity(
+                                            rigidBody->getAngularVelocity() +
+                                            armB.cross(fImp) * rigidBody->getInverseMomentOfInertia()
+                                        );
+                                    }
+                                }
+                            }
+                        }
+
+                        const float safePen = std::min(info.penetration, 0.18f);
+                        if (pA.inverseMass > 0.0f)
+                        {
+                            pA.position -= info.normal * (safePen * (wA / totalInv));
+                        }
+                        if (pB.inverseMass > 0.0f)
+                        {
+                            pB.position -= info.normal * (safePen * (wB / totalInv));
+                        }
+                        if (rigidBody->getInverseMass() > 0.0f)
+                        {
+                            const float pushB =
+                                safePen *
+                                std::max(rigidBody->getInverseMass() / totalInv, 0.16f) *
+                                0.42f;
+                            rigidBody->setPosition(
+                                rigidBody->getPosition() + info.normal * pushB
+                            );
+                            rigidBounds[bIdx].min += info.normal * pushB;
+                            rigidBounds[bIdx].max += info.normal * pushB;
                         }
                     }
                 }

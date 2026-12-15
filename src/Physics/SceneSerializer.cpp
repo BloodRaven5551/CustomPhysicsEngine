@@ -886,7 +886,8 @@ std::string SceneSerializer::serializeToJson(
             const SoftBodyDistanceConstraint& dc = s->getDistanceConstraints()[c];
             if (c > 0) oss << ", ";
             oss << "{\"a\": " << dc.indexA << ", \"b\": " << dc.indexB
-                << ", \"stiffness\": " << fmtNum(dc.stiffness) << "}";
+                << ", \"stiffness\": " << fmtNum(dc.stiffness)
+                << ", \"collideEdge\": " << (dc.collideEdge ? "true" : "false") << "}";
         }
         oss << "],\n      \"boundary\": [";
         for (std::size_t bIdx = 0; bIdx < s->getBoundaryIndices().size(); ++bIdx)
@@ -1387,7 +1388,8 @@ bool SceneSerializer::deserializeFromJson(
                         sb.addDistanceConstraint(
                             static_cast<std::size_t>(a),
                             static_cast<std::size_t>(b),
-                            cv.asFloat("stiffness", 0.9f)
+                            cv.asFloat("stiffness", 0.9f),
+                            cv.asBool("collideEdge", true)
                         );
                     }
                 }

@@ -39,7 +39,8 @@ std::size_t SoftBody::addParticle(
 void SoftBody::addDistanceConstraint(
     std::size_t indexA,
     std::size_t indexB,
-    float stiffness
+    float stiffness,
+    bool collideEdge
 )
 {
     if (indexA >= particles.size() || indexB >= particles.size() || indexA == indexB)
@@ -55,7 +56,8 @@ void SoftBody::addDistanceConstraint(
         indexA,
         indexB,
         rest,
-        clampedStiffness
+        clampedStiffness,
+        collideEdge
     });
 }
 
@@ -418,18 +420,20 @@ SoftBody SoftBody::makeClothGrid(
             {
                 cloth.addDistanceConstraint(idxAt(r, c), idxAt(r + 1, c), stiffness);
             }
-            // Shear links
+            // Shear links provide angular stiffness without solid edge collision.
             if (r + 1 < rows && c + 1 < cols)
             {
                 cloth.addDistanceConstraint(
                     idxAt(r, c),
                     idxAt(r + 1, c + 1),
-                    stiffness * 0.7f
+                    stiffness * 0.7f,
+                    false
                 );
                 cloth.addDistanceConstraint(
                     idxAt(r, c + 1),
                     idxAt(r + 1, c),
-                    stiffness * 0.7f
+                    stiffness * 0.7f,
+                    false
                 );
             }
         }
@@ -473,11 +477,11 @@ SoftBody SoftBody::makeSquishyRing(
     {
         const std::size_t a = static_cast<std::size_t>(i);
         const std::size_t b = static_cast<std::size_t>((i + 1) % segments);
-        blob.addDistanceConstraint(a, b, perimeterStiffness);
+        blob.addDistanceConstraint(a, b, perimeterStiffness, true);
 
         // 2-hop bending stabilization
         const std::size_t c = static_cast<std::size_t>((i + 2) % segments);
-        blob.addDistanceConstraint(a, c, perimeterStiffness * 0.6f);
+        blob.addDistanceConstraint(a, c, perimeterStiffness * 0.6f, false);
     }
 
     // Soft cross-spokes prevent ring inversion under heavy impacts while letting it squish
@@ -489,7 +493,8 @@ SoftBody SoftBody::makeSquishyRing(
             blob.addDistanceConstraint(
                 static_cast<std::size_t>(i),
                 static_cast<std::size_t>(i + half),
-                perimeterStiffness * 0.2f
+                perimeterStiffness * 0.2f,
+                false
             );
         }
     }

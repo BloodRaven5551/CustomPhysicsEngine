@@ -2403,6 +2403,46 @@ int main()
         }
     }
 
+    // Test 59: Gently placed small rigid bodies rest cleanly on cloth edges without falling through gaps
+    {
+        PhysicsWorld clothPlaceWorld;
+        clothPlaceWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f);
+        clothPlaceWorld.addPlane(&floor);
+
+        SoftBody cloth = SoftBody::makeClothGrid(
+            Vector2(4.0f, 3.0f),
+            4,
+            9,
+            0.55f,
+            0.4f,
+            3.6f,
+            true,
+            0.06f,
+            0.96f
+        );
+        cloth.setRestitution(0.1f);
+        cloth.setFriction(0.7f);
+        clothPlaceWorld.addSoftBody(&cloth);
+
+        // Place small circle (diameter 0.40 m < 0.55 m node spacing!) directly over gap center
+        RigidBody smallBall(1.2f, Vector2(4.0f + 2.5f * 0.55f, 2.74f), 0.20f, 0.1f);
+        // Place small box directly over another mid-gap
+        RigidBody smallBox(1.2f, Vector2(4.0f + 5.5f * 0.55f, 2.74f), OBBCollider(0.18f, 0.18f), 0.0f, 0.1f);
+        clothPlaceWorld.addBody(&smallBall);
+        clothPlaceWorld.addBody(&smallBox);
+
+        for (int step = 0; step < 180; ++step)
+        {
+            clothPlaceWorld.update(1.0f / 60.0f);
+        }
+
+        // Both bodies remain cradled by continuous cloth edge segments well above floor y = 12.0
+        assert(smallBall.getPosition().y < 5.5f);
+        assert(smallBox.getPosition().y < 5.5f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;
