@@ -14,6 +14,7 @@
 #include "Physics/PhysicsDiagnostics.h"
 #include "Physics/PhysicsWorld.h"
 #include "Physics/SceneSerializer.h"
+#include "Physics/SimulationRecorder.h"
 #include "Renderer/EditorUI.h"
 #include "Renderer/Renderer.h"
 
@@ -1234,6 +1235,10 @@ int main()
         std::string sceneSnapshotJson;
         std::string statusToastText;
         float statusToastTimer = 0.0f;
+        SimulationRecorder recorder;
+        float simAccumulator = 0.0f;
+        float totalSimSeconds = 0.0f;
+        float replayPlaybackAccum = 0.0f;
 
         bool isPanningCamera = false;
         int lastPanMouseX = 0;
@@ -1474,6 +1479,17 @@ int main()
 
             installPreSolveHandler();
             applyWorldBounds();
+            recorder.clearReplay();
+            recorder.clearTelemetry();
+            simAccumulator = 0.0f;
+            totalSimSeconds = 0.0f;
+            replayPlaybackAccum = 0.0f;
+            viewState.isRecordingReplay = false;
+            viewState.isReplaying = false;
+            viewState.replayPlaying = false;
+            viewState.replayFrameCount = 0;
+            viewState.replayCursor = 0;
+            viewState.replayCurrentTime = 0.0f;
             syncWindowTitle();
             setToast(toastMsg);
         };
@@ -1536,6 +1552,17 @@ int main()
             applyWorldBounds();
             applySolverSettings();
             diagnosticTimer = 0.0f;
+            recorder.clearReplay();
+            recorder.clearTelemetry();
+            simAccumulator = 0.0f;
+            totalSimSeconds = 0.0f;
+            replayPlaybackAccum = 0.0f;
+            viewState.isRecordingReplay = false;
+            viewState.isReplaying = false;
+            viewState.replayPlaying = false;
+            viewState.replayFrameCount = 0;
+            viewState.replayCursor = 0;
+            viewState.replayCurrentTime = 0.0f;
             syncWindowTitle();
         };
 
@@ -1544,6 +1571,11 @@ int main()
             if (target == nullptr)
             {
                 return;
+            }
+            if (recorder.isRecording())
+            {
+                recorder.stopRecording();
+                viewState.isRecordingReplay = false;
             }
             if (dragJoint && dragJoint->getBodyB() == target)
             {
@@ -1606,6 +1638,23 @@ int main()
                         break;
                     case SDLK_F6:
                         loadPreset(ScenePreset::FluidAndRocketLab);
+                        break;
+                    case SDLK_F8:
+                        if (!recorder.isRecording())
+                        {
+                            recorder.startRecording(world, buildSurfaceTags());
+                            totalSimSeconds = 0.0f;
+                            viewState.isReplaying = false;
+                            viewState.replayPlaying = false;
+                            setToast("Recording Replay (F8 to Stop)");
+                        }
+                        else
+                        {
+                            recorder.stopRecording();
+                            viewState.replayCursor =
+                                recorder.getFrameCount() > 0 ? (recorder.getFrameCount() - 1) : 0;
+                            setToast("Replay captured");
+                        }
                         break;
                     case SDLK_F9:
                         sceneSnapshotJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
@@ -2135,33 +2184,66 @@ int main()
                 [](const ShockwaveFX& fx) { return fx.age >= fx.duration; }
             );
 
-            if (!viewState.paused)
+            if (viewState.isReplaying && viewState.replayPlaying && recorder.hasReplay())
             {
-                if (isFieldActive)
+                constexpr float kReplayStep = 1.0f / 60.0f;
+                replayPlaybackAccum += deltaTime * std::clamp(viewState.timeScale, 0.1f, 2.5f);
+                while (replayPlaybackAccum >= kReplayStep)
                 {
-                    applyContinuousFieldForce(
-                        bodies,
-                        removedBodies,
-                        fieldCursorWorld,
-                        viewState.forceField.strength,
-                        viewState.forceField.radius,
-                        viewState.activeTool == WorkbenchTool::Vortex
-                    );
-                }
-
-                // Apply upward air-current force to bodies inside a sensor trigger.
-                for (const auto& overlap : world.getActiveSensorOverlaps())
-                {
-                    if (overlap.other != nullptr &&
-                        overlap.other->getInverseMass() > 0.0f)
+                    replayPlaybackAccum -= kReplayStep;
+                    if (viewState.replayCursor + 1 < recorder.getFrameCount())
                     {
-                        overlap.other->applyForce(
-                            Vector2(0.0f, -15.5f * overlap.other->getMass())
-                        );
+                        ++viewState.replayCursor;
+                        recorder.applyFrameToWorld(viewState.replayCursor, world);
+                    }
+                    else
+                    {
+                        viewState.replayPlaying = false;
+                        break;
                     }
                 }
+            }
+            else if (!viewState.paused && !viewState.isReplaying)
+            {
+                constexpr float kFixedDt = 1.0f / 60.0f;
+                simAccumulator += deltaTime * std::clamp(viewState.timeScale, 0.05f, 2.5f);
+                int substeps = 0;
+                while (simAccumulator >= kFixedDt && substeps < 6)
+                {
+                    if (isFieldActive)
+                    {
+                        applyContinuousFieldForce(
+                            bodies,
+                            removedBodies,
+                            fieldCursorWorld,
+                            viewState.forceField.strength,
+                            viewState.forceField.radius,
+                            viewState.activeTool == WorkbenchTool::Vortex
+                        );
+                    }
 
-                world.step(deltaTime * std::clamp(viewState.timeScale, 0.05f, 2.5f));
+                    // Apply upward air-current force to bodies inside a sensor trigger.
+                    for (const auto& overlap : world.getActiveSensorOverlaps())
+                    {
+                        if (overlap.other != nullptr &&
+                            overlap.other->getInverseMass() > 0.0f)
+                        {
+                            overlap.other->applyForce(
+                                Vector2(0.0f, -15.5f * overlap.other->getMass())
+                            );
+                        }
+                    }
+
+                    world.update(kFixedDt);
+                    totalSimSeconds += kFixedDt;
+                    recorder.pushTelemetry(world, totalSimSeconds);
+                    if (recorder.isRecording())
+                    {
+                        recorder.captureFrame(world, totalSimSeconds);
+                    }
+                    simAccumulator -= kFixedDt;
+                    ++substeps;
+                }
 
                 diagnosticTimer += deltaTime;
                 if (diagnosticTimer >= 1.0f)
@@ -2489,6 +2571,21 @@ int main()
                 viewState.selectedConveyorSpeed = 0.0f;
             }
 
+            viewState.isRecordingReplay = recorder.isRecording();
+            viewState.replayFrameCount = recorder.getFrameCount();
+            if (recorder.isRecording() && viewState.replayFrameCount > 0)
+            {
+                viewState.replayCursor = viewState.replayFrameCount - 1;
+                viewState.replayCurrentTime =
+                    recorder.getFrame(viewState.replayCursor).timeSeconds;
+            }
+            else if (viewState.replayFrameCount > 0 &&
+                     viewState.replayCursor < viewState.replayFrameCount)
+            {
+                viewState.replayCurrentTime =
+                    recorder.getFrame(viewState.replayCursor).timeSeconds;
+            }
+
             const EditorActions actions = editorUI.render(
                 renderer.getSDLRenderer(),
                 renderer.getWindowWidth(),
@@ -2501,6 +2598,7 @@ int main()
                 world.getLastStepStats(),
                 linearKE,
                 angularKE,
+                recorder.getTelemetry(),
                 activeBodyCount,
                 softBodies.size(),
                 smoothedFps
@@ -2529,6 +2627,12 @@ int main()
             if (actions.stepFrame && viewState.paused)
             {
                 world.update(1.0f / 60.0f);
+                totalSimSeconds += 1.0f / 60.0f;
+                recorder.pushTelemetry(world, totalSimSeconds);
+                if (recorder.isRecording())
+                {
+                    recorder.captureFrame(world, totalSimSeconds);
+                }
             }
             if (actions.resetScene)
             {
@@ -2805,6 +2909,59 @@ int main()
             if (actions.deleteSelectedBody)
             {
                 deleteBody(selectedBody);
+            }
+            if (actions.toggleRecord)
+            {
+                if (!recorder.isRecording())
+                {
+                    recorder.startRecording(world, buildSurfaceTags());
+                    totalSimSeconds = 0.0f;
+                    viewState.isReplaying = false;
+                    viewState.replayPlaying = false;
+                    setToast("Recording Replay (Press Stop when done)");
+                }
+                else
+                {
+                    recorder.stopRecording();
+                    viewState.isReplaying = recorder.getFrameCount() > 1;
+                    viewState.replayPlaying = false;
+                    viewState.replayCursor =
+                        recorder.getFrameCount() > 0 ? (recorder.getFrameCount() - 1) : 0;
+                    setToast("Replay ready — drag timeline to scrub!");
+                }
+            }
+            if (actions.scrubReplay && recorder.hasReplay())
+            {
+                if (recorder.isRecording())
+                {
+                    recorder.stopRecording();
+                }
+                viewState.isReplaying = true;
+                viewState.replayPlaying = false;
+                recorder.applyFrameToWorld(viewState.replayCursor, world);
+            }
+            if (actions.toggleReplayPlay && recorder.hasReplay())
+            {
+                viewState.isReplaying = true;
+                if (!viewState.replayPlaying &&
+                    viewState.replayCursor + 1 >= recorder.getFrameCount())
+                {
+                    viewState.replayCursor = 0;
+                    recorder.applyFrameToWorld(0, world);
+                }
+                viewState.replayPlaying = !viewState.replayPlaying;
+                replayPlaybackAccum = 0.0f;
+            }
+            if (actions.exitReplay)
+            {
+                recorder.clearReplay();
+                viewState.isRecordingReplay = false;
+                viewState.isReplaying = false;
+                viewState.replayPlaying = false;
+                viewState.replayFrameCount = 0;
+                viewState.replayCursor = 0;
+                viewState.replayCurrentTime = 0.0f;
+                setToast("Exited Replay Mode");
             }
 
             editorUI.endFrame();

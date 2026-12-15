@@ -6,6 +6,7 @@
 
 #include "Physics/PhysicsWorld.h"
 #include "Physics/RigidBody.h"
+#include "Physics/SimulationRecorder.h"
 #include "Renderer/TextRenderer.h"
 
 enum class StudioTab : int
@@ -120,6 +121,14 @@ struct EditorViewState
     float selectedConveyorSpeed = 0.0f;
     bool selectedOneWayPlatform = false;
     bool hasSnapshot = false;
+
+    bool isRecordingReplay = false;
+    bool isReplaying = false;
+    bool replayPlaying = false;
+    std::size_t replayFrameCount = 0;
+    std::size_t replayCursor = 0;
+    float replayCurrentTime = 0.0f;
+
     SpawnConfig spawn;
     JointBuildConfig jointBuild;
     ForceFieldConfig forceField;
@@ -167,6 +176,11 @@ struct EditorActions
     bool spawnOneWayPlatform = false;
     bool toggleSelectedOneWay = false;
     bool conveyorSpeedChanged = false;
+
+    bool toggleRecord = false;
+    bool scrubReplay = false;
+    bool toggleReplayPlay = false;
+    bool exitReplay = false;
 };
 
 class EditorUI
@@ -199,6 +213,7 @@ private:
     bool mouseJustPressed = false;
     bool mouseJustReleased = false;
     int activeSliderId = 0;
+    SDL_Rect replayBarRect{ 0, 0, 0, 0 };
 
     PendingTooltip activeTooltip;
 
@@ -323,6 +338,7 @@ private:
         const PhysicsWorld::StepStats& stats,
         float linearKE,
         float angularKE,
+        const std::vector<TelemetrySample>& telemetry,
         int sx,
         int sy,
         int sw
@@ -358,6 +374,7 @@ public:
         const PhysicsWorld::StepStats& stats,
         float linearKE,
         float angularKE,
+        const std::vector<TelemetrySample>& telemetry,
         std::size_t bodyCount,
         std::size_t softBodyCount,
         float fps

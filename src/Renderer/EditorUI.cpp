@@ -166,6 +166,10 @@ bool EditorUI::isPointerOverUI(int x, int y) const
     {
         return true;
     }
+    if (replayBarRect.w > 0 && isInside(replayBarRect, x, y))
+    {
+        return true;
+    }
     return !sidebarCollapsed && x < kSidePanelWidth;
 }
 
@@ -1245,6 +1249,7 @@ void EditorUI::renderInspectTab(
     const PhysicsWorld::StepStats& stats,
     float linearKE,
     float angularKE,
+    const std::vector<TelemetrySample>& telemetry,
     int sx,
     int sy,
     int sw
@@ -1455,6 +1460,67 @@ void EditorUI::renderInspectTab(
     textRenderer.drawText(sx, sy, "Contacts:   " + std::to_string(stats.activeContactCount) + " (Warm " + std::to_string(stats.warmStartedContactCount) + ")", SDL_Color{ 175, 190, 212, 255 }, TextStyle::Mono);
     sy += 18;
     textRenderer.drawText(sx, sy, "Max Pen:    " + fmtFloat(stats.maxPenetration, 4) + " m", SDL_Color{ 175, 190, 212, 255 }, TextStyle::Mono);
+    sy += 24;
+
+    // Live Oscilloscope Energy Graph (fits cleanly above footer strip)
+    const int graphH = 82;
+    const int maxBottom = windowHeight - 48;
+    if (sy + graphH <= maxBottom)
+    {
+        const SDL_Rect box{ sx, sy, sw, graphH };
+        SDL_SetRenderDrawColor(sdl, 14, 17, 24, 255);
+        SDL_RenderFillRect(sdl, &box);
+        SDL_SetRenderDrawColor(sdl, 40, 48, 64, 255);
+        SDL_RenderDrawRect(sdl, &box);
+
+        // Subtle mid horizontal reference gridline
+        SDL_SetRenderDrawColor(sdl, 28, 34, 46, 255);
+        SDL_RenderDrawLine(sdl, box.x + 2, box.y + box.h / 2, box.x + box.w - 2, box.y + box.h / 2);
+
+        float maxEnergy = 1.0f;
+        for (const TelemetrySample& smp : telemetry)
+        {
+            const float ke = smp.linearKE + smp.angularKE;
+            maxEnergy = std::max({ maxEnergy, ke, smp.totalEnergy });
+        }
+
+        textRenderer.drawText(box.x + 6, box.y + 4, "KE (cyan)  E (amber)", SDL_Color{ 148, 166, 190, 255 }, TextStyle::Small);
+        const std::string peakTag = fmtFloat(maxEnergy, 0) + "J";
+        const int peakW = textRenderer.measureWidth(peakTag, TextStyle::Small);
+        textRenderer.drawText(box.x + box.w - peakW - 6, box.y + 4, peakTag, SDL_Color{ 130, 148, 174, 255 }, TextStyle::Small);
+
+        if (telemetry.size() >= 2)
+        {
+            const int plotX0 = box.x + 4;
+            const int plotY0 = box.y + 20;
+            const int plotW = box.w - 8;
+            const int plotH = box.h - 24;
+            const float invRange = 1.0f / std::max(1.0f, maxEnergy);
+            const std::size_t n = telemetry.size();
+
+            auto mapY = [&](float val) -> int
+            {
+                const float norm = std::clamp(val * invRange, 0.0f, 1.0f);
+                return plotY0 + plotH - static_cast<int>(norm * static_cast<float>(plotH));
+            };
+
+            for (std::size_t i = 1; i < n; ++i)
+            {
+                const int x0 = plotX0 + static_cast<int>((static_cast<float>(i - 1) / static_cast<float>(n - 1)) * plotW);
+                const int x1 = plotX0 + static_cast<int>((static_cast<float>(i) / static_cast<float>(n - 1)) * plotW);
+
+                // Total mechanical energy trace (amber)
+                SDL_SetRenderDrawColor(sdl, 235, 165, 55, 220);
+                SDL_RenderDrawLine(sdl, x0, mapY(telemetry[i - 1].totalEnergy), x1, mapY(telemetry[i].totalEnergy));
+
+                // Kinetic energy trace (bright cyan)
+                const float ke0 = telemetry[i - 1].linearKE + telemetry[i - 1].angularKE;
+                const float ke1 = telemetry[i].linearKE + telemetry[i].angularKE;
+                SDL_SetRenderDrawColor(sdl, 85, 210, 255, 255);
+                SDL_RenderDrawLine(sdl, x0, mapY(ke0), x1, mapY(ke1));
+            }
+        }
+    }
 }
 
 EditorActions EditorUI::render(
@@ -1469,6 +1535,7 @@ EditorActions EditorUI::render(
     const PhysicsWorld::StepStats& stats,
     float linearKE,
     float angularKE,
+    const std::vector<TelemetrySample>& telemetry,
     std::size_t bodyCount,
     std::size_t softBodyCount,
     float fps
@@ -1478,6 +1545,7 @@ EditorActions EditorUI::render(
     windowHeight = std::max(600, winHeight);
     sidebarCollapsed = state.sidebarCollapsed;
     activeTooltip = PendingTooltip{};
+    replayBarRect = SDL_Rect{ 0, 0, 0, 0 };
 
     EditorActions actions;
     const SDL_Color blue{ 46, 124, 246, 255 };
@@ -1641,6 +1709,22 @@ EditorActions EditorUI::render(
             actions.loadSceneFile = true;
         }
         x += 50;
+
+        if (x + 48 < fullBtnX)
+        {
+            if (drawPillButton(
+                    sdl,
+                    SDL_Rect{ x, topY, 44, topH },
+                    state.isRecordingReplay ? "Stop" : "Rec",
+                    state.isRecordingReplay,
+                    SDL_Color{ 225, 65, 75, 255 },
+                    true
+                ))
+            {
+                actions.toggleRecord = true;
+            }
+            x += 48;
+        }
     }
 
     if (fullBtnX > x + 6)
@@ -1697,6 +1781,7 @@ EditorActions EditorUI::render(
                 stats,
                 linearKE,
                 angularKE,
+                telemetry,
                 sx,
                 sy,
                 sw
@@ -1724,6 +1809,100 @@ EditorActions EditorUI::render(
             " | " + std::to_string(stats.activeContactCount) + "C | " +
             fmtFloat(state.cameraZoom * 100.0f, 0) + "%";
         textRenderer.drawText(14, footerY + 13, statsLine, SDL_Color{ 148, 166, 190, 255 }, TextStyle::Mono);
+    }
+
+    // ---------------------------------------------------------------------
+    // 3. FLOATING CANVAS REPLAY TRANSPORT & TIMELINE SCRUBBER
+    // ---------------------------------------------------------------------
+    if (state.isRecordingReplay || state.replayFrameCount > 1)
+    {
+        const SDL_Rect canvas = getCanvasRect(windowWidth, windowHeight, state.sidebarCollapsed);
+        const int barW = std::min(canvas.w - 32, 620);
+        const int barH = 34;
+        const int barX = canvas.x + (canvas.w - barW) / 2;
+        const int barY = windowHeight - barH - 12;
+        replayBarRect = SDL_Rect{ barX, barY, barW, barH };
+
+        SDL_SetRenderDrawColor(sdl, 20, 24, 33, 236);
+        SDL_RenderFillRect(sdl, &replayBarRect);
+        SDL_SetRenderDrawColor(sdl, state.isRecordingReplay ? 225 : 64, state.isRecordingReplay ? 75 : 112, state.isRecordingReplay ? 85 : 196, 245);
+        SDL_RenderDrawRect(sdl, &replayBarRect);
+
+        int rx = barX + 8;
+        const int ry = barY + 5;
+        const SDL_Color crimson{ 225, 65, 75, 255 };
+        if (drawPillButton(sdl, SDL_Rect{ rx, ry, 54, 24 }, state.isRecordingReplay ? "Stop" : "Rec", state.isRecordingReplay, crimson, true))
+        {
+            actions.toggleRecord = true;
+        }
+        rx += 60;
+
+        if (state.isRecordingReplay)
+        {
+            const std::string recLabel =
+                "REC  Frame " + std::to_string(state.replayFrameCount) +
+                " / " + std::to_string(SimulationRecorder::kMaxReplayFrames) +
+                "  (" + fmtFloat(state.replayCurrentTime, 2) + "s)";
+            textRenderer.drawText(rx + 4, barY + 9, recLabel, SDL_Color{ 255, 155, 165, 255 }, TextStyle::Mono);
+        }
+        else if (state.replayFrameCount > 1)
+        {
+            if (drawPillButton(sdl, SDL_Rect{ rx, ry, 52, 24 }, state.replayPlaying ? "Pause" : "Play", state.replayPlaying, state.replayPlaying ? amber : green, true))
+            {
+                actions.toggleReplayPlay = true;
+            }
+            rx += 58;
+
+            const std::string timeTag =
+                std::to_string(state.replayCursor + 1) + "/" +
+                std::to_string(state.replayFrameCount) + " (" +
+                fmtFloat(state.replayCurrentTime, 2) + "s)";
+            const int tagW = textRenderer.measureWidth(timeTag, TextStyle::Mono);
+            const int exitW = 46;
+            const int trackX = rx + 4;
+            const int trackW = std::max(60, (barX + barW - exitW - tagW - 22) - trackX);
+            const SDL_Rect trackRect{ trackX, barY + 14, trackW, 6 };
+            const SDL_Rect scrubHit{ trackX - 4, barY + 4, trackW + 8, 26 };
+
+            SDL_SetRenderDrawColor(sdl, 40, 48, 64, 255);
+            SDL_RenderFillRect(sdl, &trackRect);
+
+            const std::size_t maxIdx = state.replayFrameCount - 1;
+            const float norm = (maxIdx > 0)
+                ? (static_cast<float>(state.replayCursor) / static_cast<float>(maxIdx))
+                : 0.0f;
+            const int fillW = static_cast<int>(norm * static_cast<float>(trackW));
+            const SDL_Rect fillRect{ trackX, barY + 14, fillW, 6 };
+            SDL_SetRenderDrawColor(sdl, 72, 168, 255, 240);
+            SDL_RenderFillRect(sdl, &fillRect);
+
+            const SDL_Rect thumb{ std::clamp(trackX + fillW - 5, trackX, trackX + trackW - 10), barY + 10, 10, 14 };
+            SDL_SetRenderDrawColor(sdl, 235, 245, 255, 255);
+            SDL_RenderFillRect(sdl, &thumb);
+
+            if (mouseJustPressed && activeSliderId == 0 && isInside(scrubHit, mouseX, mouseY))
+            {
+                activeSliderId = 900;
+            }
+            if (activeSliderId == 900 && mouseDown && trackW > 0)
+            {
+                const float t = std::clamp(static_cast<float>(mouseX - trackX) / static_cast<float>(trackW), 0.0f, 1.0f);
+                const std::size_t nextCursor = static_cast<std::size_t>(std::round(t * static_cast<float>(maxIdx)));
+                if (nextCursor != state.replayCursor || !state.isReplaying)
+                {
+                    state.replayCursor = nextCursor;
+                    actions.scrubReplay = true;
+                }
+            }
+
+            const int tagX = trackX + trackW + 10;
+            textRenderer.drawText(tagX, barY + 10, timeTag, SDL_Color{ 185, 204, 228, 255 }, TextStyle::Mono);
+
+            if (drawPillButton(sdl, SDL_Rect{ barX + barW - exitW - 8, ry, exitW, 24 }, "Exit", false, crimson, true))
+            {
+                actions.exitReplay = true;
+            }
+        }
     }
 
     // Draw floating tooltip popover cleanly on top of everything

@@ -8,6 +8,7 @@
 
 #include "Physics/PhysicsWorld.h"
 #include "Physics/SceneSerializer.h"
+#include "Physics/SimulationRecorder.h"
 
 bool nearlyEqual(float a, float b)
 {
@@ -2302,6 +2303,49 @@ int main()
         assert(nearlyEqual(lPiece.getPosition().x, dstData.bodies[4].getPosition().x));
         assert(nearlyEqual(lPiece.getRotation(), dstData.bodies[4].getRotation()));
         std::remove("test_scene_roundtrip.json");
+    }
+
+    // Test 57: SimulationRecorder Telemetry Energy Tracking & Replay Timeline Scrubbing
+    {
+        PhysicsWorld recWorld;
+        recWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody ball(1.0f, Vector2(0.0f, 2.0f), 0.4f);
+        recWorld.addBody(&ball);
+
+        SimulationRecorder recorder;
+        recorder.startRecording(recWorld);
+
+        float simTime = 0.0f;
+        constexpr float kDt = 1.0f / 60.0f;
+        for (int step = 0; step < 60; ++step)
+        {
+            recWorld.update(kDt);
+            simTime += kDt;
+            recorder.pushTelemetry(recWorld, simTime, Vector2(0.0f, 12.0f));
+            recorder.captureFrame(recWorld, simTime);
+        }
+        recorder.stopRecording();
+
+        assert(recorder.getTelemetry().size() == 60);
+        assert(recorder.getFrameCount() == 61);
+
+        const TelemetrySample& firstSample = recorder.getTelemetry().front();
+        const TelemetrySample& lastSample = recorder.getTelemetry().back();
+        assert(lastSample.linearKE > firstSample.linearKE + 40.0f);
+        assert(lastSample.potentialEnergy < firstSample.potentialEnergy - 40.0f);
+        assert(std::fabs(lastSample.totalEnergy - 98.0f) < 2.5f);
+
+        const Vector2 finalPos = ball.getPosition();
+
+        // Scrub back to t = 0 and verify exact initial coordinates
+        assert(recorder.applyFrameToWorld(0, recWorld));
+        assert(nearlyEqual(ball.getPosition().y, 2.0f));
+        assert(nearlyEqual(ball.getVelocity().y, 0.0f));
+
+        // Scrub forward to end of replay and verify exact match
+        assert(recorder.applyFrameToWorld(60, recWorld));
+        assert(nearlyEqual(ball.getPosition().y, finalPos.y));
     }
 
     std::cout << "All extended PhysicsWorld tests passed!\n";
