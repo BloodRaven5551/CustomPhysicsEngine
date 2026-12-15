@@ -106,6 +106,14 @@ public:
     void drawGearJoint(const GearJoint& joint) const;
     void drawWheelJoint(const WheelJoint& joint) const;
     void drawSoftBody(const SoftBody& softBody) const;
+    void drawFluidVolume(
+        const PhysicsWorld::FluidVolume& volume,
+        float animTimeSeconds = 0.0f
+    ) const;
+    void drawThruster(
+        const PhysicsWorld::BodyThruster& thruster,
+        float animTimeSeconds = 0.0f
+    ) const;
     void drawContactGizmos(
         const std::vector<PhysicsWorld::ContactDebugInfo>& contacts
     ) const;

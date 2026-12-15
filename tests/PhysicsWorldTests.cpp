@@ -2033,6 +2033,135 @@ int main()
         assert(std::fabs(crate.getVelocity().x - 3.5f) < 0.08f);
     }
 
+    // Test 52: Archimedes Buoyancy Equilibrium, Center-of-Buoyancy Righting Torque & Sinking
+    {
+        PhysicsWorld fluidWorld;
+        fluidWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PhysicsWorld::FluidVolume water{
+            WorldAABB{ Vector2(-10.0f, 5.0f), Vector2(10.0f, 15.0f) },
+            2.0f,
+            4.5f,
+            3.5f,
+            Vector2(0.0f, 0.0f),
+            true
+        };
+        fluidWorld.addFluidVolume(&water);
+
+        // Floating plank: Area = 2.0 m^2, mass = 2.0 kg (density = 1.0 = 50% of fluid density 2.0).
+        // Dropped tilted at 0.40 rad -> center of buoyancy levels it flat at y = 5.0 m!
+        RigidBody plank(2.0f, Vector2(-3.0f, 4.9f), OBBCollider(1.0f, 0.5f), 0.40f, 0.0f);
+        // Heavy iron block: Area = 1.0 m^2, mass = 4.0 kg (density = 4.0 > 2.0) sinks deep!
+        RigidBody anchor(4.0f, Vector2(3.0f, 5.1f), OBBCollider(0.5f, 0.5f), 0.0f, 0.0f);
+
+        fluidWorld.addBody(&plank);
+        fluidWorld.addBody(&anchor);
+
+        for (int step = 0; step < 360; ++step)
+        {
+            fluidWorld.update(1.0f / 60.0f);
+        }
+
+        assert(std::fabs(plank.getPosition().y - 5.0f) < 0.08f);
+        assert(std::fabs(plank.getRotation()) < 0.05f);
+        assert(anchor.getPosition().y > 8.5f);
+    }
+
+    // Test 53: Wind Tunnel Flow & Aerodynamic Drag (enableBuoyancy = false)
+    {
+        PhysicsWorld windWorld;
+        windWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        PhysicsWorld::FluidVolume wind{
+            WorldAABB{ Vector2(-2.0f, -2.0f), Vector2(20.0f, 6.0f) },
+            0.0f,
+            4.0f,
+            1.0f,
+            Vector2(6.0f, 0.0f),
+            false
+        };
+        windWorld.addFluidVolume(&wind);
+
+        RigidBody glider(1.0f, Vector2(0.0f, 2.0f), 0.5f);
+        windWorld.addBody(&glider);
+
+        for (int step = 0; step < 180; ++step)
+        {
+            windWorld.update(1.0f / 60.0f);
+        }
+
+        assert(glider.getPosition().x > 5.0f);
+        assert(std::fabs(glider.getVelocity().x - 6.0f) < 0.05f);
+        assert(std::fabs(glider.getVelocity().y) < 1e-4f);
+    }
+
+    // Test 54: Local-Frame BodyThruster & Gimbal Off-Center Torque
+    {
+        PhysicsWorld thrustWorld;
+        thrustWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        constexpr float kPiOver4 = 0.78539816f;
+        RigidBody alignedRocket(2.0f, Vector2(0.0f, 0.0f), CapsuleCollider(0.25f, 0.5f), kPiOver4);
+        PhysicsWorld::BodyThruster mainEngine{
+            &alignedRocket,
+            Vector2(0.0f, 0.0f),
+            Vector2(1.0f, 0.0f),
+            20.0f,
+            true
+        };
+
+        RigidBody gimbalRocket(2.0f, Vector2(5.0f, 0.0f), OBBCollider(0.6f, 0.3f), 0.0f);
+        PhysicsWorld::BodyThruster gimbalEngine{
+            &gimbalRocket,
+            Vector2(-0.5f, 0.25f),
+            Vector2(1.0f, 0.0f),
+            12.0f,
+            true
+        };
+
+        thrustWorld.addBody(&alignedRocket);
+        thrustWorld.addBody(&gimbalRocket);
+        thrustWorld.addThruster(&mainEngine);
+        thrustWorld.addThruster(&gimbalEngine);
+
+        for (int step = 0; step < 30; ++step)
+        {
+            thrustWorld.update(1.0f / 60.0f);
+        }
+
+        // Acceleration = F/m = 10 m/s^2 for 0.5s -> speed = 5.0 m/s along 45 deg, zero rotation.
+        assert(std::fabs(alignedRocket.getVelocity().x - alignedRocket.getVelocity().y) < 0.05f);
+        assert(std::fabs(alignedRocket.getVelocity().magnitude() - 5.0f) < 0.1f);
+        assert(std::fabs(alignedRocket.getAngularVelocity()) < 1e-4f);
+
+        // Off-center thruster applies torque (r_y * F_x != 0) producing measurable angular spin.
+        assert(std::fabs(gimbalRocket.getAngularVelocity()) > 1.0f);
+    }
+
+    // Test 55: BVH-Accelerated applyExplosion Shockwave Falloff & Static Filtering
+    {
+        PhysicsWorld blastWorld;
+        blastWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        RigidBody nearBody(1.0f, Vector2(1.0f, 0.0f), 0.4f);
+        RigidBody midBody(1.0f, Vector2(3.5f, 0.0f), 0.4f);
+        RigidBody farOutside(1.0f, Vector2(8.0f, 0.0f), 0.4f);
+        RigidBody staticWall(0.0f, Vector2(0.0f, 2.0f), OBBCollider(1.0f, 0.2f), 0.0f);
+
+        blastWorld.addBody(&nearBody);
+        blastWorld.addBody(&midBody);
+        blastWorld.addBody(&farOutside);
+        blastWorld.addBody(&staticWall);
+
+        const std::size_t hitCount =
+            blastWorld.applyExplosion(Vector2(0.0f, 0.0f), 5.0f, 30.0f, 0.2f);
+        assert(hitCount == 2);
+        assert(nearBody.getVelocity().x > midBody.getVelocity().x);
+        assert(midBody.getVelocity().x > 0.0f);
+        assert(std::fabs(farOutside.getVelocity().magnitude()) < 1e-6f);
+        assert(std::fabs(staticWall.getVelocity().magnitude()) < 1e-6f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

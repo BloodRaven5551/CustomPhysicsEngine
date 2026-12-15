@@ -135,6 +135,32 @@ public:
     using PreSolveCallback =
         std::function<void(const Contact& contact, ContactModification& modification)>;
 
+    /**
+     * @brief Axis-aligned fluid or wind zone applying Archimedes buoyancy,
+     *        hydrodynamic/aerodynamic drag, and ambient flow velocity.
+     */
+    struct FluidVolume
+    {
+        WorldAABB bounds;
+        float density = 2.0f;
+        float linearDrag = 2.5f;
+        float angularDrag = 1.5f;
+        Vector2 flowVelocity = Vector2(0.0f, 0.0f);
+        bool enableBuoyancy = true;
+    };
+
+    /**
+     * @brief Directional rocket thruster attached in a body's local coordinate frame.
+     */
+    struct BodyThruster
+    {
+        RigidBody* body = nullptr;
+        Vector2 localPoint = Vector2(0.0f, 0.0f);
+        Vector2 localDirection = Vector2(0.0f, -1.0f);
+        float thrustForce = 25.0f;
+        bool enabled = true;
+    };
+
 private:
     StepStats lastStepStats;
     std::vector<ContactDebugInfo> lastContactDebugInfo;
@@ -146,10 +172,13 @@ private:
     std::vector<CollisionEvent> collisionEndEvents;
     CollisionCallback collisionCallback;
     PreSolveCallback preSolveCallback;
+    std::vector<FluidVolume*> fluidVolumes;
+    std::vector<BodyThruster*> thrusters;
     mutable DynamicAABBTree broadPhaseTree;
     mutable std::unordered_map<RigidBody*, int> bodyProxies;
 
     void syncSpatialProxies(float velocityLeadTime = 0.0f) const;
+    void applyFluidsAndThrusters(float deltaTime);
 
     void applyRollingResistance(
         RigidBody& body,
@@ -175,6 +204,20 @@ public:
     void addWheelJoint(WheelJoint* joint);
     void addSoftBody(SoftBody* softBody);
     void removeSoftBody(SoftBody* softBody);
+    void addFluidVolume(FluidVolume* volume);
+    void removeFluidVolume(FluidVolume* volume);
+    void clearFluidVolumes();
+    const std::vector<FluidVolume*>& getFluidVolumes() const;
+    void addThruster(BodyThruster* thruster);
+    void removeThruster(BodyThruster* thruster);
+    void clearThrusters();
+    const std::vector<BodyThruster*>& getThrusters() const;
+    std::size_t applyExplosion(
+        const Vector2& center,
+        float radius,
+        float peakImpulse,
+        float angularScatter = 0.2f
+    );
 
     const std::vector<DistanceJoint*>& getDistanceJoints() const;
     const std::vector<RevoluteJoint*>& getRevoluteJoints() const;

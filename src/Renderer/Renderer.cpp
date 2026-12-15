@@ -181,7 +181,7 @@ void Renderer::drawPlane(const PlaneCollider& plane, SDL_Color color) const
     const Vector2 anchor = normal * plane.getDistance();
     const Vector2 tangent(-normal.y, normal.x);
 
-    const float halfSpanMeters = 60.0f;
+    const float halfSpanMeters = std::max(120.0f, 3000.0f / pixelsPerUnit);
     const Vector2 p0 = worldToScreen(anchor - tangent * halfSpanMeters);
     const Vector2 p1 = worldToScreen(anchor + tangent * halfSpanMeters);
 
@@ -1012,6 +1012,149 @@ void Renderer::drawSoftBody(const SoftBody& softBody) const
             : SDL_Color{ 255, 210, 140, 255 };
         drawFilledCircle(p.position, std::max(p.radius, 0.045f), nodeColor);
     }
+}
+
+void Renderer::drawFluidVolume(
+    const PhysicsWorld::FluidVolume& volume,
+    float animTimeSeconds
+) const
+{
+    const Vector2 sMin = worldToScreen(volume.bounds.min);
+    const Vector2 sMax = worldToScreen(volume.bounds.max);
+    const SDL_Rect rect{
+        static_cast<int>(std::floor(sMin.x)),
+        static_cast<int>(std::floor(sMin.y)),
+        std::max(2, static_cast<int>(std::ceil(sMax.x - sMin.x))),
+        std::max(2, static_cast<int>(std::ceil(sMax.y - sMin.y)))
+    };
+
+    if (volume.enableBuoyancy)
+    {
+        SDL_SetRenderDrawColor(sdlRenderer, 36, 138, 215, 62);
+    }
+    else
+    {
+        SDL_SetRenderDrawColor(sdlRenderer, 140, 185, 235, 36);
+    }
+    SDL_RenderFillRect(sdlRenderer, &rect);
+
+    const SDL_Color borderCol = volume.enableBuoyancy
+        ? SDL_Color{ 85, 200, 255, 210 }
+        : SDL_Color{ 165, 210, 255, 145 };
+    SDL_SetRenderDrawColor(sdlRenderer, borderCol.r, borderCol.g, borderCol.b, borderCol.a);
+    SDL_RenderDrawRect(sdlRenderer, &rect);
+
+    if (volume.enableBuoyancy)
+    {
+        // Subtle animated top wave meniscus across the water surface.
+        const int segments = 24;
+        const float widthM = volume.bounds.max.x - volume.bounds.min.x;
+        SDL_SetRenderDrawColor(sdlRenderer, 145, 230, 255, 220);
+        for (int i = 0; i < segments; ++i)
+        {
+            const float x0 = volume.bounds.min.x + widthM * (static_cast<float>(i) / segments);
+            const float x1 = volume.bounds.min.x + widthM * (static_cast<float>(i + 1) / segments);
+            const float y0 = volume.bounds.min.y +
+                0.03f * std::sin(x0 * 2.2f + animTimeSeconds * 3.5f);
+            const float y1 = volume.bounds.min.y +
+                0.03f * std::sin(x1 * 2.2f + animTimeSeconds * 3.5f);
+            const Vector2 p0 = worldToScreen(Vector2(x0, y0));
+            const Vector2 p1 = worldToScreen(Vector2(x1, y1));
+            SDL_RenderDrawLine(
+                sdlRenderer,
+                static_cast<int>(p0.x),
+                static_cast<int>(p0.y),
+                static_cast<int>(p1.x),
+                static_cast<int>(p1.y)
+            );
+        }
+    }
+
+    const float flowMag = volume.flowVelocity.magnitude();
+    if (flowMag > 0.1f)
+    {
+        const Vector2 dir = volume.flowVelocity / flowMag;
+        const Vector2 perp(-dir.y, dir.x);
+        const float midY = 0.5f * (volume.bounds.min.y + volume.bounds.max.y);
+        const float minX = volume.bounds.min.x + 0.8f;
+        const float maxX = volume.bounds.max.x - 0.8f;
+        const float stepX = 1.8f;
+        const float shift = std::fmod(animTimeSeconds * 1.4f, stepX);
+
+        SDL_SetRenderDrawColor(sdlRenderer, 180, 235, 255, 165);
+        for (float wx = minX + shift; wx <= maxX; wx += stepX)
+        {
+            const Vector2 base(wx, midY);
+            const Vector2 tip = base + dir * 0.55f;
+            const Vector2 h1 = tip - dir * 0.16f + perp * 0.10f;
+            const Vector2 h2 = tip - dir * 0.16f - perp * 0.10f;
+            const Vector2 sB = worldToScreen(base);
+            const Vector2 sT = worldToScreen(tip);
+            const Vector2 s1 = worldToScreen(h1);
+            const Vector2 s2 = worldToScreen(h2);
+            SDL_RenderDrawLine(sdlRenderer, static_cast<int>(sB.x), static_cast<int>(sB.y), static_cast<int>(sT.x), static_cast<int>(sT.y));
+            SDL_RenderDrawLine(sdlRenderer, static_cast<int>(sT.x), static_cast<int>(sT.y), static_cast<int>(s1.x), static_cast<int>(s1.y));
+            SDL_RenderDrawLine(sdlRenderer, static_cast<int>(sT.x), static_cast<int>(sT.y), static_cast<int>(s2.x), static_cast<int>(s2.y));
+        }
+    }
+}
+
+void Renderer::drawThruster(
+    const PhysicsWorld::BodyThruster& thruster,
+    float animTimeSeconds
+) const
+{
+    if (thruster.body == nullptr)
+    {
+        return;
+    }
+
+    const Vector2 mount = thruster.body->getWorldPoint(thruster.localPoint);
+    Vector2 dir = thruster.body->getWorldVector(thruster.localDirection);
+    if (dir.squaredMagnitude() <= 1e-6f)
+    {
+        dir = Vector2(0.0f, -1.0f);
+    }
+    else
+    {
+        dir = dir.normalized();
+    }
+
+    // Small nozzle bracket attached to body.
+    drawFilledCircle(mount, 0.09f, SDL_Color{ 220, 230, 242, 255 });
+    if (!thruster.enabled || thruster.thrustForce <= 0.0f)
+    {
+        return;
+    }
+
+    // Exhaust plume shoots opposite thrust direction.
+    const Vector2 exhaustDir = dir * -1.0f;
+    const Vector2 perp(-exhaustDir.y, exhaustDir.x);
+    const float flicker =
+        0.88f + 0.18f * std::sin(animTimeSeconds * 36.0f + mount.x * 3.0f);
+    const float flameLen =
+        (0.45f + std::min(thruster.thrustForce * 0.018f, 0.95f)) * flicker;
+
+    const Vector2 tip = mount + exhaustDir * flameLen;
+    const Vector2 sideA = mount + perp * 0.12f;
+    const Vector2 sideB = mount - perp * 0.12f;
+
+    const std::array<SDL_Vertex, 3> outerFlame{{
+        { SDL_FPoint{ worldToScreen(sideA).x, worldToScreen(sideA).y }, SDL_Color{ 255, 130, 35, 225 }, SDL_FPoint{ 0.0f, 0.0f } },
+        { SDL_FPoint{ worldToScreen(sideB).x, worldToScreen(sideB).y }, SDL_Color{ 255, 130, 35, 225 }, SDL_FPoint{ 0.0f, 0.0f } },
+        { SDL_FPoint{ worldToScreen(tip).x, worldToScreen(tip).y },     SDL_Color{ 255, 215, 70, 60 },  SDL_FPoint{ 0.0f, 0.0f } }
+    }};
+    SDL_RenderGeometry(
+        sdlRenderer,
+        nullptr,
+        outerFlame.data(),
+        static_cast<int>(outerFlame.size()),
+        nullptr,
+        0
+    );
+
+    const Vector2 innerTip = mount + exhaustDir * (flameLen * 0.55f);
+    drawLineWorld(mount, innerTip, SDL_Color{ 255, 248, 195, 240 });
 }
 
 void Renderer::drawContactGizmos(

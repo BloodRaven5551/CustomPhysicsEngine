@@ -327,6 +327,14 @@ void PhysicsWorld::removeBody(RigidBody* body)
         bodyProxies.erase(proxyIt);
     }
 
+    std::erase_if(
+        thrusters,
+        [body](const BodyThruster* thruster)
+        {
+            return thruster == nullptr || thruster->body == body;
+        }
+    );
+
     std::erase(bodies, body);
 }
 
@@ -465,6 +473,119 @@ void PhysicsWorld::removeSoftBody(SoftBody* softBody)
     }
 }
 
+void PhysicsWorld::addFluidVolume(FluidVolume* volume)
+{
+    if (volume != nullptr)
+    {
+        fluidVolumes.push_back(volume);
+    }
+}
+
+void PhysicsWorld::removeFluidVolume(FluidVolume* volume)
+{
+    if (volume != nullptr)
+    {
+        std::erase(fluidVolumes, volume);
+    }
+}
+
+void PhysicsWorld::clearFluidVolumes()
+{
+    fluidVolumes.clear();
+}
+
+const std::vector<PhysicsWorld::FluidVolume*>& PhysicsWorld::getFluidVolumes() const
+{
+    return fluidVolumes;
+}
+
+void PhysicsWorld::addThruster(BodyThruster* thruster)
+{
+    if (thruster != nullptr)
+    {
+        thrusters.push_back(thruster);
+    }
+}
+
+void PhysicsWorld::removeThruster(BodyThruster* thruster)
+{
+    if (thruster != nullptr)
+    {
+        std::erase(thrusters, thruster);
+    }
+}
+
+void PhysicsWorld::clearThrusters()
+{
+    thrusters.clear();
+}
+
+const std::vector<PhysicsWorld::BodyThruster*>& PhysicsWorld::getThrusters() const
+{
+    return thrusters;
+}
+
+std::size_t PhysicsWorld::applyExplosion(
+    const Vector2& center,
+    float radius,
+    float peakImpulse,
+    float angularScatter
+)
+{
+    if (radius <= 1e-4f || std::fabs(peakImpulse) <= 1e-6f)
+    {
+        return 0;
+    }
+
+    syncSpatialProxies(0.0f);
+
+    const WorldAABB blastAABB{
+        Vector2(center.x - radius, center.y - radius),
+        Vector2(center.x + radius, center.y + radius)
+    };
+    const float radiusSq = radius * radius;
+    std::size_t affected = 0;
+
+    broadPhaseTree.query(
+        blastAABB,
+        [&](int proxyId)
+        {
+            RigidBody* body =
+                static_cast<RigidBody*>(broadPhaseTree.getUserData(proxyId));
+            if (body == nullptr || body->getInverseMass() == 0.0f || body->isSensor())
+            {
+                return true;
+            }
+
+            Vector2 delta = body->getPosition() - center;
+            const float distSq = delta.squaredMagnitude();
+            if (distSq > radiusSq)
+            {
+                return true;
+            }
+
+            const float dist = std::sqrt(distSq);
+            const Vector2 dir = (dist > 1e-4f) ? (delta / dist) : Vector2(0.0f, -1.0f);
+            const float falloff = 1.0f - (dist / radius);
+            const Vector2 impulse = dir * (peakImpulse * falloff);
+
+            body->setAwake(true);
+
+            // Offset application point slightly along the blast normal's perpendicular
+            // so explosions naturally induce realistic tumbling debris spin.
+            const Vector2 tangent(-dir.y, dir.x);
+            const Vector2 hitPoint =
+                body->getPosition() +
+                tangent * (angularScatter * std::min(radius, 0.35f));
+            body->applyImpulseAtPoint(impulse, hitPoint);
+            ++affected;
+            return true;
+        }
+    );
+
+    return affected;
+}
+
 const std::vector<DistanceJoint*>& PhysicsWorld::getDistanceJoints() const
 {
     return distanceJoints;
@@ -578,8 +699,467 @@ void PhysicsWorld::applyRollingResistance(
     body.applyForce(resistance);
 }
 
+namespace
+{
+    constexpr float kPiFloat = 3.14159265358979323846f;
+
+    struct SubmergedRegion
+    {
+        float submergedArea = 0.0f;
+        float totalArea = 0.0f;
+        Vector2 centroid;
+    };
+
+    SubmergedRegion computePolygonAreaAndCentroid(const std::vector<Vector2>& poly)
+    {
+        SubmergedRegion result;
+        if (poly.size() < 3)
+        {
+            return result;
+        }
+
+        float signedTwiceArea = 0.0f;
+        Vector2 centroidSum(0.0f, 0.0f);
+
+        for (std::size_t i = 0; i < poly.size(); ++i)
+        {
+            const Vector2& p0 = poly[i];
+            const Vector2& p1 = poly[(i + 1) % poly.size()];
+            const float cross = p0.x * p1.y - p1.x * p0.y;
+            signedTwiceArea += cross;
+            centroidSum += (p0 + p1) * cross;
+        }
+
+        if (std::fabs(signedTwiceArea) < 1e-7f)
+        {
+            return result;
+        }
+
+        result.submergedArea = 0.5f * std::fabs(signedTwiceArea);
+        result.centroid = centroidSum / (3.0f * signedTwiceArea);
+        return result;
+    }
+
+    template <typename InsideFn, typename IntersectFn>
+    std::vector<Vector2> clipPolygonEdge(
+        const std::vector<Vector2>& poly,
+        InsideFn&& isInside,
+        IntersectFn&& intersect
+    )
+    {
+        std::vector<Vector2> out;
+        if (poly.empty())
+        {
+            return out;
+        }
+
+        Vector2 prev = poly.back();
+        bool prevIn = isInside(prev);
+        for (const Vector2& curr : poly)
+        {
+            const bool currIn = isInside(curr);
+            if (currIn)
+            {
+                if (!prevIn)
+                {
+                    out.push_back(intersect(prev, curr));
+                }
+                out.push_back(curr);
+            }
+            else if (prevIn)
+            {
+                out.push_back(intersect(prev, curr));
+            }
+            prev = curr;
+            prevIn = currIn;
+        }
+        return out;
+    }
+
+    SubmergedRegion clipConvexPolygonToAABB(
+        const std::vector<Vector2>& poly,
+        const WorldAABB& box
+    )
+    {
+        const SubmergedRegion full = computePolygonAreaAndCentroid(poly);
+        if (full.submergedArea <= 1e-7f)
+        {
+            return SubmergedRegion{};
+        }
+
+        std::vector<Vector2> clipped = poly;
+
+        clipped = clipPolygonEdge(
+            clipped,
+            [&box](const Vector2& p) { return p.x >= box.min.x; },
+            [&box](const Vector2& a, const Vector2& b)
+            {
+                const float dx = b.x - a.x;
+                const float t = (std::fabs(dx) > 1e-8f) ? (box.min.x - a.x) / dx : 0.0f;
+                return a + (b - a) * std::clamp(t, 0.0f, 1.0f);
+            }
+        );
+        clipped = clipPolygonEdge(
+            clipped,
+            [&box](const Vector2& p) { return p.x <= box.max.x; },
+            [&box](const Vector2& a, const Vector2& b)
+            {
+                const float dx = b.x - a.x;
+                const float t = (std::fabs(dx) > 1e-8f) ? (box.max.x - a.x) / dx : 0.0f;
+                return a + (b - a) * std::clamp(t, 0.0f, 1.0f);
+            }
+        );
+        clipped = clipPolygonEdge(
+            clipped,
+            [&box](const Vector2& p) { return p.y >= box.min.y; },
+            [&box](const Vector2& a, const Vector2& b)
+            {
+                const float dy = b.y - a.y;
+                const float t = (std::fabs(dy) > 1e-8f) ? (box.min.y - a.y) / dy : 0.0f;
+                return a + (b - a) * std::clamp(t, 0.0f, 1.0f);
+            }
+        );
+        clipped = clipPolygonEdge(
+            clipped,
+            [&box](const Vector2& p) { return p.y <= box.max.y; },
+            [&box](const Vector2& a, const Vector2& b)
+            {
+                const float dy = b.y - a.y;
+                const float t = (std::fabs(dy) > 1e-8f) ? (box.max.y - a.y) / dy : 0.0f;
+                return a + (b - a) * std::clamp(t, 0.0f, 1.0f);
+            }
+        );
+
+        SubmergedRegion result = computePolygonAreaAndCentroid(clipped);
+        result.totalArea = full.submergedArea;
+        return result;
+    }
+
+    SubmergedRegion computeCircleSubmerged(
+        const Vector2& center,
+        float radius,
+        const WorldAABB& box
+    )
+    {
+        const float fullArea = kPiFloat * radius * radius;
+        if (center.x - radius >= box.min.x &&
+            center.x + radius <= box.max.x &&
+            center.y + radius <= box.max.y)
+        {
+            const float h = std::clamp(center.y + radius - box.min.y, 0.0f, 2.0f * radius);
+            if (h <= 1e-6f)
+            {
+                return SubmergedRegion{ 0.0f, fullArea, center };
+            }
+            if (h >= 2.0f * radius - 1e-6f)
+            {
+                return SubmergedRegion{ fullArea, fullArea, center };
+            }
+
+            const float cosTheta = std::clamp(1.0f - h / radius, -1.0f, 1.0f);
+            const float theta = std::acos(cosTheta);
+            const float sinTheta = std::sin(theta);
+            const float area = radius * radius * (theta - sinTheta * cosTheta);
+            const float dy =
+                (area > 1e-6f)
+                    ? ((2.0f * radius * radius * radius * sinTheta * sinTheta * sinTheta) / (3.0f * area))
+                    : radius;
+            return SubmergedRegion{ area, fullArea, Vector2(center.x, center.y + dy) };
+        }
+
+        constexpr int kSegments = 16;
+        std::vector<Vector2> poly;
+        poly.reserve(kSegments);
+        for (int i = 0; i < kSegments; ++i)
+        {
+            const float a = (2.0f * kPiFloat * static_cast<float>(i)) / kSegments;
+            poly.emplace_back(
+                center.x + std::cos(a) * radius,
+                center.y + std::sin(a) * radius
+            );
+        }
+        SubmergedRegion approx = clipConvexPolygonToAABB(poly, box);
+        approx.totalArea = fullArea;
+        return approx;
+    }
+
+    SubmergedRegion computeCapsuleSubmerged(
+        const Vector2& center,
+        float rotation,
+        float radius,
+        float halfLength,
+        const WorldAABB& box
+    )
+    {
+        const Vector2 axis(std::cos(rotation), std::sin(rotation));
+        const Vector2 endA = center - axis * halfLength;
+        const Vector2 endB = center + axis * halfLength;
+        constexpr int kHalfSteps = 8;
+
+        std::vector<Vector2> poly;
+        poly.reserve(kHalfSteps * 2 + 2);
+        for (int i = 0; i <= kHalfSteps; ++i)
+        {
+            const float a = rotation - 0.5f * kPiFloat +
+                (kPiFloat * static_cast<float>(i)) / kHalfSteps;
+            poly.emplace_back(endB.x + std::cos(a) * radius, endB.y + std::sin(a) * radius);
+        }
+        for (int i = 0; i <= kHalfSteps; ++i)
+        {
+            const float a = rotation + 0.5f * kPiFloat +
+                (kPiFloat * static_cast<float>(i)) / kHalfSteps;
+            poly.emplace_back(endA.x + std::cos(a) * radius, endA.y + std::sin(a) * radius);
+        }
+
+        return clipConvexPolygonToAABB(poly, box);
+    }
+
+    SubmergedRegion computeBodySubmergedRegion(
+        const RigidBody& body,
+        const WorldAABB& fluidBounds
+    )
+    {
+        const Vector2 pos = body.getPosition();
+        const float rot = body.getRotation();
+
+        switch (body.getColliderType())
+        {
+        case ColliderType::Circle:
+            return computeCircleSubmerged(pos, body.getCollider().getRadius(), fluidBounds);
+
+        case ColliderType::AABB:
+        {
+            const Vector2 minP = body.getAABBCollider().getMin(pos);
+            const Vector2 maxP = body.getAABBCollider().getMax(pos);
+            return clipConvexPolygonToAABB(
+                {
+                    Vector2(minP.x, minP.y),
+                    Vector2(maxP.x, minP.y),
+                    Vector2(maxP.x, maxP.y),
+                    Vector2(minP.x, maxP.y)
+                },
+                fluidBounds
+            );
+        }
+
+        case ColliderType::OBB:
+        {
+            const auto corners = body.getOBBCollider().getVertices(pos, rot);
+            return clipConvexPolygonToAABB(
+                { corners[0], corners[1], corners[2], corners[3] },
+                fluidBounds
+            );
+        }
+
+        case ColliderType::Polygon:
+            return clipConvexPolygonToAABB(
+                body.getPolygonCollider().getWorldVertices(pos, rot),
+                fluidBounds
+            );
+
+        case ColliderType::Capsule:
+            return computeCapsuleSubmerged(
+                pos,
+                rot,
+                body.getCapsuleCollider().getRadius(),
+                body.getCapsuleCollider().getHalfLength(),
+                fluidBounds
+            );
+
+        case ColliderType::Compound:
+        {
+            float sumSubArea = 0.0f;
+            float sumTotalArea = 0.0f;
+            Vector2 weightedCentroid(0.0f, 0.0f);
+
+            for (const CompoundChildShape& child : body.getCompoundCollider().getChildren())
+            {
+                const Vector2 childPos = body.getWorldPoint(child.localPosition);
+                const float childRot = rot + child.localRotation;
+                SubmergedRegion sub;
+
+                switch (child.type)
+                {
+                case CompoundChildShape::Type::Circle:
+                    sub = computeCircleSubmerged(childPos, child.circle.getRadius(), fluidBounds);
+                    break;
+                case CompoundChildShape::Type::OBB:
+                {
+                    const auto corners = child.obb.getVertices(childPos, childRot);
+                    sub = clipConvexPolygonToAABB(
+                        { corners[0], corners[1], corners[2], corners[3] },
+                        fluidBounds
+                    );
+                    break;
+                }
+                case CompoundChildShape::Type::Polygon:
+                    sub = clipConvexPolygonToAABB(
+                        child.polygon.getWorldVertices(childPos, childRot),
+                        fluidBounds
+                    );
+                    break;
+                case CompoundChildShape::Type::Capsule:
+                    sub = computeCapsuleSubmerged(
+                        childPos,
+                        childRot,
+                        child.capsule.getRadius(),
+                        child.capsule.getHalfLength(),
+                        fluidBounds
+                    );
+                    break;
+                }
+
+                sumTotalArea += sub.totalArea;
+                if (sub.submergedArea > 1e-6f)
+                {
+                    sumSubArea += sub.submergedArea;
+                    weightedCentroid += sub.centroid * sub.submergedArea;
+                }
+            }
+
+            if (sumSubArea <= 1e-6f)
+            {
+                return SubmergedRegion{ 0.0f, sumTotalArea, pos };
+            }
+            return SubmergedRegion{ sumSubArea, sumTotalArea, weightedCentroid / sumSubArea };
+        }
+
+        case ColliderType::Chain:
+        default:
+            return SubmergedRegion{};
+        }
+    }
+}
+
+void PhysicsWorld::applyFluidsAndThrusters(float deltaTime)
+{
+    for (BodyThruster* thruster : thrusters)
+    {
+        if (thruster == nullptr ||
+            thruster->body == nullptr ||
+            !thruster->enabled ||
+            thruster->thrustForce <= 0.0f ||
+            thruster->body->getInverseMass() == 0.0f)
+        {
+            continue;
+        }
+        if (thruster->localDirection.squaredMagnitude() <= 1e-8f)
+        {
+            continue;
+        }
+
+        thruster->body->setAwake(true);
+        thruster->body->applyLocalForceAtLocalPoint(
+            thruster->localDirection.normalized() * thruster->thrustForce,
+            thruster->localPoint
+        );
+    }
+
+    if (fluidVolumes.empty())
+    {
+        return;
+    }
+
+    for (FluidVolume* volume : fluidVolumes)
+    {
+        if (volume == nullptr)
+        {
+            continue;
+        }
+
+        const bool hasFlow = volume->flowVelocity.squaredMagnitude() > 1e-6f;
+        broadPhaseTree.query(
+            volume->bounds,
+            [&](int proxyId)
+            {
+                RigidBody* body =
+                    static_cast<RigidBody*>(broadPhaseTree.getUserData(proxyId));
+                if (body == nullptr ||
+                    body->getInverseMass() == 0.0f ||
+                    body->isSensor())
+                {
+                    return true;
+                }
+
+                if (sleepingEnabled && !body->isAwake())
+                {
+                    if (!hasFlow)
+                    {
+                        return true;
+                    }
+                    body->setAwake(true);
+                }
+
+                const SubmergedRegion sub =
+                    computeBodySubmergedRegion(*body, volume->bounds);
+                if (sub.submergedArea <= 1e-6f)
+                {
+                    return true;
+                }
+
+                if (volume->enableBuoyancy && volume->density > 0.0f)
+                {
+                    const Vector2 buoyancyForce =
+                        gravity * (-volume->density * sub.submergedArea);
+                    body->applyForceAtPoint(buoyancyForce, sub.centroid);
+                }
+
+                const float subFraction =
+                    std::clamp(sub.submergedArea / std::max(sub.totalArea, 1e-4f), 0.0f, 1.0f);
+
+                if (volume->linearDrag > 0.0f)
+                {
+                    const Vector2 vSub = body->getVelocityAtWorldPoint(sub.centroid);
+                    const Vector2 vRel = vSub - volume->flowVelocity;
+                    const float relSpeed = vRel.magnitude();
+                    const float rawFactor =
+                        sub.submergedArea * volume->linearDrag * (1.0f + 0.15f * relSpeed);
+                    const float maxStableFactor =
+                        (deltaTime > 0.0f)
+                            ? (0.9f * body->getMass() / deltaTime)
+                            : rawFactor;
+                    const float dragFactor = std::min(rawFactor, maxStableFactor);
+                    body->applyForceAtPoint(vRel * (-dragFactor), sub.centroid);
+                }
+
+                if (volume->angularDrag > 0.0f &&
+                    body->getInverseMomentOfInertia() > 0.0f)
+                {
+                    const float inertia = body->getMomentOfInertia();
+                    const float rawAngFactor =
+                        subFraction * volume->angularDrag * inertia;
+                    const float maxAngFactor =
+                        (deltaTime > 0.0f)
+                            ? (0.9f * inertia / deltaTime)
+                            : rawAngFactor;
+                    body->applyTorque(
+                        -body->getAngularVelocity() * std::min(rawAngFactor, maxAngFactor)
+                    );
+                }
+
+                return true;
+            }
+        );
+    }
+}
+
 void PhysicsWorld::update(float deltaTime)
 {
+    syncSpatialProxies(0.0f);
+
+    // Wake any body with an active thruster before propagating sleep islands.
+    for (const BodyThruster* thruster : thrusters)
+    {
+        if (thruster != nullptr &&
+            thruster->body != nullptr &&
+            thruster->enabled &&
+            thruster->thrustForce > 0.0f &&
+            thruster->body->getInverseMass() > 0.0f)
+        {
+            thruster->body->setAwake(true);
+        }
+    }
+
     // Propagate wakefulness through cached contacts and active joints so bodies
     // connected to a newly woken body also wake up before integration.
     if (sleepingEnabled)
@@ -658,6 +1238,9 @@ void PhysicsWorld::update(float deltaTime)
             }
         }
     }
+
+    // Apply thrusters and fluid medium forces (Archimedes buoyancy + drag) before integration.
+    applyFluidsAndThrusters(deltaTime);
 
     // Apply gravity and rolling resistance, then integrate velocities.
     for (RigidBody* body : bodies)

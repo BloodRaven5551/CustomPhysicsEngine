@@ -1193,6 +1193,39 @@ void EditorUI::renderWorldTab(
         "Casts a continuous laser beam from top-center to your mouse, showing exact hit point and surface normal.",
         SDL_Color{ 225, 85, 85, 255 }
     );
+    sy += 28;
+
+    // 4. Fluids & Camera Navigation
+    drawSectionLabel(
+        sdl,
+        sx,
+        sy,
+        sw,
+        "FLUIDS & CAMERA",
+        "Buoyancy & Pan/Zoom",
+        "Scroll wheel zooms at cursor; Middle-drag (or Alt+Drag) pans infinitely; Home resets camera."
+    );
+    sy += 23;
+    const int thirdW = (sw - 8) / 3;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 24 }, "+ Pool", false, SDL_Color{ 36, 138, 215, 255 }, true))
+    {
+        actions.spawnWaterPool = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 24 }, "+ Wind", false, SDL_Color{ 24, 165, 148, 255 }, true))
+    {
+        actions.spawnWindTunnel = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 24 }, "Clear", false, SDL_Color{ 210, 75, 75, 255 }, true))
+    {
+        actions.clearFluids = true;
+    }
+    sy += 30;
+    drawSlider(sdl, 320, sx, sy, sw, "Camera Zoom", state.cameraZoom, 0.25f, 4.0f, "x", 2, true);
+    sy += 34;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Reset Camera View (Home)", false, blue, true))
+    {
+        actions.resetCamera = true;
+    }
 }
 
 void EditorUI::renderInspectTab(
@@ -1200,6 +1233,7 @@ void EditorUI::renderInspectTab(
     EditorViewState& state,
     EditorActions& actions,
     RigidBody* selectedBody,
+    bool selectedHasThruster,
     const PhysicsWorld::StepStats& stats,
     float linearKE,
     float angularKE,
@@ -1305,7 +1339,33 @@ void EditorUI::renderInspectTab(
         {
             selectedBody->setBullet(isBullet);
         }
-        sy += 26;
+        sy += 25;
+
+        bool thrusterActive = selectedHasThruster;
+        if (drawSwitchRow(
+                sdl,
+                sx,
+                sy,
+                sw,
+                "Rocket Thruster",
+                thrusterActive,
+                "Body Thruster",
+                "Mounts a continuous local-frame thruster at the body base pushing along its local heading.",
+                SDL_Color{ 245, 150, 45, 255 }
+            ))
+        {
+            actions.toggleSelectedThruster = true;
+        }
+        sy += 24;
+        if (canMove)
+        {
+            drawSlider(sdl, 406, sx, sy, sw, "Thrust Force", state.selectedThrusterForce, 5.0f, 120.0f, " N", 0, thrusterActive);
+            sy += 34;
+        }
+        else
+        {
+            sy += 4;
+        }
 
         if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "Zero Velocity", false, blue, true))
         {
@@ -1360,6 +1420,7 @@ EditorActions EditorUI::render(
     bool isFullscreen,
     EditorViewState& state,
     RigidBody* selectedBody,
+    bool selectedHasThruster,
     bool hasPendingJointAnchor,
     const PhysicsWorld::StepStats& stats,
     float linearKE,
@@ -1410,11 +1471,12 @@ EditorActions EditorUI::render(
     };
     const SceneItem scenes[] = {
         { 0, "Blank", 52 },
-        { 1, "F1", 32 },
-        { 2, "F2", 32 },
-        { 3, "F3", 32 },
-        { 4, "F4", 32 },
-        { 5, "F5", 32 }
+        { 1, "F1", 30 },
+        { 2, "F2", 30 },
+        { 3, "F3", 30 },
+        { 4, "F4", 30 },
+        { 5, "F5", 30 },
+        { 6, "F6", 30 }
     };
     for (const SceneItem& item : scenes)
     {
@@ -1552,7 +1614,19 @@ EditorActions EditorUI::render(
             renderWorldTab(sdl, state, actions, sx, sy, sw);
             break;
         case StudioTab::Inspect:
-            renderInspectTab(sdl, state, actions, selectedBody, stats, linearKE, angularKE, sx, sy, sw);
+            renderInspectTab(
+                sdl,
+                state,
+                actions,
+                selectedBody,
+                selectedHasThruster,
+                stats,
+                linearKE,
+                angularKE,
+                sx,
+                sy,
+                sw
+            );
             break;
         case StudioTab::Create:
         default:
@@ -1570,10 +1644,11 @@ EditorActions EditorUI::render(
         SDL_RenderDrawLine(sdl, 0, footerY, kSidePanelWidth - 1, footerY);
 
         const std::string statsLine =
-            "KE " + fmtFloat(linearKE + angularKE, 1) + "J  |  " +
-            std::to_string(bodyCount) + " Bodies" +
-            (softBodyCount > 0 ? (" +" + std::to_string(softBodyCount) + "S") : "") +
-            "  |  " + std::to_string(stats.activeContactCount) + " Cts";
+            "KE " + fmtFloat(linearKE + angularKE, 1) + "J | " +
+            std::to_string(bodyCount) + "B" +
+            (softBodyCount > 0 ? ("+" + std::to_string(softBodyCount) + "S") : "") +
+            " | " + std::to_string(stats.activeContactCount) + "C | " +
+            fmtFloat(state.cameraZoom * 100.0f, 0) + "%";
         textRenderer.drawText(14, footerY + 13, statsLine, SDL_Color{ 148, 166, 190, 255 }, TextStyle::Mono);
     }
 

@@ -1,4 +1,4 @@
-param(
+    param(
     [string]$MsysBin = "C:\msys64\ucrt64\bin",
     [switch]$KeepConsole,
     [switch]$BundleFolder,

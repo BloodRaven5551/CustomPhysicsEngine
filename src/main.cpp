@@ -23,7 +23,8 @@ namespace
         PyramidStacking = 3,
         JointsShowcase = 4,
         CompoundAndSoft = 5,
-        Count = 6
+        FluidAndRocketLab = 6,
+        Count = 7
     };
 
     const char* getPresetName(ScenePreset preset)
@@ -42,6 +43,8 @@ namespace
             return "Joints, Motors & Springs";
         case ScenePreset::CompoundAndSoft:
             return "Compound Shapes & Soft Bodies";
+        case ScenePreset::FluidAndRocketLab:
+            return "Buoyancy, Wind & Thrusters";
         default:
             return "Unknown Preset";
         }
@@ -713,6 +716,71 @@ namespace
         }
     }
 
+    void buildFluidAndRocketScene(
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies,
+        std::vector<PhysicsWorld::FluidVolume>& fluidVolumes,
+        std::vector<PhysicsWorld::BodyThruster>& thrusters
+    )
+    {
+        // Deep calm water tank at the bottom of the arena (y in [7.6, 12.0]).
+        fluidVolumes.push_back(PhysicsWorld::FluidVolume{
+            WorldAABB{ Vector2(1.0f, 7.6f), Vector2(19.0f, 12.0f) },
+            2.4f,
+            2.8f,
+            2.2f,
+            Vector2(0.0f, 0.0f),
+            true
+        });
+        world.addFluidVolume(&fluidVolumes.back());
+
+        // Upper horizontal wind tunnel carrying airborne objects rightward.
+        fluidVolumes.push_back(PhysicsWorld::FluidVolume{
+            WorldAABB{ Vector2(1.5f, 1.4f), Vector2(12.0f, 4.4f) },
+            0.0f,
+            2.6f,
+            0.8f,
+            Vector2(7.5f, 0.0f),
+            false
+        });
+        world.addFluidVolume(&fluidVolumes.back());
+
+        // Tilted floating wooden plank (low mass relative to displaced area -> center-of-buoyancy
+        // torque automatically levels the raft horizontally!).
+        bodies.emplace_back(0.95f, Vector2(5.4f, 6.8f), OBBCollider(1.75f, 0.22f), 0.38f, 0.1f);
+        bodies.back().getMaterial().setStaticFriction(0.6f);
+        bodies.back().getMaterial().setDynamicFriction(0.4f);
+        world.addBody(&bodies.back());
+
+        // Light floating buoy vs heavy sinking iron anchor block.
+        bodies.emplace_back(0.75f, Vector2(9.2f, 5.8f), 0.55f, 0.25f);
+        world.addBody(&bodies.back());
+
+        bodies.emplace_back(7.2f, Vector2(11.6f, 6.0f), OBBCollider(0.45f, 0.45f), 0.12f, 0.1f);
+        world.addBody(&bodies.back());
+
+        // Wind-carried lightweight pentagons dropping through the upper wind stream.
+        const PolygonCollider pent = PolygonCollider::makeRegular(5, 0.48f);
+        bodies.emplace_back(0.8f, Vector2(2.6f, 2.2f), pent, 0.2f, 0.25f);
+        world.addBody(&bodies.back());
+        bodies.emplace_back(0.7f, Vector2(4.4f, 2.7f), 0.42f, 0.3f);
+        world.addBody(&bodies.back());
+
+        // Vertical gimbal-thruster capsule rocket (1.6 kg, weight ~ 15.7 N, thrust = 21 N up).
+        bodies.emplace_back(1.6f, Vector2(15.5f, 10.6f), CapsuleCollider(0.28f, 0.55f), -1.5707963f, 0.2f);
+        bodies.back().setAngularDamping(0.4f);
+        world.addBody(&bodies.back());
+
+        thrusters.push_back(PhysicsWorld::BodyThruster{
+            &bodies.back(),
+            Vector2(-0.55f, 0.0f),
+            Vector2(1.0f, 0.0f),
+            20.5f,
+            true
+        });
+        world.addThruster(&thrusters.back());
+    }
+
     void setupDemoScene(
         ScenePreset preset,
         PhysicsWorld& world,
@@ -725,6 +793,8 @@ namespace
         std::vector<GearJoint>& gearJoints,
         std::vector<WheelJoint>& wheelJoints,
         std::vector<SoftBody>& softBodies,
+        std::vector<PhysicsWorld::FluidVolume>& fluidVolumes,
+        std::vector<PhysicsWorld::BodyThruster>& thrusters,
         PlaneCollider& floor,
         PlaneCollider& leftWall,
         PlaneCollider& rightWall,
@@ -756,6 +826,10 @@ namespace
         wheelJoints.reserve(128);
         softBodies.clear();
         softBodies.reserve(64);
+        fluidVolumes.clear();
+        fluidVolumes.reserve(32);
+        thrusters.clear();
+        thrusters.reserve(128);
 
         bodies.clear();
         bodies.reserve(512);
@@ -785,6 +859,9 @@ namespace
             break;
         case ScenePreset::CompoundAndSoft:
             buildCompoundAndSoftScene(world, bodies, softBodies);
+            break;
+        case ScenePreset::FluidAndRocketLab:
+            buildFluidAndRocketScene(world, bodies, fluidVolumes, thrusters);
             break;
         case ScenePreset::MixedSandbox:
         default:
@@ -1008,8 +1085,7 @@ namespace
     };
 
     void triggerRadialBlast(
-        std::vector<RigidBody>& bodies,
-        const std::unordered_set<const RigidBody*>& removedBodies,
+        PhysicsWorld& world,
         std::vector<SoftBody>& softBodies,
         std::vector<ShockwaveFX>& shockwaves,
         const Vector2& origin,
@@ -1019,26 +1095,9 @@ namespace
     {
         shockwaves.push_back(ShockwaveFX{ origin, 0.0f, 0.42f, radius });
 
+        world.applyExplosion(origin, radius, strength * 0.28f, 0.25f);
+
         const float radiusSq = radius * radius;
-        for (RigidBody& body : bodies)
-        {
-            if (removedBodies.contains(&body) || body.getInverseMass() <= 0.0f)
-            {
-                continue;
-            }
-            Vector2 delta = body.getPosition() - origin;
-            const float distSq = delta.squaredMagnitude();
-            if (distSq > radiusSq)
-            {
-                continue;
-            }
-            const float dist = std::sqrt(distSq);
-            const Vector2 dir = dist > 1e-4f ? (delta / dist) : Vector2(0.0f, -1.0f);
-            const float falloff = 1.0f - (dist / std::max(0.01f, radius));
-            const float impulseMag = strength * 0.28f * falloff;
-            body.setAwake(true);
-            body.setVelocity(body.getVelocity() + dir * (impulseMag * body.getInverseMass()));
-        }
 
         for (SoftBody& sb : softBodies)
         {
@@ -1160,8 +1219,15 @@ int main()
         std::vector<GearJoint> gearJoints;
         std::vector<WheelJoint> wheelJoints;
         std::vector<SoftBody> softBodies;
+        std::vector<PhysicsWorld::FluidVolume> fluidVolumes;
+        std::vector<PhysicsWorld::BodyThruster> thrusters;
         std::unordered_set<const RigidBody*> removedBodies;
         std::vector<ShockwaveFX> shockwaves;
+
+        bool isPanningCamera = false;
+        int lastPanMouseX = 0;
+        int lastPanMouseY = 0;
+        float totalAnimSeconds = 0.0f;
 
         RigidBody mouseAnchor(0.0f, Vector2(0.0f, 0.0f), 0.05f);
         RigidBody studioGroundAnchor(0.0f, Vector2(0.0f, 0.0f), 0.05f);
@@ -1193,19 +1259,18 @@ int main()
             );
             const float fitScaleX = (static_cast<float>(canvas.w) * 0.88f) / 18.0f;
             const float fitScaleY = (static_cast<float>(canvas.h) * 0.86f) / 12.0f;
-            const float ppu = std::max(32.0f, std::min(fitScaleX, fitScaleY));
+            const float basePpu = std::max(32.0f, std::min(fitScaleX, fitScaleY));
+            viewState.cameraZoom = std::clamp(viewState.cameraZoom, 0.25f, 4.0f);
+            const float ppu = basePpu * viewState.cameraZoom;
             renderer.setPixelsPerUnit(ppu);
 
-            const float originScreenX =
-                static_cast<float>(canvas.x) +
-                (static_cast<float>(canvas.w) - 18.0f * ppu) * 0.5f -
-                1.0f * ppu;
-            const float originScreenY =
-                static_cast<float>(canvas.y) +
-                (static_cast<float>(canvas.h) - 12.0f * ppu) * 0.5f;
+            const float canvasCenterScreenX =
+                static_cast<float>(canvas.x) + static_cast<float>(canvas.w) * 0.5f;
+            const float canvasCenterScreenY =
+                static_cast<float>(canvas.y) + static_cast<float>(canvas.h) * 0.5f;
             renderer.setCameraOffset(Vector2(
-                -originScreenX / ppu,
-                -originScreenY / ppu
+                viewState.cameraCenterWorld.x - canvasCenterScreenX / ppu,
+                viewState.cameraCenterWorld.y - canvasCenterScreenY / ppu
             ));
             return canvas;
         };
@@ -1293,12 +1358,16 @@ int main()
                 gearJoints,
                 wheelJoints,
                 softBodies,
+                fluidVolumes,
+                thrusters,
                 floor,
                 leftWall,
                 rightWall,
                 viewState.ccdEnabled,
                 viewState.gravity
             );
+            viewState.cameraZoom = 1.0f;
+            viewState.cameraCenterWorld = Vector2(10.0f, 6.0f);
             applyWorldBounds();
             applySolverSettings();
             diagnosticTimer = 0.0f;
@@ -1367,6 +1436,13 @@ int main()
                         break;
                     case SDLK_F5:
                         loadPreset(ScenePreset::CompoundAndSoft);
+                        break;
+                    case SDLK_F6:
+                        loadPreset(ScenePreset::FluidAndRocketLab);
+                        break;
+                    case SDLK_HOME:
+                        viewState.cameraZoom = 1.0f;
+                        viewState.cameraCenterWorld = Vector2(10.0f, 6.0f);
                         break;
                     case SDLK_F11:
                         renderer.setFullscreen(!renderer.isFullscreen());
@@ -1455,10 +1531,40 @@ int main()
                         break;
                     }
                 }
+                else if (event.type == SDL_MOUSEWHEEL)
+                {
+                    int mx = 0;
+                    int my = 0;
+                    SDL_GetMouseState(&mx, &my);
+                    if (!editorUI.isPointerOverUI(mx, my) && event.wheel.y != 0)
+                    {
+                        syncCanvasLayout();
+                        const Vector2 beforeWorld = renderer.screenToWorld(mx, my);
+                        viewState.cameraZoom = std::clamp(
+                            viewState.cameraZoom * std::pow(1.12f, static_cast<float>(event.wheel.y)),
+                            0.25f,
+                            4.0f
+                        );
+                        syncCanvasLayout();
+                        const Vector2 afterWorld = renderer.screenToWorld(mx, my);
+                        viewState.cameraCenterWorld += (beforeWorld - afterWorld);
+                        syncCanvasLayout();
+                    }
+                }
                 else if (event.type == SDL_MOUSEBUTTONDOWN)
                 {
                     if (editorUI.isPointerOverUI(event.button.x, event.button.y))
                     {
+                        continue;
+                    }
+
+                    const bool altPressed = (SDL_GetModState() & KMOD_ALT) != 0;
+                    if (event.button.button == SDL_BUTTON_MIDDLE ||
+                        (event.button.button == SDL_BUTTON_LEFT && altPressed))
+                    {
+                        isPanningCamera = true;
+                        lastPanMouseX = event.button.x;
+                        lastPanMouseY = event.button.y;
                         continue;
                     }
 
@@ -1542,8 +1648,7 @@ int main()
                         else if (viewState.activeTool == WorkbenchTool::Blast)
                         {
                             triggerRadialBlast(
-                                bodies,
-                                removedBodies,
+                                world,
                                 softBodies,
                                 shockwaves,
                                 worldPos,
@@ -1729,6 +1834,17 @@ int main()
                 }
                 else if (event.type == SDL_MOUSEMOTION)
                 {
+                    if (isPanningCamera)
+                    {
+                        const float dxPx = static_cast<float>(event.motion.x - lastPanMouseX);
+                        const float dyPx = static_cast<float>(event.motion.y - lastPanMouseY);
+                        lastPanMouseX = event.motion.x;
+                        lastPanMouseY = event.motion.y;
+                        const float ppu = std::max(1.0f, renderer.getPixelsPerUnit());
+                        viewState.cameraCenterWorld.x -= dxPx / ppu;
+                        viewState.cameraCenterWorld.y -= dyPx / ppu;
+                        continue;
+                    }
                     const Vector2 worldPos = renderer.screenToWorld(
                         event.motion.x,
                         event.motion.y
@@ -1750,6 +1866,11 @@ int main()
                     {
                         fieldCursorWorld = worldPos;
                     }
+                }
+                else if (event.type == SDL_MOUSEBUTTONUP &&
+                         (event.button.button == SDL_BUTTON_MIDDLE || isPanningCamera))
+                {
+                    isPanningCamera = false;
                 }
                 else if (event.type == SDL_MOUSEBUTTONUP &&
                          event.button.button == SDL_BUTTON_LEFT)
@@ -1795,6 +1916,10 @@ int main()
             if (deltaTime > 0.05f)
             {
                 deltaTime = 0.05f;
+            }
+            if (!viewState.paused)
+            {
+                totalAnimSeconds += deltaTime;
             }
 
             for (ShockwaveFX& fx : shockwaves)
@@ -1876,6 +2001,14 @@ int main()
                 renderer.drawPlane(rightWall);
             }
 
+            for (const PhysicsWorld::FluidVolume* fluid : world.getFluidVolumes())
+            {
+                if (fluid != nullptr)
+                {
+                    renderer.drawFluidVolume(*fluid, totalAnimSeconds);
+                }
+            }
+
             std::size_t activeBodyCount = 0;
             for (const RigidBody& body : bodies)
             {
@@ -1885,6 +2018,16 @@ int main()
                 }
                 ++activeBodyCount;
                 renderer.drawBody(body);
+            }
+
+            for (const PhysicsWorld::BodyThruster* thruster : world.getThrusters())
+            {
+                if (thruster != nullptr &&
+                    thruster->body != nullptr &&
+                    !removedBodies.contains(thruster->body))
+                {
+                    renderer.drawThruster(*thruster, totalAnimSeconds);
+                }
             }
 
             for (const SoftBody& sb : softBodies)
@@ -2067,6 +2210,27 @@ int main()
             float angularKE = 0.0f;
             computeKineticEnergyBreakdown(bodies, removedBodies, linearKE, angularKE);
 
+            auto findSelectedThruster = [&](RigidBody* target) -> PhysicsWorld::BodyThruster*
+            {
+                if (target == nullptr)
+                {
+                    return nullptr;
+                }
+                for (PhysicsWorld::BodyThruster& t : thrusters)
+                {
+                    if (t.body == target)
+                    {
+                        return &t;
+                    }
+                }
+                return nullptr;
+            };
+            PhysicsWorld::BodyThruster* activeThruster = findSelectedThruster(selectedBody);
+            if (activeThruster != nullptr && activeThruster->enabled)
+            {
+                viewState.selectedThrusterForce = activeThruster->thrustForce;
+            }
+
             const EditorActions actions = editorUI.render(
                 renderer.getSDLRenderer(),
                 renderer.getWindowWidth(),
@@ -2074,6 +2238,7 @@ int main()
                 renderer.isFullscreen(),
                 viewState,
                 selectedBody,
+                activeThruster != nullptr && activeThruster->enabled,
                 pendingJointBodyA != nullptr,
                 world.getLastStepStats(),
                 linearKE,
@@ -2082,6 +2247,11 @@ int main()
                 softBodies.size(),
                 smoothedFps
             );
+
+            if (activeThruster != nullptr && activeThruster->enabled)
+            {
+                activeThruster->thrustForce = viewState.selectedThrusterForce;
+            }
 
             if (actions.toggleFullscreen)
             {
@@ -2238,6 +2408,73 @@ int main()
             if (actions.toggleSelectedSleep && selectedBody != nullptr)
             {
                 selectedBody->setAwake(!selectedBody->isAwake());
+            }
+            if (actions.resetCamera)
+            {
+                viewState.cameraZoom = 1.0f;
+                viewState.cameraCenterWorld = Vector2(10.0f, 6.0f);
+            }
+            if (actions.spawnWaterPool && fluidVolumes.size() < fluidVolumes.capacity())
+            {
+                fluidVolumes.push_back(PhysicsWorld::FluidVolume{
+                    WorldAABB{ Vector2(1.0f, 8.2f), Vector2(19.0f, 12.0f) },
+                    2.4f,
+                    2.8f,
+                    2.2f,
+                    Vector2(0.0f, 0.0f),
+                    true
+                });
+                world.addFluidVolume(&fluidVolumes.back());
+                world.wakeAllBodies();
+            }
+            if (actions.spawnWindTunnel && fluidVolumes.size() < fluidVolumes.capacity())
+            {
+                fluidVolumes.push_back(PhysicsWorld::FluidVolume{
+                    WorldAABB{ Vector2(2.0f, 2.0f), Vector2(12.5f, 4.8f) },
+                    0.0f,
+                    2.5f,
+                    0.8f,
+                    Vector2(8.0f, 0.0f),
+                    false
+                });
+                world.addFluidVolume(&fluidVolumes.back());
+                world.wakeAllBodies();
+            }
+            if (actions.clearFluids)
+            {
+                world.clearFluidVolumes();
+                fluidVolumes.clear();
+            }
+            if (actions.toggleSelectedThruster &&
+                selectedBody != nullptr &&
+                !selectedBody->isStatic())
+            {
+                PhysicsWorld::BodyThruster* existing = findSelectedThruster(selectedBody);
+                if (existing != nullptr)
+                {
+                    existing->enabled = !existing->enabled;
+                    if (existing->enabled)
+                    {
+                        existing->thrustForce = viewState.selectedThrusterForce;
+                        selectedBody->setAwake(true);
+                    }
+                }
+                else if (thrusters.size() < thrusters.capacity())
+                {
+                    const float localOffsetY =
+                        (selectedBody->getColliderType() == ColliderType::Circle)
+                            ? selectedBody->getCollider().getRadius()
+                            : 0.45f;
+                    thrusters.push_back(PhysicsWorld::BodyThruster{
+                        selectedBody,
+                        Vector2(0.0f, localOffsetY),
+                        Vector2(0.0f, -1.0f),
+                        viewState.selectedThrusterForce,
+                        true
+                    });
+                    world.addThruster(&thrusters.back());
+                    selectedBody->setAwake(true);
+                }
             }
             if (actions.deleteSelectedBody)
             {

@@ -114,6 +114,9 @@ struct EditorViewState
     bool highlightSleepingBodies = true;
 
     Vector2 gravity = Vector2(0.0f, 9.8f);
+    float cameraZoom = 1.0f;
+    Vector2 cameraCenterWorld = Vector2(10.0f, 6.0f);
+    float selectedThrusterForce = 28.0f;
     SpawnConfig spawn;
     JointBuildConfig jointBuild;
     ForceFieldConfig forceField;
@@ -146,6 +149,12 @@ struct EditorActions
     bool nudgeSelectedUp = false;
     bool toggleSelectedSleep = false;
     bool selectLatestBody = false;
+
+    bool resetCamera = false;
+    bool toggleSelectedThruster = false;
+    bool spawnWaterPool = false;
+    bool spawnWindTunnel = false;
+    bool clearFluids = false;
 };
 
 class EditorUI
@@ -298,6 +307,7 @@ private:
         EditorViewState& state,
         EditorActions& actions,
         RigidBody* selectedBody,
+        bool selectedHasThruster,
         const PhysicsWorld::StepStats& stats,
         float linearKE,
         float angularKE,
@@ -331,6 +341,7 @@ public:
         bool isFullscreen,
         EditorViewState& state,
         RigidBody* selectedBody,
+        bool selectedHasThruster,
         bool hasPendingJointAnchor,
         const PhysicsWorld::StepStats& stats,
         float linearKE,
