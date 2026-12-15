@@ -225,6 +225,36 @@ void testCirclePlaneWarmStart()
     assert(nearlyEqual(body.getAngularVelocity(), 0.5f));
 }
 
+void testBlockSolverExactTwoPointLanding()
+{
+    // A wide OBB falling flat onto a plane at (-1, 0) and (+1, 0) must zero out
+    // BOTH vertical velocity and rotational wobble in ONE single solveNormalImpulsePair call.
+    RigidBody bar(2.0f, Vector2(0.0f, -0.5f), OBBCollider(1.0f, 0.5f), 0.0f, 0.0f);
+    bar.setVelocity(Vector2(0.0f, 3.0f));
+    bar.setAngularVelocity(0.0f);
+    PlaneCollider floor(Vector2(0.0f, -1.0f), 0.0f, 0.0f, 0.0f, 0.0f);
+
+    Contact c0;
+    c0.bodyA = &bar;
+    c0.plane = &floor;
+    c0.collision = { true, Vector2(0.0f, -1.0f), 0.01f, Vector2(-1.0f, 0.0f), 1U };
+
+    Contact c1;
+    c1.bodyA = &bar;
+    c1.plane = &floor;
+    c1.collision = { true, Vector2(0.0f, -1.0f), 0.01f, Vector2(1.0f, 0.0f), 2U };
+
+    ContactSolver::prepareContact(c0, Vector2(0.0f, 9.8f), 1.0f / 60.0f);
+    ContactSolver::prepareContact(c1, Vector2(0.0f, 9.8f), 1.0f / 60.0f);
+
+    ContactSolver::solveNormalImpulsePair(c0, c1);
+
+    assert(std::fabs(bar.getVelocity().y) < 1e-4f);
+    assert(std::fabs(bar.getAngularVelocity()) < 1e-4f);
+    assert(nearlyEqual(c0.accumulatedNormalImpulse, 3.0f));
+    assert(nearlyEqual(c1.accumulatedNormalImpulse, 3.0f));
+}
+
 int main()
 {
     testCircleCircleNormalImpulse();
@@ -235,6 +265,7 @@ int main()
     testCirclePlanePositionCorrection();
     testCircleCircleWarmStart();
     testCirclePlaneWarmStart();
+    testBlockSolverExactTwoPointLanding();
 
     std::cout << "All ContactSolver tests passed!\n";
 

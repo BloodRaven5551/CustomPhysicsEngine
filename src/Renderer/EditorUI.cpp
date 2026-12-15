@@ -35,6 +35,8 @@ namespace
             return "Capsule";
         case ColliderType::Compound:
             return "Compound";
+        case ColliderType::Chain:
+            return "Terrain Chain";
         default:
             return "Body";
         }
@@ -791,6 +793,11 @@ void EditorUI::renderCreateTab(
     if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "+ Crate Tower", false, SDL_Color{ 46, 124, 246, 255 }, true))
     {
         actions.spawnTower = true;
+    }
+    sy += 28;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "+ Smooth Terrain Bowl", false, SDL_Color{ 24, 165, 148, 255 }, true))
+    {
+        actions.spawnTerrainBowl = true;
     }
 }
 

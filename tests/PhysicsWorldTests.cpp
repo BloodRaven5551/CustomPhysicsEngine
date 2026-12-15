@@ -1830,6 +1830,83 @@ int main()
         assert(eventWorld.getCollisionEndEvents().size() == 1);
     }
 
+    // Test 47: Smooth ChainCollider sliding (0 ghost-collision snags) & bowl rolling
+    {
+        PhysicsWorld chainWorld;
+        chainWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        // 7-segment flat segmented track (6 internal seams)
+        const ChainCollider multiSeamFloor({
+            Vector2(0.0f, 5.0f),
+            Vector2(2.0f, 5.0f),
+            Vector2(4.0f, 5.0f),
+            Vector2(6.0f, 5.0f),
+            Vector2(8.0f, 5.0f),
+            Vector2(10.0f, 5.0f),
+            Vector2(12.0f, 5.0f),
+            Vector2(14.0f, 5.0f)
+        }, false, true, 0.02f);
+        RigidBody floorBody(0.0f, Vector2(0.0f, 0.0f), multiSeamFloor, 0.0f, 0.0f);
+        floorBody.getMaterial().setDynamicFriction(0.0f);
+        floorBody.getMaterial().setStaticFriction(0.0f);
+
+        RigidBody slider(2.0f, Vector2(1.0f, 4.48f), OBBCollider(0.5f, 0.5f), 0.0f, 0.0f);
+        slider.getMaterial().setDynamicFriction(0.0f);
+        slider.getMaterial().setStaticFriction(0.0f);
+        slider.setVelocity(Vector2(8.0f, 0.0f));
+
+        chainWorld.addBody(&floorBody);
+        chainWorld.addBody(&slider);
+
+        for (int step = 0; step < 60; ++step)
+        {
+            chainWorld.update(1.0f / 60.0f);
+        }
+
+        // Crosses multiple internal seams cleanly with zero speed loss or rotation tumble!
+        assert(slider.getPosition().x > 8.8f);
+        assert(slider.getVelocity().x > 7.95f);
+        assert(std::fabs(slider.getAngularVelocity()) < 0.01f);
+        assert(std::fabs(slider.getRotation()) < 0.01f);
+    }
+
+    // Test 48: 2x2 Block Solver keeps 5-box resting tower level even at low iterations
+    {
+        PhysicsWorld towerWorld;
+        towerWorld.setGravity(Vector2(0.0f, 9.8f));
+        towerWorld.setSolverIterations(4);
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -10.0f, 0.0f, 0.8f, 0.6f);
+        towerWorld.addPlane(&floor);
+
+        std::vector<RigidBody> stack;
+        stack.reserve(5);
+        for (int i = 0; i < 5; ++i)
+        {
+            stack.emplace_back(
+                (i == 4) ? 20.0f : 1.0f, // 20:1 heavy top box!
+                Vector2(0.0f, 9.5f - static_cast<float>(i) * 1.0f),
+                OBBCollider(0.6f, 0.5f),
+                0.0f,
+                0.0f
+            );
+            stack.back().getMaterial().setStaticFriction(0.8f);
+            stack.back().getMaterial().setDynamicFriction(0.6f);
+            towerWorld.addBody(&stack.back());
+        }
+
+        for (int step = 0; step < 120; ++step)
+        {
+            towerWorld.update(1.0f / 60.0f);
+        }
+
+        for (const RigidBody& box : stack)
+        {
+            assert(std::fabs(box.getRotation()) < 0.05f);
+            assert(std::fabs(box.getPosition().x) < 0.05f);
+        }
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

@@ -58,6 +58,7 @@ private:
     void drawPolygonBody(const RigidBody& body, SDL_Color fillColor) const;
     void drawCapsuleBody(const RigidBody& body, SDL_Color fillColor) const;
     void drawCompoundBody(const RigidBody& body, SDL_Color fillColor) const;
+    void drawChainBody(const RigidBody& body, SDL_Color fillColor) const;
 
     void drawBroadPhaseOverlay(const RigidBody& body) const;
     void drawVelocityOverlay(const RigidBody& body) const;

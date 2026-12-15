@@ -1240,5 +1240,43 @@ int main()
         assert(std::fabs(compToi.t - (4.5f / 8.0f)) < 0.02f);
     }
 
+    // Test ChainCollider Ghost-Vertex smoothing, Box 2-point seam manifold, raycast & TOI
+    {
+        const ChainCollider flatTrack({
+            Vector2(-4.0f, 0.0f),
+            Vector2(0.0f, 0.0f),
+            Vector2(4.0f, 0.0f)
+        });
+        const RigidBody trackBody(0.0f, Vector2(0.0f, 0.0f), flatTrack);
+
+        // Circle off-center across the internal vertex (0,0) must receive pure (0,-1) normal
+        // with zero horizontal ghost impulse thanks to ghost-vertex clamping!
+        RigidBody wheel(1.0f, Vector2(0.04f, -0.95f), 1.0f);
+        const CollisionInfo seamHit =
+            CollisionDetector::getCollisionInfo(trackBody, wheel);
+        assert(seamHit.isColliding);
+        assert(std::fabs(seamHit.normal.x) < 1e-4f);
+        assert(nearlyEqual(seamHit.normal.y, -1.0f));
+
+        // OBB spanning across the seam (0,0) gets cleanly reduced 2-point endpoints
+        RigidBody box(1.0f, Vector2(0.0f, -0.45f), OBBCollider(1.2f, 0.5f), 0.0f);
+        const ContactManifold boxManifold =
+            CollisionDetector::getCollisionManifold(trackBody, box);
+        assert(boxManifold.count == 2);
+        assert(std::fabs(boxManifold.points[0].normal.x) < 1e-4f);
+        assert(std::fabs(boxManifold.points[1].normal.x) < 1e-4f);
+
+        // Raycast hits chain front face cleanly
+        const RaycastHit chainRay = CollisionDetector::raycastBody(
+            trackBody,
+            Vector2(1.5f, -3.0f),
+            Vector2(1.5f, 3.0f)
+        );
+        assert(chainRay.hit && chainRay.body == &trackBody);
+        assert(nearlyEqual(chainRay.point.x, 1.5f));
+        assert(nearlyEqual(chainRay.point.y, 0.0f));
+        assert(nearlyEqual(chainRay.normal.y, -1.0f));
+    }
+
     return 0;
 }

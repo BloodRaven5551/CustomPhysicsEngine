@@ -101,6 +101,42 @@ WorldAABB BroadPhase::computeBodyAABB(const RigidBody& body)
         };
     }
 
+    if (body.getColliderType() == ColliderType::Chain)
+    {
+        const ChainCollider& chain = body.getChainCollider();
+        const auto& verts = chain.getVertices();
+        const float c = std::cos(body.getRotation());
+        const float s = std::sin(body.getRotation());
+        const float pad = chain.getEdgeRadius();
+
+        Vector2 minPt = pos;
+        Vector2 maxPt = pos;
+        for (std::size_t i = 0; i < verts.size(); ++i)
+        {
+            const Vector2& v = verts[i];
+            const Vector2 wp(
+                pos.x + v.x * c - v.y * s,
+                pos.y + v.x * s + v.y * c
+            );
+            if (i == 0)
+            {
+                minPt = wp;
+                maxPt = wp;
+            }
+            else
+            {
+                minPt.x = std::min(minPt.x, wp.x);
+                minPt.y = std::min(minPt.y, wp.y);
+                maxPt.x = std::max(maxPt.x, wp.x);
+                maxPt.y = std::max(maxPt.y, wp.y);
+            }
+        }
+        return WorldAABB{
+            minPt - Vector2(pad, pad),
+            maxPt + Vector2(pad, pad)
+        };
+    }
+
     if (body.getColliderType() == ColliderType::Compound)
     {
         const CompoundCollider& compound = body.getCompoundCollider();

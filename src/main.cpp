@@ -967,6 +967,9 @@ namespace
         case ColliderType::Compound:
             bodies.emplace_back(mass, pos, src.getCompoundCollider(), rot, rest);
             break;
+        case ColliderType::Chain:
+            bodies.emplace_back(mass, pos, src.getChainCollider(), rot, rest);
+            break;
         case ColliderType::Circle:
         default:
             bodies.emplace_back(mass, pos, src.getCollider().getRadius(), rest);
@@ -2188,6 +2191,23 @@ int main()
                         Vector2(10.0f, 11.4f - static_cast<float>(i) * (0.75f * crateCfg.scale))
                     );
                 }
+            }
+            if (actions.spawnTerrainBowl && bodies.size() < bodies.capacity())
+            {
+                // Half-pipe bowl with 18 smooth segments inside [3..17] x [5..11.2]
+                const ChainCollider bowl = ChainCollider::makeArc(
+                    Vector2(10.0f, 5.8f),
+                    5.2f,
+                    3.14159265f,
+                    0.0f,
+                    18,
+                    true,
+                    0.03f
+                );
+                bodies.emplace_back(0.0f, Vector2(0.0f, 0.0f), bowl, 0.0f, 0.25f);
+                applySafeFriction(bodies.back(), 0.2f);
+                world.addBody(&bodies.back());
+                selectedBody = &bodies.back();
             }
             if (actions.zeroSelectedVelocity && selectedBody != nullptr)
             {

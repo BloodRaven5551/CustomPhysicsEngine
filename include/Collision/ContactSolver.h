@@ -15,6 +15,7 @@ public:
     static void warmStart(Contact& contact);
 
     static void solveNormalImpulse(Contact& contact);
+    static void solveNormalImpulsePair(Contact& contactA, Contact& contactB);
     static void solveFrictionImpulse(Contact& contact);
     static void correctPosition(Contact& contact);
 };

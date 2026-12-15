@@ -238,6 +238,158 @@ void ContactSolver::solveNormalImpulse(Contact& contact)
     applyImpulse(contact, normal * appliedImpulse);
 }
 
+void ContactSolver::solveNormalImpulsePair(
+    Contact& contactA,
+    Contact& contactB
+)
+{
+    if (!contactA.collision.isColliding ||
+        !contactB.collision.isColliding ||
+        contactA.bodyA == nullptr ||
+        contactA.bodyA != contactB.bodyA ||
+        contactA.bodyB != contactB.bodyB ||
+        contactA.plane != contactB.plane ||
+        (contactA.bodyB == nullptr && contactA.plane == nullptr))
+    {
+        solveNormalImpulse(contactA);
+        solveNormalImpulse(contactB);
+        return;
+    }
+
+    const Vector2 n = contactA.collision.normal;
+    if (n.dot(contactB.collision.normal) < 0.99f)
+    {
+        solveNormalImpulse(contactA);
+        solveNormalImpulse(contactB);
+        return;
+    }
+
+    RigidBody& bodyA = *contactA.bodyA;
+    const RigidBody* bodyB = contactA.bodyB;
+
+    const float invMassA = bodyA.getInverseMass();
+    const float invInertiaA = bodyA.getInverseMomentOfInertia();
+    const float invMassB = bodyB != nullptr ? bodyB->getInverseMass() : 0.0f;
+    const float invInertiaB = bodyB != nullptr ? bodyB->getInverseMomentOfInertia() : 0.0f;
+
+    const Vector2 p0 = contactA.collision.contactPoint;
+    const Vector2 p1 = contactB.collision.contactPoint;
+    const Vector2 rA0 = p0 - bodyA.getPosition();
+    const Vector2 rA1 = p1 - bodyA.getPosition();
+    const float crA0 = rA0.cross(n);
+    const float crA1 = rA1.cross(n);
+
+    float crB0 = 0.0f;
+    float crB1 = 0.0f;
+    Vector2 vRel0 = getContactVelocity(bodyA, p0);
+    Vector2 vRel1 = getContactVelocity(bodyA, p1);
+    if (bodyB != nullptr)
+    {
+        const Vector2 rB0 = p0 - bodyB->getPosition();
+        const Vector2 rB1 = p1 - bodyB->getPosition();
+        crB0 = rB0.cross(n);
+        crB1 = rB1.cross(n);
+        vRel0 = getContactVelocity(*bodyB, p0) - vRel0;
+        vRel1 = getContactVelocity(*bodyB, p1) - vRel1;
+    }
+
+    const float k00 =
+        invMassA + invMassB +
+        crA0 * crA0 * invInertiaA +
+        crB0 * crB0 * invInertiaB;
+    const float k11 =
+        invMassA + invMassB +
+        crA1 * crA1 * invInertiaA +
+        crB1 * crB1 * invInertiaB;
+    const float k01 =
+        invMassA + invMassB +
+        crA0 * crA1 * invInertiaA +
+        crB0 * crB1 * invInertiaB;
+
+    const float det = k00 * k11 - k01 * k01;
+    constexpr float kMaxConditionNumber = 1000.0f;
+    if (k00 <= 0.0f ||
+        k11 <= 0.0f ||
+        det <= 1e-10f ||
+        (k00 * k00 >= kMaxConditionNumber * det))
+    {
+        solveNormalImpulse(contactA);
+        solveNormalImpulse(contactB);
+        return;
+    }
+
+    const float vn0 = vRel0.dot(n);
+    const float vn1 = vRel1.dot(n);
+    const float a0 = contactA.accumulatedNormalImpulse;
+    const float a1 = contactB.accumulatedNormalImpulse;
+
+    const float b0 = (vn0 - contactA.restitutionTargetVelocity) - (k00 * a0 + k01 * a1);
+    const float b1 = (vn1 - contactB.restitutionTargetVelocity) - (k01 * a0 + k11 * a1);
+
+    const float invDet = 1.0f / det;
+
+    float x0 = 0.0f;
+    float x1 = 0.0f;
+    bool solved = false;
+
+    // Case 1: Both points active (x0 >= 0, x1 >= 0)
+    const float candX0 = -invDet * (k11 * b0 - k01 * b1);
+    const float candX1 = -invDet * (-k01 * b0 + k00 * b1);
+    if (candX0 >= 0.0f && candX1 >= 0.0f)
+    {
+        x0 = candX0;
+        x1 = candX1;
+        solved = true;
+    }
+
+    // Case 2: Point 0 active, Point 1 inactive (x0 >= 0, x1 = 0)
+    if (!solved)
+    {
+        const float loneX0 = -b0 / k00;
+        if (loneX0 >= 0.0f && (k01 * loneX0 + b1) >= -1e-6f)
+        {
+            x0 = loneX0;
+            x1 = 0.0f;
+            solved = true;
+        }
+    }
+
+    // Case 3: Point 0 inactive, Point 1 active (x0 = 0, x1 >= 0)
+    if (!solved)
+    {
+        const float loneX1 = -b1 / k11;
+        if (loneX1 >= 0.0f && (k01 * loneX1 + b0) >= -1e-6f)
+        {
+            x0 = 0.0f;
+            x1 = loneX1;
+            solved = true;
+        }
+    }
+
+    // Case 4: Both points separating (x0 = 0, x1 = 0)
+    if (!solved && b0 >= -1e-6f && b1 >= -1e-6f)
+    {
+        x0 = 0.0f;
+        x1 = 0.0f;
+        solved = true;
+    }
+
+    if (!solved)
+    {
+        solveNormalImpulse(contactA);
+        solveNormalImpulse(contactB);
+        return;
+    }
+
+    const float d0 = x0 - a0;
+    const float d1 = x1 - a1;
+    contactA.accumulatedNormalImpulse = x0;
+    contactB.accumulatedNormalImpulse = x1;
+
+    applyImpulse(contactA, n * d0);
+    applyImpulse(contactB, n * d1);
+}
+
 void ContactSolver::solveFrictionImpulse(Contact& contact)
 {
     if (!contact.collision.isColliding || contact.bodyA == nullptr)

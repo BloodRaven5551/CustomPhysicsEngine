@@ -1565,6 +1565,552 @@ namespace
         return combineManifoldToSingle(detectCapsuleVsPolyManifold(capsuleBody, poly));
     }
 
+    Vector2 transformChainPoint(
+        const Vector2& localPt,
+        const Vector2& pos,
+        float rot
+    )
+    {
+        if (std::fabs(rot) <= 1e-7f)
+        {
+            return pos + localPt;
+        }
+        const float c = std::cos(rot);
+        const float s = std::sin(rot);
+        return Vector2(
+            pos.x + localPt.x * c - localPt.y * s,
+            pos.y + localPt.x * s + localPt.y * c
+        );
+    }
+
+    Vector2 chainEdgeFrontNormal(const Vector2& a, const Vector2& b)
+    {
+        const Vector2 edge = b - a;
+        const float len = edge.magnitude();
+        if (len <= 1e-8f)
+        {
+            return Vector2(0.0f, -1.0f);
+        }
+        return Vector2(edge.y / len, -edge.x / len);
+    }
+
+    Vector2 clampToNormalArc(
+        const Vector2& n0,
+        const Vector2& n1,
+        const Vector2& dir
+    )
+    {
+        // Order n0 -> n1 along counter-clockwise shortest arc (nLow.cross(nHigh) >= 0)
+        Vector2 nLow = n0;
+        Vector2 nHigh = n1;
+        if (nLow.cross(nHigh) < 0.0f)
+        {
+            std::swap(nLow, nHigh);
+        }
+
+        if (nLow.cross(dir) >= -1e-4f && dir.cross(nHigh) >= -1e-4f)
+        {
+            return dir;
+        }
+
+        return (dir.dot(nLow) >= dir.dot(nHigh)) ? nLow : nHigh;
+    }
+
+    CollisionInfo detectChainSegVsSphere(
+        std::size_t segIndex,
+        std::uint8_t subIdx,
+        const Vector2& a,
+        const Vector2& b,
+        bool hasPrev,
+        const Vector2& prev,
+        bool hasNext,
+        const Vector2& next,
+        bool oneSided,
+        float edgeRadius,
+        const Vector2& center,
+        float shapeRadius
+    )
+    {
+        const Vector2 edge = b - a;
+        const float lenSq = edge.squaredMagnitude();
+        if (lenSq <= 1e-10f)
+        {
+            return noCollision();
+        }
+
+        const Vector2 nEdge = chainEdgeFrontNormal(a, b);
+        const float tParam = std::clamp((center - a).dot(edge) / lenSq, 0.0f, 1.0f);
+        const Vector2 closest = a + edge * tParam;
+
+        const Vector2 diff = center - closest;
+        const float distSq = diff.squaredMagnitude();
+        Vector2 normal = (distSq > 1e-10f) ? (diff / std::sqrt(distSq)) : nEdge;
+
+        if (tParam <= 1e-4f && hasPrev)
+        {
+            const Vector2 nPrev = chainEdgeFrontNormal(prev, a);
+            normal = clampToNormalArc(nPrev, nEdge, normal);
+        }
+        else if (tParam >= 1.0f - 1e-4f && hasNext)
+        {
+            const Vector2 nNext = chainEdgeFrontNormal(b, next);
+            normal = clampToNormalArc(nEdge, nNext, normal);
+        }
+
+        if (oneSided)
+        {
+            const float frontSignedDist = (center - a).dot(nEdge);
+            if (frontSignedDist < -0.35f || normal.dot(nEdge) < -0.1f)
+            {
+                return noCollision();
+            }
+        }
+
+        const float signedAlongNormal = (center - closest).dot(normal);
+        const float combinedRadius = shapeRadius + edgeRadius;
+        const float penetration = combinedRadius - signedAlongNormal;
+        if (penetration <= 0.0f)
+        {
+            return noCollision();
+        }
+
+        const Vector2 contactPt = closest + normal * edgeRadius;
+        return CollisionInfo{
+            true,
+            normal,
+            penetration,
+            contactPt,
+            makeFeatureId(11U, static_cast<std::uint8_t>(segIndex & 0xFFU), subIdx)
+        };
+    }
+
+    void appendChainPolyContact(
+        ContactManifold& manifold,
+        const CollisionInfo& info
+    )
+    {
+        if (!info.isColliding)
+        {
+            return;
+        }
+        for (int i = 0; i < manifold.count; ++i)
+        {
+            if ((manifold.points[i].contactPoint - info.contactPoint).squaredMagnitude() <= 1e-4f)
+            {
+                if (info.penetration > manifold.points[i].penetration)
+                {
+                    manifold.points[i] = info;
+                }
+                return;
+            }
+        }
+        if (manifold.count < ContactManifold::kMaxPoints)
+        {
+            manifold.points[manifold.count++] = info;
+        }
+    }
+
+    void detectChainSegVsPolyManifold(
+        std::size_t segIndex,
+        const Vector2& a,
+        const Vector2& b,
+        bool hasPrev,
+        const Vector2& prev,
+        bool hasNext,
+        const Vector2& next,
+        bool oneSided,
+        float edgeRadius,
+        const PolyProxy& poly,
+        ContactManifold& outManifold
+    )
+    {
+        const Vector2 edge = b - a;
+        const float len = edge.magnitude();
+        if (len <= 1e-6f || poly.vertices.empty())
+        {
+            return;
+        }
+        const Vector2 tangent = edge / len;
+        const Vector2 nEdge = Vector2(tangent.y, -tangent.x);
+
+        // Quick AABB rejection
+        const float minSegX = std::min(a.x, b.x) - edgeRadius - 0.05f;
+        const float maxSegX = std::max(a.x, b.x) + edgeRadius + 0.05f;
+        const float minSegY = std::min(a.y, b.y) - edgeRadius - 0.05f;
+        const float maxSegY = std::max(a.y, b.y) + edgeRadius + 0.05f;
+
+        Vector2 polyMin = poly.vertices[0];
+        Vector2 polyMax = poly.vertices[0];
+        Vector2 polyCenter(0.0f, 0.0f);
+        for (const Vector2& v : poly.vertices)
+        {
+            polyMin.x = std::min(polyMin.x, v.x);
+            polyMin.y = std::min(polyMin.y, v.y);
+            polyMax.x = std::max(polyMax.x, v.x);
+            polyMax.y = std::max(polyMax.y, v.y);
+            polyCenter += v;
+        }
+        polyCenter = polyCenter / static_cast<float>(poly.vertices.size());
+
+        if (maxSegX < polyMin.x || minSegX > polyMax.x ||
+            maxSegY < polyMin.y || minSegY > polyMax.y)
+        {
+            return;
+        }
+
+        if (oneSided && (polyCenter - a).dot(nEdge) < -0.45f)
+        {
+            return;
+        }
+
+        // 1. Edge normal axis
+        const Vector2 frontOrigin = a + nEdge * edgeRadius;
+        float minFrontProj = std::numeric_limits<float>::max();
+        for (const Vector2& v : poly.vertices)
+        {
+            minFrontProj = std::min(minFrontProj, (v - frontOrigin).dot(nEdge));
+        }
+        const float penFront = -minFrontProj;
+        if (penFront <= 0.0f)
+        {
+            return;
+        }
+
+        Vector2 bestNormal = nEdge;
+        float minPen = penFront;
+
+        if (!oneSided)
+        {
+            const Vector2 backOrigin = a - nEdge * edgeRadius;
+            float maxBackProj = -std::numeric_limits<float>::max();
+            for (const Vector2& v : poly.vertices)
+            {
+                maxBackProj = std::max(maxBackProj, (v - backOrigin).dot(nEdge));
+            }
+            const float penBack = maxBackProj;
+            if (penBack <= 0.0f)
+            {
+                return;
+            }
+            if (penBack < minPen)
+            {
+                minPen = penBack;
+                bestNormal = nEdge * -1.0f;
+            }
+        }
+
+        // 2. Polygon face normals vs segment endpoints [a, b]
+        bool usePolyFace = false;
+        for (std::size_t k = 0; k < poly.normals.size(); ++k)
+        {
+            const Vector2& nk = poly.normals[k];
+            const float projA = a.dot(nk);
+            const float projB = b.dot(nk);
+            const float minSeg = std::min(projA, projB) - edgeRadius;
+            const float faceProj = poly.vertices[k].dot(nk);
+            const float penFace = faceProj - minSeg;
+            if (penFace <= 0.0f)
+            {
+                return;
+            }
+
+            if (penFace + 1e-4f < minPen)
+            {
+                Vector2 pushPolyDir = nk * -1.0f;
+                const bool atA = (projA <= projB);
+                if (atA && hasPrev)
+                {
+                    const Vector2 nPrev = chainEdgeFrontNormal(prev, a);
+                    pushPolyDir = clampToNormalArc(nPrev, nEdge, pushPolyDir);
+                }
+                else if (!atA && hasNext)
+                {
+                    const Vector2 nNext = chainEdgeFrontNormal(b, next);
+                    pushPolyDir = clampToNormalArc(nEdge, nNext, pushPolyDir);
+                }
+
+                // Only pick vertex-corner push if not collapsed to the edge face normal
+                if (pushPolyDir.dot(bestNormal) < 0.98f)
+                {
+                    if (!oneSided || pushPolyDir.dot(nEdge) >= -0.1f)
+                    {
+                        minPen = penFace;
+                        bestNormal = pushPolyDir;
+                        usePolyFace = true;
+                    }
+                }
+            }
+        }
+
+        if (usePolyFace)
+        {
+            const Vector2 pt = ((a.dot(bestNormal) >= b.dot(bestNormal)) ? a : b) +
+                               bestNormal * edgeRadius;
+            appendChainPolyContact(
+                outManifold,
+                CollisionInfo{
+                    true,
+                    bestNormal,
+                    minPen,
+                    pt,
+                    makeFeatureId(11U, static_cast<std::uint8_t>(segIndex & 0xFFU), 99U)
+                }
+            );
+            return;
+        }
+
+        // 3. Clip polygon vertices/incident face against edge span [a, b]
+        const Vector2 planeOrigin = (bestNormal.dot(nEdge) >= 0.0f)
+            ? (a + nEdge * edgeRadius)
+            : (a - nEdge * edgeRadius);
+
+        // Find polygon incident edge most anti-parallel to bestNormal
+        std::size_t incFace = 0;
+        float minDot = std::numeric_limits<float>::max();
+        for (std::size_t k = 0; k < poly.normals.size(); ++k)
+        {
+            const float d = poly.normals[k].dot(bestNormal);
+            if (d < minDot)
+            {
+                minDot = d;
+                incFace = k;
+            }
+        }
+
+        std::array<ClippedPoint, 2> incSeg{
+            ClippedPoint{ poly.vertices[incFace], static_cast<std::uint8_t>(incFace) },
+            ClippedPoint{ poly.vertices[(incFace + 1) % poly.vertices.size()],
+                          static_cast<std::uint8_t>((incFace + 1) % poly.vertices.size()) }
+        };
+
+        int c1 = 0;
+        const std::array<ClippedPoint, 2> clipped1 = clipSegmentToHalfSpace(
+            incSeg[0],
+            incSeg[1],
+            tangent,
+            a.dot(tangent),
+            100U,
+            c1
+        );
+        if (c1 < 2)
+        {
+            return;
+        }
+
+        int c2 = 0;
+        const std::array<ClippedPoint, 2> clipped2 = clipSegmentToHalfSpace(
+            clipped1[0],
+            clipped1[1],
+            tangent * -1.0f,
+            -b.dot(tangent),
+            101U,
+            c2
+        );
+        if (c2 < 1)
+        {
+            return;
+        }
+
+        for (int idx = 0; idx < c2; ++idx)
+        {
+            const float sep = (clipped2[idx].position - planeOrigin).dot(bestNormal);
+            if (sep <= 0.0f)
+            {
+                appendChainPolyContact(
+                    outManifold,
+                    CollisionInfo{
+                        true,
+                        bestNormal,
+                        -sep,
+                        clipped2[idx].position,
+                        makeFeatureId(
+                            11U,
+                            static_cast<std::uint8_t>(segIndex & 0xFFU),
+                            clipped2[idx].featureCode
+                        )
+                    }
+                );
+            }
+        }
+    }
+
+    void reduceChainManifold(ContactManifold& manifold)
+    {
+        if (manifold.count <= 2)
+        {
+            return;
+        }
+
+        const Vector2 n0 = manifold.points[0].normal;
+        for (int i = 1; i < manifold.count; ++i)
+        {
+            if (manifold.points[i].normal.dot(n0) < 0.985f)
+            {
+                return;
+            }
+        }
+
+        // All points share the same flat/ramp normal: keep outermost two along tangent
+        // so sliding boxes span cleanly across multiple chain seams with 2-point support.
+        const Vector2 tangent(-n0.y, n0.x);
+        int minIdx = 0;
+        int maxIdx = 0;
+        float minT = manifold.points[0].contactPoint.dot(tangent);
+        float maxT = minT;
+        for (int i = 1; i < manifold.count; ++i)
+        {
+            const float t = manifold.points[i].contactPoint.dot(tangent);
+            if (t < minT)
+            {
+                minT = t;
+                minIdx = i;
+            }
+            if (t > maxT)
+            {
+                maxT = t;
+                maxIdx = i;
+            }
+        }
+
+        if (minIdx == maxIdx)
+        {
+            manifold.count = 1;
+            return;
+        }
+
+        const CollisionInfo pMin = manifold.points[minIdx];
+        const CollisionInfo pMax = manifold.points[maxIdx];
+        manifold.points[0] = pMin;
+        manifold.points[1] = pMax;
+        manifold.count = 2;
+    }
+
+    ContactManifold detectChainVsBodyManifold(
+        const RigidBody& chainBody,
+        const RigidBody& otherBody
+    )
+    {
+        const ColliderType otherType = otherBody.getColliderType();
+        if (otherType == ColliderType::Chain)
+        {
+            return {};
+        }
+
+        const ChainCollider& chain = chainBody.getChainCollider();
+        const Vector2 cPos = chainBody.getPosition();
+        const float cRot = chainBody.getRotation();
+        const std::size_t segCount = chain.getSegmentCount();
+        const float edgeRadius = chain.getEdgeRadius();
+        const bool oneSided = chain.isOneSided();
+
+        ContactManifold merged;
+
+        if (otherType == ColliderType::Circle)
+        {
+            CollisionInfo best = noCollision();
+            const Vector2 circlePos = otherBody.getPosition();
+            const float radius = otherBody.getCollider().getRadius();
+
+            for (std::size_t i = 0; i < segCount; ++i)
+            {
+                Vector2 la, lb, lp, ln;
+                bool hasPrev = false;
+                bool hasNext = false;
+                chain.getSegment(i, la, lb, hasPrev, lp, hasNext, ln);
+
+                const CollisionInfo hit = detectChainSegVsSphere(
+                    i,
+                    0U,
+                    transformChainPoint(la, cPos, cRot),
+                    transformChainPoint(lb, cPos, cRot),
+                    hasPrev,
+                    transformChainPoint(lp, cPos, cRot),
+                    hasNext,
+                    transformChainPoint(ln, cPos, cRot),
+                    oneSided,
+                    edgeRadius,
+                    circlePos,
+                    radius
+                );
+                if (hit.isColliding && (!best.isColliding || hit.penetration > best.penetration))
+                {
+                    best = hit;
+                }
+            }
+            return makeSingleManifold(best);
+        }
+
+        if (otherType == ColliderType::Capsule)
+        {
+            const CapsuleCollider& cap = otherBody.getCapsuleCollider();
+            Vector2 p0, p1;
+            cap.getWorldEndpoints(otherBody.getPosition(), otherBody.getRotation(), p0, p1);
+            const float capR = cap.getRadius();
+
+            for (std::size_t i = 0; i < segCount; ++i)
+            {
+                Vector2 la, lb, lp, ln;
+                bool hasPrev = false;
+                bool hasNext = false;
+                chain.getSegment(i, la, lb, hasPrev, lp, hasNext, ln);
+
+                const Vector2 wa = transformChainPoint(la, cPos, cRot);
+                const Vector2 wb = transformChainPoint(lb, cPos, cRot);
+                const Vector2 wp = transformChainPoint(lp, cPos, cRot);
+                const Vector2 wn = transformChainPoint(ln, cPos, cRot);
+
+                appendChainPolyContact(
+                    merged,
+                    detectChainSegVsSphere(i, 0U, wa, wb, hasPrev, wp, hasNext, wn, oneSided, edgeRadius, p0, capR)
+                );
+                appendChainPolyContact(
+                    merged,
+                    detectChainSegVsSphere(i, 1U, wa, wb, hasPrev, wp, hasNext, wn, oneSided, edgeRadius, p1, capR)
+                );
+
+                // Also test segment endpoints against capsule interior (cross configuration)
+                const Vector2 closestOnCapA = closestPointOnSegment(wa, p0, p1);
+                const CollisionInfo endHitA = detectChainSegVsSphere(
+                    i, 2U, wa, wb, hasPrev, wp, hasNext, wn, oneSided, edgeRadius, closestOnCapA, capR
+                );
+                appendChainPolyContact(merged, endHitA);
+
+                const Vector2 closestOnCapB = closestPointOnSegment(wb, p0, p1);
+                const CollisionInfo endHitB = detectChainSegVsSphere(
+                    i, 3U, wa, wb, hasPrev, wp, hasNext, wn, oneSided, edgeRadius, closestOnCapB, capR
+                );
+                appendChainPolyContact(merged, endHitB);
+            }
+            reduceChainManifold(merged);
+            return merged;
+        }
+
+        const PolyProxy poly = makePolyProxy(otherBody);
+        for (std::size_t i = 0; i < segCount; ++i)
+        {
+            Vector2 la, lb, lp, ln;
+            bool hasPrev = false;
+            bool hasNext = false;
+            chain.getSegment(i, la, lb, hasPrev, lp, hasNext, ln);
+
+            detectChainSegVsPolyManifold(
+                i,
+                transformChainPoint(la, cPos, cRot),
+                transformChainPoint(lb, cPos, cRot),
+                hasPrev,
+                transformChainPoint(lp, cPos, cRot),
+                hasNext,
+                transformChainPoint(ln, cPos, cRot),
+                oneSided,
+                edgeRadius,
+                poly,
+                merged
+            );
+        }
+        reduceChainManifold(merged);
+        return merged;
+    }
+
 }
 
 CollisionInfo CollisionDetector::getCircleCollisionInfo(
@@ -1809,7 +2355,8 @@ CollisionInfo CollisionDetector::getCollisionInfo(
     const ColliderType typeA = bodyA.getColliderType();
     const ColliderType typeB = bodyB.getColliderType();
 
-    if (typeA == ColliderType::Compound || typeB == ColliderType::Compound)
+    if (typeA == ColliderType::Compound || typeB == ColliderType::Compound ||
+        typeA == ColliderType::Chain || typeB == ColliderType::Chain)
     {
         return combineManifoldToSingle(getCollisionManifold(bodyA, bodyB));
     }
@@ -1971,6 +2518,16 @@ ContactManifold CollisionDetector::getCollisionManifold(
         }
         ensureDistinctManifoldFeatureIds(merged);
         return merged;
+    }
+
+    if (typeA == ColliderType::Chain)
+    {
+        return detectChainVsBodyManifold(bodyA, bodyB);
+    }
+
+    if (typeB == ColliderType::Chain)
+    {
+        return invertManifoldNormals(detectChainVsBodyManifold(bodyB, bodyA));
     }
 
     if (typeA == ColliderType::Circle || typeB == ColliderType::Circle)
@@ -2240,6 +2797,27 @@ bool CollisionDetector::isPointInsideBody(
                 body.getRotation()
             );
             if (isPointInsideBody(child, worldPoint))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+    case ColliderType::Chain:
+    {
+        const ChainCollider& chain = body.getChainCollider();
+        const float pickRadius = std::max(chain.getEdgeRadius(), 0.08f);
+        const float pickSq = pickRadius * pickRadius;
+        const float rot = body.getRotation();
+        for (std::size_t i = 0; i < chain.getSegmentCount(); ++i)
+        {
+            Vector2 la, lb, lp, ln;
+            bool hasPrev = false;
+            bool hasNext = false;
+            chain.getSegment(i, la, lb, hasPrev, lp, hasNext, ln);
+            const Vector2 wa = transformChainPoint(la, pos, rot);
+            const Vector2 wb = transformChainPoint(lb, pos, rot);
+            if ((worldPoint - closestPointOnSegment(worldPoint, wa, wb)).squaredMagnitude() <= pickSq)
             {
                 return true;
             }
@@ -2590,6 +3168,61 @@ namespace
                 }
             }
             return hasBest ? best : makeOverlappingDistance(posA, posB);
+        }
+
+        if (typeA == ColliderType::Chain || typeB == ColliderType::Chain)
+        {
+            const RigidBody& chainBody = (typeA == ColliderType::Chain) ? bodyA : bodyB;
+            const Vector2 cPos = (typeA == ColliderType::Chain) ? posA : posB;
+            const float cRot = (typeA == ColliderType::Chain) ? rotA : rotB;
+            const RigidBody& other = (typeA == ColliderType::Chain) ? bodyB : bodyA;
+            const Vector2 oPos = (typeA == ColliderType::Chain) ? posB : posA;
+            const float oRot = (typeA == ColliderType::Chain) ? rotB : rotA;
+
+            const ChainCollider& chain = chainBody.getChainCollider();
+            const float edgeR = chain.getEdgeRadius();
+            DistanceResult best;
+            bool hasBest = false;
+
+            for (std::size_t i = 0; i < chain.getSegmentCount(); ++i)
+            {
+                Vector2 la, lb, lp, ln;
+                bool hp = false, hn = false;
+                chain.getSegment(i, la, lb, hp, lp, hn, ln);
+                const Vector2 wa = transformChainPoint(la, cPos, cRot);
+                const Vector2 wb = transformChainPoint(lb, cPos, cRot);
+                const Vector2 segMid = (wa + wb) * 0.5f;
+                const Vector2 segVec = wb - wa;
+                const float segHalfLen = 0.5f * segVec.magnitude();
+                const float segAngle = std::atan2(segVec.y, segVec.x);
+
+                const CapsuleCollider segProxyCap(std::max(edgeR, 0.005f), segHalfLen);
+                const RigidBody segBody(0.0f, segMid, segProxyCap, segAngle);
+                const DistanceResult segDist = computeDistanceAtPose(
+                    segBody,
+                    segMid,
+                    segAngle,
+                    other,
+                    oPos,
+                    oRot
+                );
+                if (segDist.isOverlapping)
+                {
+                    return (typeA == ColliderType::Chain)
+                        ? segDist
+                        : flipDistanceResult(segDist);
+                }
+                if (!hasBest || segDist.distance < best.distance)
+                {
+                    best = segDist;
+                    hasBest = true;
+                }
+            }
+            if (!hasBest)
+            {
+                return makeOverlappingDistance(posA, posB);
+            }
+            return (typeA == ColliderType::Chain) ? best : flipDistanceResult(best);
         }
 
         if (typeA == ColliderType::Circle && typeB == ColliderType::Circle)
@@ -3243,6 +3876,53 @@ RaycastHit CollisionDetector::raycastBody(
             if (sub.hit && (!hit.hit || sub.fraction < hit.fraction))
             {
                 hit = sub;
+            }
+        }
+        break;
+    }
+    case ColliderType::Chain:
+    {
+        const ChainCollider& chain = body.getChainCollider();
+        const Vector2 cPos = body.getPosition();
+        const float cRot = body.getRotation();
+        for (std::size_t i = 0; i < chain.getSegmentCount(); ++i)
+        {
+            Vector2 la, lb, lp, ln;
+            bool hp = false, hn = false;
+            chain.getSegment(i, la, lb, hp, lp, hn, ln);
+            const Vector2 wa = transformChainPoint(la, cPos, cRot);
+            const Vector2 wb = transformChainPoint(lb, cPos, cRot);
+            const Vector2 seg = wb - wa;
+            const float denom = delta.cross(seg);
+            if (std::fabs(denom) <= 1e-8f)
+            {
+                continue;
+            }
+            const Vector2 diff = wa - start;
+            const float t = diff.cross(seg) / denom;
+            const float u = diff.cross(delta) / denom;
+            if (t >= 0.0f && t <= 1.0f && u >= 0.0f && u <= 1.0f)
+            {
+                Vector2 n = chainEdgeFrontNormal(wa, wb);
+                if (delta.dot(n) > 0.0f)
+                {
+                    if (chain.isOneSided())
+                    {
+                        continue;
+                    }
+                    n = n * -1.0f;
+                }
+                if (!hit.hit || t < hit.fraction)
+                {
+                    hit = RaycastHit{
+                        true,
+                        t,
+                        start + delta * t,
+                        n,
+                        nullptr,
+                        nullptr
+                    };
+                }
             }
         }
         break;

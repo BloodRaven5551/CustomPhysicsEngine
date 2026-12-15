@@ -330,6 +330,62 @@ RigidBody::RigidBody(
     }
 }
 
+RigidBody::RigidBody(
+    float mass,
+    Vector2 position,
+    const ChainCollider& chain,
+    float rotation,
+    float restitution
+)
+    : position(position),
+      velocity(0.0f, 0.0f),
+      acceleration(0.0f, 0.0f),
+      force(0.0f, 0.0f),
+      mass(mass),
+      inverseMass(mass > 0.0f ? 1.0f / mass : 0.0f),
+      bodyType(mass > 0.0f ? BodyType::Dynamic : BodyType::Static),
+      dynamicMass(mass),
+      dynamicMomentOfInertia(
+          mass > 0.0f
+              ? mass * chain.getUnitMomentOfInertia()
+              : 0.0f
+      ),
+      rotation(rotation),
+      angularVelocity(0.0f),
+      angularAcceleration(0.0f),
+      torque(0.0f),
+      momentOfInertia(
+          mass > 0.0f
+              ? mass * chain.getUnitMomentOfInertia()
+              : 0.0f
+      ),
+      inverseMomentOfInertia(
+          mass > 0.0f && chain.getUnitMomentOfInertia() > 0.0f
+              ? 1.0f / (mass * chain.getUnitMomentOfInertia())
+              : 0.0f
+      ),
+      linearDamping(0.0f),
+      angularDamping(0.0f),
+      awake(mass > 0.0f),
+      allowSleep(true),
+      sleepTimer(0.0f),
+      material(restitution),
+      colliderType(ColliderType::Chain),
+      collider(0.5f),
+      aabbCollider(0.5f, 0.5f),
+      obbCollider(0.5f, 0.5f),
+      polygonCollider(PolygonCollider::makeRegular(3, 0.5f)),
+      capsuleCollider(0.25f, 0.5f),
+      chainCollider(chain)
+{
+    if (mass < 0.0f)
+    {
+        throw std::invalid_argument(
+            "Mass cannot be negative"
+        );
+    }
+}
+
 void RigidBody::applyForce(const Vector2& appliedForce)
 {
     if (!awake && inverseMass > 0.0f &&
@@ -652,6 +708,8 @@ float RigidBody::getBoundingRadius() const
         return capsuleCollider.getBoundingRadius();
     case ColliderType::Compound:
         return compoundCollider.getBoundingRadius();
+    case ColliderType::Chain:
+        return chainCollider.getBoundingRadius();
     default:
         return 0.0f;
     }
@@ -684,6 +742,8 @@ float RigidBody::getMinimumExtent() const
         return capsuleCollider.getRadius();
     case ColliderType::Compound:
         return compoundCollider.getMinimumExtent();
+    case ColliderType::Chain:
+        return std::max(0.01f, chainCollider.getEdgeRadius());
     default:
         return 0.0f;
     }
@@ -757,6 +817,16 @@ CompoundCollider& RigidBody::getCompoundCollider()
 const CompoundCollider& RigidBody::getCompoundCollider() const
 {
     return compoundCollider;
+}
+
+ChainCollider& RigidBody::getChainCollider()
+{
+    return chainCollider;
+}
+
+const ChainCollider& RigidBody::getChainCollider() const
+{
+    return chainCollider;
 }
 
 void RigidBody::applyForceAtPoint(
@@ -939,6 +1009,9 @@ void RigidBody::setBodyType(BodyType type)
                 break;
             case ColliderType::Compound:
                 targetInertia = targetMass * compoundCollider.getUnitMomentOfInertia();
+                break;
+            case ColliderType::Chain:
+                targetInertia = targetMass * chainCollider.getUnitMomentOfInertia();
                 break;
             case ColliderType::AABB:
             default:

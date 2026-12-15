@@ -133,6 +133,7 @@ struct EditorActions
     bool spawnCloth = false;
     bool spawnRope = false;
     bool spawnTower = false;
+    bool spawnTerrainBowl = false;
 
     bool gravityChanged = false;
     bool solverConfigChanged = false;

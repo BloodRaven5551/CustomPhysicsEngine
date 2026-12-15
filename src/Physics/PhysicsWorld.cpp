@@ -991,10 +991,25 @@ void PhysicsWorld::update(float deltaTime)
     // Iteratively solve normal/friction contact impulses and bilateral joints.
     for (int iteration = 0; iteration < solverIterations; iteration++)
     {
-        for (Contact& contact : contacts)
+        for (std::size_t idx = 0; idx < contacts.size();)
         {
-            ContactSolver::solveNormalImpulse(contact);
-            ContactSolver::solveFrictionImpulse(contact);
+            if (idx + 1 < contacts.size() &&
+                contacts[idx].bodyA == contacts[idx + 1].bodyA &&
+                contacts[idx].bodyB == contacts[idx + 1].bodyB &&
+                contacts[idx].plane == contacts[idx + 1].plane &&
+                contacts[idx].collision.normal.dot(contacts[idx + 1].collision.normal) > 0.99f)
+            {
+                ContactSolver::solveNormalImpulsePair(contacts[idx], contacts[idx + 1]);
+                ContactSolver::solveFrictionImpulse(contacts[idx]);
+                ContactSolver::solveFrictionImpulse(contacts[idx + 1]);
+                idx += 2;
+            }
+            else
+            {
+                ContactSolver::solveNormalImpulse(contacts[idx]);
+                ContactSolver::solveFrictionImpulse(contacts[idx]);
+                idx += 1;
+            }
         }
 
             for (DistanceJoint* joint : activeDistanceJoints) { joint->solveVelocity(); }

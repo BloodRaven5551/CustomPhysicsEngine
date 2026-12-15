@@ -230,6 +230,9 @@ SDL_Color Renderer::getBodyColor(const RigidBody& body) const
     case ColliderType::Compound:
         base = SDL_Color{ 245, 130, 110, 255 };
         break;
+    case ColliderType::Chain:
+        base = SDL_Color{ 130, 175, 210, 255 };
+        break;
     case ColliderType::Circle:
     default:
         base = SDL_Color{ 100, 200, 255, 255 };
@@ -584,6 +587,53 @@ void Renderer::drawCompoundBody(const RigidBody& body, SDL_Color fillColor) cons
     }
 }
 
+void Renderer::drawChainBody(const RigidBody& body, SDL_Color fillColor) const
+{
+    const ChainCollider& chain = body.getChainCollider();
+    const Vector2 pos = body.getPosition();
+    const float rot = body.getRotation();
+    const float c = std::cos(rot);
+    const float s = std::sin(rot);
+
+    auto toWorld = [&](const Vector2& lv)
+    {
+        return Vector2(
+            pos.x + lv.x * c - lv.y * s,
+            pos.y + lv.x * s + lv.y * c
+        );
+    };
+
+    SDL_SetRenderDrawColor(sdlRenderer, fillColor.r, fillColor.g, fillColor.b, 255);
+    const std::size_t segCount = chain.getSegmentCount();
+    for (std::size_t i = 0; i < segCount; ++i)
+    {
+        Vector2 la, lb, lp, ln;
+        bool hp = false, hn = false;
+        chain.getSegment(i, la, lb, hp, lp, hn, ln);
+
+        const Vector2 wa = toWorld(la);
+        const Vector2 wb = toWorld(lb);
+        const Vector2 sa = worldToScreen(wa);
+        const Vector2 sb = worldToScreen(wb);
+
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(sa.x),
+            static_cast<int>(sa.y),
+            static_cast<int>(sb.x),
+            static_cast<int>(sb.y)
+        );
+        // Subtle 1px thicker line beneath for clean readability
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            static_cast<int>(sa.x),
+            static_cast<int>(sa.y) + 1,
+            static_cast<int>(sb.x),
+            static_cast<int>(sb.y) + 1
+        );
+    }
+}
+
 void Renderer::drawBroadPhaseOverlay(const RigidBody& body) const
 {
     const WorldAABB bounds = BroadPhase::computeBodyAABB(body);
@@ -658,6 +708,9 @@ void Renderer::drawBody(const RigidBody& body) const
         break;
     case ColliderType::Compound:
         drawCompoundBody(body, fillColor);
+        break;
+    case ColliderType::Chain:
+        drawChainBody(body, fillColor);
         break;
     case ColliderType::Circle:
     default:

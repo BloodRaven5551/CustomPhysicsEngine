@@ -4,6 +4,7 @@
 #include "Math/Vector2.h"
 #include "Collision/AABBCollider.h"
 #include "Collision/CapsuleCollider.h"
+#include "Collision/ChainCollider.h"
 #include "Collision/CircleCollider.h"
 #include "Collision/CollisionFilter.h"
 #include "Collision/CompoundCollider.h"
@@ -25,7 +26,8 @@ enum class ColliderType
     OBB,
     Polygon,
     Capsule,
-    Compound
+    Compound,
+    Chain
 };
 
 class RigidBody
@@ -71,6 +73,7 @@ private:
     PolygonCollider polygonCollider;
     CapsuleCollider capsuleCollider;
     CompoundCollider compoundCollider;
+    ChainCollider chainCollider;
 
 public:
     RigidBody(
@@ -115,6 +118,14 @@ public:
         float mass,
         Vector2 position,
         const CompoundCollider& compound,
+        float rotation = 0.0f,
+        float restitution = 0.2f
+    );
+
+    RigidBody(
+        float mass,
+        Vector2 position,
+        const ChainCollider& chain,
         float rotation = 0.0f,
         float restitution = 0.2f
     );
@@ -233,4 +244,7 @@ public:
 
     CompoundCollider& getCompoundCollider();
     const CompoundCollider& getCompoundCollider() const;
+
+    ChainCollider& getChainCollider();
+    const ChainCollider& getChainCollider() const;
 };
