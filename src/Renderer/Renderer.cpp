@@ -1787,6 +1787,11 @@ SDL_Renderer* Renderer::getSDLRenderer() const
     return sdlRenderer;
 }
 
+SDL_Window* Renderer::getSDLWindow() const
+{
+    return window;
+}
+
 int Renderer::getWindowWidth() const
 {
     return windowWidth;

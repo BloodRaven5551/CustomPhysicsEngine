@@ -198,6 +198,7 @@ public:
 
     void setViewportClip(const SDL_Rect* clipRect) const;
     SDL_Renderer* getSDLRenderer() const;
+    SDL_Window* getSDLWindow() const;
     int getWindowWidth() const;
     int getWindowHeight() const;
     void syncWindowSize();

@@ -1,6 +1,6 @@
 # ninja log v7
-42	5012	8191389429841500	CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj	acb880f49559a316
-5012	5628	8191389479525044	CustomPhysicsEngine.exe	66f8e58443e7c494
+59	7675	8191402635390652	CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj	acb880f49559a316
+7675	8385	8191402711548720	CustomPhysicsEngine.exe	dde789dc03a6eaf4
 65	2406	8188918152724731	CMakeFiles/CustomPhysicsEngine.dir/src/Math/Vector2.cpp.obj	73291c857419086b
 94	816	8182824290263717	CMakeFiles/Vector2Tests.dir/src/Math/Vector2.cpp.obj	eba5bb4b49490405
 75	875	8182824289968121	CMakeFiles/Vector2Tests.dir/tests/Vector2Tests.cpp.obj	378b469ee29360aa
@@ -68,9 +68,9 @@
 244	3114	8191114118381265	CMakeFiles/CustomPhysicsEngine.dir/src/Collision/BroadPhase.cpp.obj	a3ed24d382f1975a
 12640	16236	8191114242340634	CMakeFiles/CollisionTests.dir/src/Collision/BroadPhase.cpp.obj	d96a62482d9e199d
 20851	24979	8191114324449126	CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/BroadPhase.cpp.obj	e838466fbd9a3e45
-62	966	8191398072834693	build.ninja	e5f7369c815e3510
-62	966	8191398072758935	E:/CustomPhysicsEngine/build/cmake_install.cmake	e5f7369c815e3510
-62	966	8191398072782766	E:/CustomPhysicsEngine/build/CTestTestfile.cmake	e5f7369c815e3510
+51	907	8191403020289769	build.ninja	e5f7369c815e3510
+51	907	8191403020240624	E:/CustomPhysicsEngine/build/cmake_install.cmake	e5f7369c815e3510
+51	907	8191403020250629	E:/CustomPhysicsEngine/build/CTestTestfile.cmake	e5f7369c815e3510
 2469	5197	8191114140632091	CMakeFiles/CustomPhysicsEngine.dir/src/Collision/PolygonCollider.cpp.obj	111e48a8da36934f
 4811	7050	8191114164055527	CMakeFiles/RigidBodyTests.dir/src/Collision/PolygonCollider.cpp.obj	5661c072a10efe16
 12042	14641	8191114236354346	CMakeFiles/PhysicsWorldTests.dir/src/Collision/PolygonCollider.cpp.obj	19087af1ce45edbe
@@ -85,7 +85,7 @@
 5586	7941	8188906599846386	CMakeFiles/RotationalPhysicsTests.dir/src/Collision/CapsuleCollider.cpp.obj	8a3991d738da952d
 6171	8254	8188906605695821	CMakeFiles/ContactSolverTests.dir/src/Collision/CapsuleCollider.cpp.obj	9ce5a20153bfa0d0
 7941	10192	8188906623393960	CMakeFiles/PhysicsDiagnosticsTests.dir/src/Collision/CapsuleCollider.cpp.obj	a43bdd4a53396453
-57	2675	8191389429993152	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/Renderer.cpp.obj	429d71d4e6cb87b4
+76	3450	8191402635542138	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/Renderer.cpp.obj	429d71d4e6cb87b4
 108	2258	8191114117016763	CMakeFiles/CustomPhysicsEngine.dir/src/Physics/DistanceJoint.cpp.obj	db2cbc44c5c84d46
 7051	9557	8191114186451290	CMakeFiles/PhysicsWorldTests.dir/src/Physics/RevoluteJoint.cpp.obj	bdae54630d1b68e3
 175	2267	8191114117697782	CMakeFiles/CustomPhysicsEngine.dir/src/Physics/RevoluteJoint.cpp.obj	f42e03dbf186e075
@@ -138,7 +138,7 @@
 165	2095	8191124168784609	CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/SoftBody.cpp.obj	24f2e1b93b14ec24
 26980	30171	8191114385745361	CMakeFiles/JointTests.dir/src/Collision/CompoundCollider.cpp.obj	9ee0eb466bdbf657
 188	2097	8191124169010679	CMakeFiles/JointTests.dir/src/Physics/SoftBody.cpp.obj	cb1dd35567c08cc7
-50	2719	8191389429926176	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/EditorUI.cpp.obj	735650464e3a798e
+65	4011	8191402635438794	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/EditorUI.cpp.obj	735650464e3a798e
 90	4643	8189685766177091	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/TextRenderer.cpp.obj	4a2db4c508767cfe
 2268	4654	8191114138615139	CMakeFiles/CustomPhysicsEngine.dir/src/Collision/ChainCollider.cpp.obj	975cc868f148ba54
 10357	13018	8191114219506817	CMakeFiles/PhysicsWorldTests.dir/src/Collision/ChainCollider.cpp.obj	35ad08ce5da580f1
@@ -161,7 +161,7 @@
 8928	12994	8191114205222633	CMakeFiles/PhysicsWorldTests.dir/src/Physics/SimulationRecorder.cpp.obj	71bb0bbec0ab9eb4
 26083	30378	8191114376777348	CMakeFiles/JointTests.dir/src/Physics/SimulationRecorder.cpp.obj	e5f065f3ec148321
 20454	25225	8191114320489331	CMakeFiles/PhysicsDiagnosticsTests.dir/src/Physics/SimulationRecorder.cpp.obj	bfd4ae80ce1eb34b
-91	2978	8191399291490754	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/Renderer.cpp.obj	429d71d4e6cb87b4
-82	3011	8191399291446698	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/EditorUI.cpp.obj	735650464e3a798e
-70	5185	8191399291254320	CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj	acb880f49559a316
-5186	6648	8191399342484882	CustomPhysicsEngine.exe	66f8e58443e7c494
+71	3468	8191402635484851	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/FileDialog.cpp.obj	6e92678b02952ad9
+74	2344	8191403504670761	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/EditorUI.cpp.obj	735650464e3a798e
+63	5027	8191403504489242	CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj	acb880f49559a316
+5027	5543	8191403554195993	CustomPhysicsEngine.exe	dde789dc03a6eaf4

@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <SDL.h>
 
 #include "Physics/PhysicsWorld.h"
@@ -109,9 +110,18 @@ struct ForceFieldConfig
     float radius = 4.5f;
 };
 
+struct WorkspaceTabInfo
+{
+    std::string title;
+    bool dirty = false;
+};
+
 struct EditorViewState
 {
-    int activeSceneIndex = 0; // 0 = Blank Canvas, 1..5 = Presets F1..F5
+    int activeSceneIndex = 0; // 0 = Blank Canvas, 1..6 = Presets F1..F6
+    std::vector<WorkspaceTabInfo> workspaceTabs;
+    int activeWorkspaceTabIndex = 0;
+    std::string currentScenePath;
     StudioTab activeTab = StudioTab::Create;
     JointsSubMode jointsSubMode = JointsSubMode::Constraints;
     InspectSubMode inspectSubMode = InspectSubMode::Properties;
@@ -212,7 +222,11 @@ struct EditorActions
     bool captureSnapshot = false;
     bool restoreSnapshot = false;
     bool saveSceneFile = false;
+    bool saveSceneAsFile = false;
     bool loadSceneFile = false;
+    int switchWorkspaceTab = -1;
+    bool newBlankWorkspaceTab = false;
+    int closeWorkspaceTab = -1;
     bool spawnConveyorBelt = false;
     bool spawnOneWayPlatform = false;
     bool toggleSelectedOneWay = false;
@@ -239,7 +253,9 @@ class EditorUI
 public:
     static constexpr int kDefaultWindowWidth = 1400;
     static constexpr int kDefaultWindowHeight = 860;
-    static constexpr int kTopBarHeight = 38;
+    static constexpr int kTopBarHeight = 36;
+    static constexpr int kTabBarHeight = 26;
+    static constexpr int kTopChromeHeight = kTopBarHeight + kTabBarHeight;
     static constexpr int kLeftToolbarWidth = 46;
     static constexpr int kSidePanelWidth = 308;
     static constexpr int kBottomBarHeight = 24;
@@ -412,6 +428,13 @@ private:
         WorkbenchTool tool,
         const SDL_Rect& btn,
         SDL_Color col
+    ) const;
+
+    void renderWorkspaceTabBar(
+        SDL_Renderer* sdl,
+        const EditorViewState& state,
+        EditorActions& actions,
+        int topY
     ) const;
 
     void renderRightOutlinerPreview(

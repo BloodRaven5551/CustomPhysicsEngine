@@ -144,9 +144,9 @@ SDL_Rect EditorUI::getCanvasRect(
     const int rightW = rightCollapsed ? 0 : kSidePanelWidth;
     return SDL_Rect{
         leftW,
-        kTopBarHeight,
+        kTopChromeHeight,
         std::max(100, winWidth - leftW - rightW),
-        std::max(100, winHeight - kTopBarHeight - kBottomBarHeight)
+        std::max(100, winHeight - kTopChromeHeight - kBottomBarHeight)
     };
 }
 
@@ -199,7 +199,7 @@ void EditorUI::endFrame()
 
 bool EditorUI::isPointerOverUI(int x, int y) const
 {
-    if (y < kTopBarHeight || y >= windowHeight - kBottomBarHeight)
+    if (y < kTopChromeHeight || y >= windowHeight - kBottomBarHeight)
     {
         return true;
     }
@@ -2052,6 +2052,147 @@ void EditorUI::renderLeftToolDock(
     }
 }
 
+void EditorUI::renderWorkspaceTabBar(
+    SDL_Renderer* sdl,
+    const EditorViewState& state,
+    EditorActions& actions,
+    int topY
+) const
+{
+    const SDL_Rect bar{ 0, topY, windowWidth, kTabBarHeight };
+    SDL_SetRenderDrawColor(sdl, 20, 20, 20, 255);
+    SDL_RenderFillRect(sdl, &bar);
+    SDL_SetRenderDrawColor(sdl, 48, 48, 48, 255);
+    SDL_RenderDrawLine(sdl, 0, topY + kTabBarHeight - 1, windowWidth, topY + kTabBarHeight - 1);
+
+    // Right-aligned active scene file tag + Save As button
+    const SDL_Color blenderBlue{ 71, 114, 179, 255 };
+    const int saveAsW = 58;
+    const int saveAsX = windowWidth - saveAsW - 8;
+    if (drawPillButton(sdl, SDL_Rect{ saveAsX, topY + 3, saveAsW, kTabBarHeight - 6 }, "Save As", false, blenderBlue, true))
+    {
+        actions.saveSceneAsFile = true;
+    }
+
+    std::string displayPath = state.currentScenePath.empty() ? "Unsaved Scene" : state.currentScenePath;
+    const std::size_t slashPos = displayPath.find_last_of("\\/");
+    if (slashPos != std::string::npos)
+    {
+        displayPath = displayPath.substr(slashPos + 1);
+    }
+    const std::string fileLabel = "File: " + displayPath;
+    const int flW = textRenderer.measureWidth(fileLabel, TextStyle::Small);
+    const int fileLabelX = saveAsX - flW - 12;
+    if (fileLabelX > 180)
+    {
+        textRenderer.drawText(
+            fileLabelX,
+            topY + 6,
+            fileLabel,
+            state.currentScenePath.empty()
+                ? SDL_Color{ 138, 142, 150, 255 }
+                : SDL_Color{ 165, 205, 175, 255 },
+            TextStyle::Small
+        );
+    }
+
+    // Left-aligned Blender-style Workspace Tabs
+    int tx = 8;
+    const int tabLimitX = std::max(140, fileLabelX - 44);
+    const int tabCount = static_cast<int>(state.workspaceTabs.size());
+    const int availForTabs = std::max(80, tabLimitX - tx - 32);
+    const int tabW = tabCount > 0 ? std::clamp(availForTabs / tabCount, 78, 154) : 120;
+    const bool allowClose = (tabCount > 1);
+
+    for (int i = 0; i < tabCount; ++i)
+    {
+        if (tx + tabW > tabLimitX)
+        {
+            break;
+        }
+        const WorkspaceTabInfo& tab = state.workspaceTabs[static_cast<std::size_t>(i)];
+        const bool active = (i == state.activeWorkspaceTabIndex);
+        const SDL_Rect tabRect{ tx, topY + 2, tabW - 2, kTabBarHeight - 2 };
+        const SDL_Rect closeRect{ tabRect.x + tabRect.w - 18, tabRect.y + 4, 14, 15 };
+        const bool overClose = allowClose && isInside(closeRect, mouseX, mouseY);
+        const bool overTab = isInside(tabRect, mouseX, mouseY);
+
+        if (active)
+        {
+            SDL_SetRenderDrawColor(sdl, 38, 38, 38, 255);
+        }
+        else if (overTab)
+        {
+            SDL_SetRenderDrawColor(sdl, 31, 31, 31, 255);
+        }
+        else
+        {
+            SDL_SetRenderDrawColor(sdl, 24, 24, 24, 255);
+        }
+        SDL_RenderFillRect(sdl, &tabRect);
+
+        SDL_SetRenderDrawColor(sdl, active ? 68 : 44, active ? 68 : 44, active ? 68 : 44, 255);
+        SDL_RenderDrawLine(sdl, tabRect.x, tabRect.y, tabRect.x + tabRect.w - 1, tabRect.y);
+        SDL_RenderDrawLine(sdl, tabRect.x, tabRect.y, tabRect.x, tabRect.y + tabRect.h - 1);
+        SDL_RenderDrawLine(sdl, tabRect.x + tabRect.w - 1, tabRect.y, tabRect.x + tabRect.w - 1, tabRect.y + tabRect.h - 1);
+
+        if (active)
+        {
+            const SDL_Rect accentBar{ tabRect.x + 1, tabRect.y, tabRect.w - 2, 2 };
+            SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+            SDL_RenderFillRect(sdl, &accentBar);
+        }
+
+        std::string label = tab.title + (tab.dirty ? "*" : "");
+        const int maxTitleW = tabRect.w - (allowClose ? 26 : 12);
+        while (label.size() > 3 && textRenderer.measureWidth(label, TextStyle::Small) > maxTitleW)
+        {
+            label.pop_back();
+        }
+        const SDL_Color tCol = active
+            ? SDL_Color{ 238, 240, 245, 255 }
+            : (overTab ? SDL_Color{ 206, 210, 218, 255 } : SDL_Color{ 152, 156, 164, 255 });
+        textRenderer.drawText(tabRect.x + 8, tabRect.y + 5, label, tCol, TextStyle::Small);
+
+        if (allowClose)
+        {
+            if (overClose)
+            {
+                SDL_SetRenderDrawColor(sdl, 175, 65, 65, 220);
+                SDL_RenderFillRect(sdl, &closeRect);
+            }
+            textRenderer.drawText(
+                closeRect.x + 4,
+                closeRect.y + 1,
+                "x",
+                overClose ? SDL_Color{ 255, 255, 255, 255 } : SDL_Color{ 140, 144, 152, 255 },
+                TextStyle::Small
+            );
+        }
+
+        if (mouseJustPressed && activeSliderId == 0)
+        {
+            if (overClose)
+            {
+                actions.closeWorkspaceTab = i;
+            }
+            else if (overTab && !active)
+            {
+                actions.switchWorkspaceTab = i;
+            }
+        }
+
+        tx += tabW;
+    }
+
+    // "+ Blank" workspace tab button
+    const SDL_Rect newBtn{ tx + 2, topY + 3, 24, kTabBarHeight - 6 };
+    if (drawPillButton(sdl, newBtn, "+", false, blenderBlue, true))
+    {
+        actions.newBlankWorkspaceTab = true;
+    }
+}
+
 void EditorUI::renderRightOutlinerPreview(
     SDL_Renderer* sdl,
     int x,
@@ -2191,7 +2332,7 @@ void EditorUI::renderBottomStatusBar(
     SDL_RenderDrawLine(sdl, 0, barY, windowWidth, barY);
 
     const std::string hints =
-        "W Select  |  G Move  |  R Rotate  |  S Scale  |  Shift Snap  |  MMB Pan  |  T Tools  |  N Dock";
+        "W Select | G Move | R Rotate | S Scale | Ctrl+N New Tab | Ctrl+O Open | Ctrl+S Save | T/N Panels";
     textRenderer.drawText(10, barY + 5, hints, SDL_Color{ 148, 152, 160, 255 }, TextStyle::Small);
 
     const std::string metrics =
@@ -2246,7 +2387,7 @@ EditorActions EditorUI::render(
     SDL_RenderDrawLine(sdl, 0, kTopBarHeight - 1, windowWidth, kTopBarHeight - 1);
 
     int x = 8;
-    const int topY = 6;
+    const int topY = 5;
     const int topH = 26;
 
     if (drawPillButton(sdl, SDL_Rect{ x, topY, 26, topH }, "T", !state.leftToolbarCollapsed, blue, true))
@@ -2385,7 +2526,7 @@ EditorActions EditorUI::render(
             actions.saveSceneFile = true;
         }
         x += 48;
-        if (drawPillButton(sdl, SDL_Rect{ x, topY, 44, topH }, "Load", false, blue, true))
+        if (drawPillButton(sdl, SDL_Rect{ x, topY, 44, topH }, "Open", false, blue, true))
         {
             actions.loadSceneFile = true;
         }
@@ -2416,14 +2557,19 @@ EditorActions EditorUI::render(
         }
     }
 
-    const int workspaceHeight = windowHeight - kTopBarHeight - kBottomBarHeight;
+    // ---------------------------------------------------------------------
+    // 1B. MULTI-SCENE WORKSPACE TAB BAR (y = kTopBarHeight .. kTopChromeHeight)
+    // ---------------------------------------------------------------------
+    renderWorkspaceTabBar(sdl, state, actions, kTopBarHeight);
+
+    const int workspaceHeight = windowHeight - kTopChromeHeight - kBottomBarHeight;
 
     // ---------------------------------------------------------------------
     // 2. LEFT VERTICAL TOOL STRIP (x = 0 .. kLeftToolbarWidth)
     // ---------------------------------------------------------------------
     if (!state.leftToolbarCollapsed)
     {
-        renderLeftToolDock(sdl, state, kTopBarHeight, workspaceHeight);
+        renderLeftToolDock(sdl, state, kTopChromeHeight, workspaceHeight);
     }
 
     // ---------------------------------------------------------------------
@@ -2434,19 +2580,19 @@ EditorActions EditorUI::render(
         const int dockX = windowWidth - kSidePanelWidth;
         const SDL_Rect sidePanel{
             dockX,
-            kTopBarHeight,
+            kTopChromeHeight,
             kSidePanelWidth,
             workspaceHeight
         };
         SDL_SetRenderDrawColor(sdl, 34, 34, 34, 255);
         SDL_RenderFillRect(sdl, &sidePanel);
         SDL_SetRenderDrawColor(sdl, 50, 50, 50, 255);
-        SDL_RenderDrawLine(sdl, dockX, kTopBarHeight, dockX, kTopBarHeight + workspaceHeight);
+        SDL_RenderDrawLine(sdl, dockX, kTopChromeHeight, dockX, kTopChromeHeight + workspaceHeight);
 
         renderRightOutlinerPreview(
             sdl,
             dockX + 1,
-            kTopBarHeight,
+            kTopChromeHeight,
             kSidePanelWidth - 1,
             kOutlinerHeight,
             bodyCount,
@@ -2457,7 +2603,7 @@ EditorActions EditorUI::render(
         );
 
         // Panel splitter bar
-        const int splitY = kTopBarHeight + kOutlinerHeight;
+        const int splitY = kTopChromeHeight + kOutlinerHeight;
         const SDL_Rect splitter{ dockX + 1, splitY, kSidePanelWidth - 1, 4 };
         SDL_SetRenderDrawColor(sdl, 22, 22, 22, 255);
         SDL_RenderFillRect(sdl, &splitter);

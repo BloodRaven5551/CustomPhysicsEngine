@@ -16,6 +16,7 @@
 #include "Physics/SceneSerializer.h"
 #include "Physics/SimulationRecorder.h"
 #include "Renderer/EditorUI.h"
+#include "Renderer/FileDialog.h"
 #include "Renderer/Renderer.h"
 
 namespace
@@ -1217,6 +1218,56 @@ int main()
         EditorViewState viewState;
         viewState.activeSceneIndex = static_cast<int>(ScenePreset::EmptySandbox);
 
+        struct StoredWorkspaceTab
+        {
+            std::string title;
+            std::string filePath;
+            std::string serializedJson;
+            int activeSceneIndex = 0;
+            Vector2 cameraCenter = Vector2(10.0f, 6.0f);
+            float cameraZoom = 1.0f;
+            bool paused = false;
+            float timeScale = 1.0f;
+            bool arenaBoundsEnabled = true;
+            bool dirty = false;
+        };
+        std::vector<StoredWorkspaceTab> workspaceTabs;
+        int activeTabIndex = 0;
+        int nextBlankTabNumber = 2;
+        workspaceTabs.push_back(StoredWorkspaceTab{
+            "Blank Scene",
+            "",
+            "",
+            viewState.activeSceneIndex,
+            viewState.cameraCenterWorld,
+            viewState.cameraZoom,
+            viewState.paused,
+            viewState.timeScale,
+            viewState.arenaBoundsEnabled,
+            false
+        });
+
+        auto extractFileName = [](const std::string& path) -> std::string
+        {
+            const std::size_t pos = path.find_last_of("\\/");
+            return (pos == std::string::npos) ? path : path.substr(pos + 1);
+        };
+
+        auto getPresetShortTitle = [](ScenePreset preset) -> std::string
+        {
+            switch (preset)
+            {
+            case ScenePreset::EmptySandbox: return "Blank Scene";
+            case ScenePreset::MixedSandbox: return "F1 Mixed";
+            case ScenePreset::HighSpeedCCD: return "F2 Siege";
+            case ScenePreset::PyramidStacking: return "F3 Pendulum";
+            case ScenePreset::JointsShowcase: return "F4 Vehicle";
+            case ScenePreset::CompoundAndSoft: return "F5 Fluids";
+            case ScenePreset::FluidAndRocketLab: return "F6 Factory";
+            default: return "Scene";
+            }
+        };
+
         PhysicsWorld world;
         SerializedSceneData studioScene;
         studioScene.clearAndReserve();
@@ -1552,7 +1603,7 @@ int main()
             return tags;
         };
 
-        auto restoreFromJsonString = [&](const std::string& jsonText, const std::string& toastMsg)
+        auto restoreFromJsonString = [&](const std::string& jsonText, const std::string& toastMsg) -> bool
         {
             releaseDrag();
             isAimingLaunch = false;
@@ -1575,7 +1626,7 @@ int main()
             if (!SceneSerializer::deserializeFromJson(jsonText, world, studioScene, &studioGroundAnchor, &err))
             {
                 setToast(err.empty() ? "Scene load failed" : err);
-                return;
+                return false;
             }
 
             // Re-sync arena bound toggle cleanly so floor/leftWall/rightWall are not duplicated.
@@ -1634,20 +1685,24 @@ int main()
             viewState.replayCursor = 0;
             viewState.replayCurrentTime = 0.0f;
             syncWindowTitle();
-            setToast(toastMsg);
+            if (!toastMsg.empty())
+            {
+                setToast(toastMsg);
+            }
+            return true;
         };
 
-        auto loadSceneFromFile = [&](const std::string& path)
+        auto loadSceneFromFile = [&](const std::string& path) -> bool
         {
             std::ifstream in(path, std::ios::binary);
             if (!in.is_open())
             {
-                setToast("No " + path + " found");
-                return;
+                setToast("Could not open " + path);
+                return false;
             }
             std::ostringstream buf;
             buf << in.rdbuf();
-            restoreFromJsonString(buf.str(), "Loaded " + path);
+            return restoreFromJsonString(buf.str(), "Opened " + extractFileName(path));
         };
 
         auto loadPreset = [&](ScenePreset preset)
@@ -1712,7 +1767,168 @@ int main()
             viewState.replayFrameCount = 0;
             viewState.replayCursor = 0;
             viewState.replayCurrentTime = 0.0f;
+            if (activeTabIndex >= 0 && activeTabIndex < static_cast<int>(workspaceTabs.size()))
+            {
+                StoredWorkspaceTab& tab = workspaceTabs[static_cast<std::size_t>(activeTabIndex)];
+                if (tab.filePath.empty())
+                {
+                    tab.title = getPresetShortTitle(preset);
+                }
+                tab.activeSceneIndex = viewState.activeSceneIndex;
+                tab.dirty = false;
+            }
             syncWindowTitle();
+        };
+
+        auto saveActiveTabSnapshot = [&]()
+        {
+            if (activeTabIndex < 0 || activeTabIndex >= static_cast<int>(workspaceTabs.size()))
+            {
+                return;
+            }
+            StoredWorkspaceTab& tab = workspaceTabs[static_cast<std::size_t>(activeTabIndex)];
+            tab.serializedJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
+            tab.activeSceneIndex = viewState.activeSceneIndex;
+            tab.cameraCenter = viewState.cameraCenterWorld;
+            tab.cameraZoom = viewState.cameraZoom;
+            tab.paused = viewState.paused;
+            tab.timeScale = viewState.timeScale;
+            tab.arenaBoundsEnabled = viewState.arenaBoundsEnabled;
+        };
+
+        auto switchToWorkspaceTab = [&](int targetIdx)
+        {
+            if (targetIdx < 0 || targetIdx >= static_cast<int>(workspaceTabs.size()) ||
+                targetIdx == activeTabIndex)
+            {
+                return;
+            }
+            saveActiveTabSnapshot();
+            activeTabIndex = targetIdx;
+            const StoredWorkspaceTab& nextTab = workspaceTabs[static_cast<std::size_t>(activeTabIndex)];
+            viewState.activeSceneIndex = nextTab.activeSceneIndex;
+            viewState.arenaBoundsEnabled = nextTab.arenaBoundsEnabled;
+            if (!nextTab.serializedJson.empty())
+            {
+                restoreFromJsonString(nextTab.serializedJson, "");
+            }
+            else
+            {
+                loadPreset(static_cast<ScenePreset>(nextTab.activeSceneIndex));
+            }
+            viewState.cameraCenterWorld = nextTab.cameraCenter;
+            viewState.cameraZoom = nextTab.cameraZoom;
+            viewState.paused = nextTab.paused;
+            viewState.timeScale = nextTab.timeScale;
+            viewState.arenaBoundsEnabled = nextTab.arenaBoundsEnabled;
+            applyWorldBounds();
+            syncWindowTitle();
+            setToast("Workspace: " + nextTab.title);
+        };
+
+        auto createNewBlankTab = [&]()
+        {
+            saveActiveTabSnapshot();
+            StoredWorkspaceTab fresh;
+            fresh.title = "Blank " + std::to_string(nextBlankTabNumber++);
+            fresh.activeSceneIndex = static_cast<int>(ScenePreset::EmptySandbox);
+            fresh.paused = false;
+            fresh.timeScale = 1.0f;
+            fresh.arenaBoundsEnabled = true;
+            workspaceTabs.push_back(fresh);
+            activeTabIndex = static_cast<int>(workspaceTabs.size()) - 1;
+            viewState.paused = false;
+            viewState.timeScale = 1.0f;
+            viewState.arenaBoundsEnabled = true;
+            loadPreset(ScenePreset::EmptySandbox);
+            workspaceTabs[static_cast<std::size_t>(activeTabIndex)].title = fresh.title;
+            workspaceTabs[static_cast<std::size_t>(activeTabIndex)].filePath.clear();
+            workspaceTabs[static_cast<std::size_t>(activeTabIndex)].dirty = false;
+            setToast("New Blank Workspace: " + fresh.title);
+        };
+
+        auto closeWorkspaceTabAt = [&](int idx)
+        {
+            if (workspaceTabs.size() <= 1 || idx < 0 || idx >= static_cast<int>(workspaceTabs.size()))
+            {
+                return;
+            }
+            if (idx == activeTabIndex)
+            {
+                const int nextIdx = (idx > 0) ? (idx - 1) : 1;
+                const int newActiveAfterErase = (nextIdx > idx) ? (nextIdx - 1) : nextIdx;
+                workspaceTabs.erase(workspaceTabs.begin() + idx);
+                activeTabIndex = newActiveAfterErase;
+                const StoredWorkspaceTab& nextTab = workspaceTabs[static_cast<std::size_t>(activeTabIndex)];
+                viewState.activeSceneIndex = nextTab.activeSceneIndex;
+                viewState.arenaBoundsEnabled = nextTab.arenaBoundsEnabled;
+                if (!nextTab.serializedJson.empty())
+                {
+                    restoreFromJsonString(nextTab.serializedJson, "");
+                }
+                else
+                {
+                    loadPreset(static_cast<ScenePreset>(nextTab.activeSceneIndex));
+                }
+                viewState.cameraCenterWorld = nextTab.cameraCenter;
+                viewState.cameraZoom = nextTab.cameraZoom;
+                viewState.paused = nextTab.paused;
+                viewState.timeScale = nextTab.timeScale;
+                applyWorldBounds();
+                syncWindowTitle();
+                setToast("Closed tab -> " + nextTab.title);
+            }
+            else
+            {
+                workspaceTabs.erase(workspaceTabs.begin() + idx);
+                if (idx < activeTabIndex)
+                {
+                    --activeTabIndex;
+                }
+            }
+        };
+
+        auto saveActiveTabToFile = [&](bool forceSaveAs)
+        {
+            StoredWorkspaceTab& tab = workspaceTabs[static_cast<std::size_t>(activeTabIndex)];
+            std::string targetPath = tab.filePath;
+            if (forceSaveAs || targetPath.empty())
+            {
+                const std::string suggested = tab.filePath.empty() ? "studio_scene.json" : extractFileName(tab.filePath);
+                targetPath = FileDialog::saveSceneFile(suggested, renderer.getSDLWindow());
+                if (targetPath.empty())
+                {
+                    return;
+                }
+            }
+            std::string err;
+            if (SceneSerializer::saveToFile(targetPath, world, buildSurfaceTags(), &err))
+            {
+                tab.filePath = targetPath;
+                tab.title = extractFileName(targetPath);
+                tab.dirty = false;
+                setToast("Saved " + tab.title);
+            }
+            else
+            {
+                setToast(err.empty() ? "Save failed" : err);
+            }
+        };
+
+        auto openSceneDialogIntoActiveTab = [&]()
+        {
+            const std::string pickedPath = FileDialog::openSceneFile(renderer.getSDLWindow());
+            if (pickedPath.empty())
+            {
+                return;
+            }
+            if (loadSceneFromFile(pickedPath))
+            {
+                StoredWorkspaceTab& tab = workspaceTabs[static_cast<std::size_t>(activeTabIndex)];
+                tab.filePath = pickedPath;
+                tab.title = extractFileName(pickedPath);
+                tab.dirty = false;
+            }
         };
 
         auto deleteBody = [&](RigidBody* target)
@@ -1853,7 +2069,20 @@ int main()
                         syncWindowTitle();
                         break;
                     case SDLK_n:
-                        viewState.sidebarCollapsed = !viewState.sidebarCollapsed;
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            createNewBlankTab();
+                        }
+                        else
+                        {
+                            viewState.sidebarCollapsed = !viewState.sidebarCollapsed;
+                        }
+                        break;
+                    case SDLK_o:
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            openSceneDialogIntoActiveTab();
+                        }
                         break;
                     case SDLK_RIGHT:
                         if (viewState.paused)
@@ -1917,15 +2146,7 @@ int main()
                     case SDLK_s:
                         if ((event.key.keysym.mod & KMOD_CTRL) != 0)
                         {
-                            std::string err;
-                            if (SceneSerializer::saveToFile("studio_scene.json", world, buildSurfaceTags(), &err))
-                            {
-                                setToast("Saved studio_scene.json");
-                            }
-                            else
-                            {
-                                setToast(err);
-                            }
+                            saveActiveTabToFile((event.key.keysym.mod & KMOD_SHIFT) != 0);
                         }
                         else if ((event.key.keysym.mod & KMOD_ALT) != 0)
                         {
@@ -1943,7 +2164,7 @@ int main()
                     case SDLK_l:
                         if ((event.key.keysym.mod & KMOD_CTRL) != 0)
                         {
-                            loadSceneFromFile("studio_scene.json");
+                            openSceneDialogIntoActiveTab();
                         }
                         else
                         {
@@ -3527,6 +3748,15 @@ int main()
                     recorder.getFrame(viewState.replayCursor).timeSeconds;
             }
 
+            viewState.workspaceTabs.clear();
+            viewState.workspaceTabs.reserve(workspaceTabs.size());
+            for (const StoredWorkspaceTab& t : workspaceTabs)
+            {
+                viewState.workspaceTabs.push_back(WorkspaceTabInfo{ t.title, t.dirty });
+            }
+            viewState.activeWorkspaceTabIndex = activeTabIndex;
+            viewState.currentScenePath = workspaceTabs[static_cast<std::size_t>(activeTabIndex)].filePath;
+
             const EditorActions actions = editorUI.render(
                 renderer.getSDLRenderer(),
                 renderer.getWindowWidth(),
@@ -3559,7 +3789,20 @@ int main()
             if (actions.requestedSceneIndex >= 0 &&
                 actions.requestedSceneIndex < static_cast<int>(ScenePreset::Count))
             {
+                workspaceTabs[static_cast<std::size_t>(activeTabIndex)].filePath.clear();
                 loadPreset(static_cast<ScenePreset>(actions.requestedSceneIndex));
+            }
+            if (actions.newBlankWorkspaceTab)
+            {
+                createNewBlankTab();
+            }
+            if (actions.switchWorkspaceTab >= 0)
+            {
+                switchToWorkspaceTab(actions.switchWorkspaceTab);
+            }
+            if (actions.closeWorkspaceTab >= 0)
+            {
+                closeWorkspaceTabAt(actions.closeWorkspaceTab);
             }
             if (actions.togglePause)
             {
@@ -3830,19 +4073,15 @@ int main()
             }
             if (actions.saveSceneFile)
             {
-                std::string err;
-                if (SceneSerializer::saveToFile("studio_scene.json", world, buildSurfaceTags(), &err))
-                {
-                    setToast("Saved studio_scene.json");
-                }
-                else
-                {
-                    setToast(err);
-                }
+                saveActiveTabToFile(false);
+            }
+            if (actions.saveSceneAsFile)
+            {
+                saveActiveTabToFile(true);
             }
             if (actions.loadSceneFile)
             {
-                loadSceneFromFile("studio_scene.json");
+                openSceneDialogIntoActiveTab();
             }
             if (actions.zeroSelectedVelocity && selectedBody != nullptr)
             {
