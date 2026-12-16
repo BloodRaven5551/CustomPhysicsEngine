@@ -452,6 +452,54 @@ namespace
         }
     }
 
+    void applyJointBreakSnapImpulse(
+        const JointPhysicalLink& link,
+        const JointLinkContact& jc,
+        float deltaTime
+    )
+    {
+        if (jc.bodyC == nullptr || link.maxBreakForce <= 0.0f)
+        {
+            return;
+        }
+
+        const float extraYield = std::min(
+            link.maxBreakForce * 0.045f,
+            std::max(jc.accumNormal * 2.5f, link.maxBreakForce * deltaTime * 2.5f)
+        );
+        if (extraYield <= 1e-5f)
+        {
+            return;
+        }
+
+        const float wA = 1.0f - jc.t;
+        const float wB = jc.t;
+        const Vector2 impactPush = jc.normal * (-extraYield);
+        applyImpulseAtWorldPoint(link.bodyA, link.segA, impactPush * wA);
+        applyImpulseAtWorldPoint(link.bodyB, link.segB, impactPush * wB);
+
+        const float closingSpeed = std::max(0.0f, -jc.normal.dot(jc.bodyC->getVelocity()));
+        const float bodyCKick = std::min(extraYield * 0.35f, 0.30f * jc.bodyC->getMass() * closingSpeed);
+        if (bodyCKick > 1e-5f)
+        {
+            applyImpulseAtWorldPoint(jc.bodyC, jc.contactPoint, jc.normal * bodyCKick);
+        }
+
+        // Bowstring inward tug along the link when two distinct dynamic endpoints snap
+        if (link.bodyA != nullptr && link.bodyB != nullptr && link.bodyA != link.bodyB)
+        {
+            const Vector2 span = link.segB - link.segA;
+            const float spanLen = span.magnitude();
+            if (spanLen > 1e-4f)
+            {
+                const Vector2 dir = span / spanLen;
+                const float tugMag = extraYield * 0.85f;
+                applyImpulseAtWorldPoint(link.bodyA, link.segA, dir * tugMag);
+                applyImpulseAtWorldPoint(link.bodyB, link.segB, dir * (-tugMag));
+            }
+        }
+    }
+
     WorldAABB computeSoftBodyAABB(const SoftBody& sb)
     {
         const auto& pts = sb.getParticles();
@@ -2620,13 +2668,28 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
 
-    for (JointPhysicalLink& link : jointLinks)
+    std::vector<const JointLinkContact*> primaryBreakContact(jointLinks.size(), nullptr);
+    for (const JointLinkContact& jc : jointLinkContacts)
     {
+        const JointLinkContact* cur = primaryBreakContact[jc.linkIndex];
+        if (cur == nullptr || jc.accumNormal > cur->accumNormal)
+        {
+            primaryBreakContact[jc.linkIndex] = &jc;
+        }
+    }
+
+    for (std::size_t li = 0; li < jointLinks.size(); ++li)
+    {
+        JointPhysicalLink& link = jointLinks[li];
         if ((link.distanceJoint != nullptr && link.distanceJoint->isBroken()) ||
             (link.revoluteJoint != nullptr && link.revoluteJoint->isBroken()) ||
             (link.weldJoint != nullptr && link.weldJoint->isBroken()))
         {
             link.broken = true;
+            if (primaryBreakContact[li] != nullptr)
+            {
+                applyJointBreakSnapImpulse(link, *primaryBreakContact[li], deltaTime);
+            }
         }
     }
 
@@ -2941,9 +3004,14 @@ void PhysicsWorld::update(float deltaTime)
                             solveJointLinkContactImpulse(jc, hitLink, deltaTime);
                         }
                     }
+                    const JointLinkContact* strongestToiJc = nullptr;
                     for (const JointLinkContact& jc : toiLinkContacts)
                     {
                         recordJointLinkImpactBreakage(hitLink, jc);
+                        if (strongestToiJc == nullptr || jc.accumNormal > strongestToiJc->accumNormal)
+                        {
+                            strongestToiJc = &jc;
+                        }
                         lastContactDebugInfo.push_back(ContactDebugInfo{
                             jc.contactPoint,
                             jc.normal,
@@ -2955,6 +3023,10 @@ void PhysicsWorld::update(float deltaTime)
                     {
                         if (jPtr != nullptr && jPtr->evaluateBreakage(deltaTime))
                         {
+                            if (!hitLink.broken && strongestToiJc != nullptr)
+                            {
+                                applyJointBreakSnapImpulse(hitLink, *strongestToiJc, deltaTime);
+                            }
                             hitLink.broken = true;
                             wakeJointPair(jPtr->getBodyA(), jPtr->getBodyB());
                         }

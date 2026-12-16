@@ -730,6 +730,71 @@ int main()
         }
     }
 
+    // Test 23: Breaking a spring delivers realistic snap recoil & bowstring tug to dynamic endpoints
+    {
+        PhysicsWorld snapRecoilWorld;
+        snapRecoilWorld.setGravity(Vector2(0.0f, 0.0f));
+        snapRecoilWorld.setContinuousCollisionEnabled(true);
+
+        RigidBody blockA(1.0f, Vector2(-2.5f, 0.0f), OBBCollider(0.4f, 0.4f), 0.0f, 0.2f);
+        RigidBody blockB(1.0f, Vector2(2.5f, 0.0f), OBBCollider(0.4f, 0.4f), 0.0f, 0.2f);
+        DistanceJoint spring(
+            &blockA,
+            &blockB,
+            Vector2(-2.5f, 0.0f),
+            Vector2(2.5f, 0.0f),
+            3.5f,
+            0.65f,
+            false
+        );
+        spring.setMaxForce(40.0f);
+
+        RigidBody projectile(1.5f, Vector2(0.0f, -1.5f), 0.4f, 0.3f);
+        projectile.setVelocity(Vector2(0.0f, 19.2f));
+
+        snapRecoilWorld.addBody(&blockA);
+        snapRecoilWorld.addBody(&blockB);
+        snapRecoilWorld.addBody(&projectile);
+        snapRecoilWorld.addDistanceJoint(&spring);
+
+        for (int step = 0; step < 30; ++step)
+        {
+            snapRecoilWorld.update(1.0f / 60.0f);
+        }
+
+        assert(spring.isBroken());
+        assert(projectile.getPosition().y > 0.5f);
+        assert(blockA.getVelocity().x > 0.5f && blockB.getVelocity().x < -0.5f);
+        assert(blockA.getVelocity().y > 0.5f && blockB.getVelocity().y > 0.5f);
+
+        // Stretch-induced break also imparts elastic snap recoil to dynamic endpoints
+        PhysicsWorld stretchWorld;
+        stretchWorld.setGravity(Vector2(0.0f, 0.0f));
+        RigidBody endA(1.0f, Vector2(-2.0f, 0.0f), 0.3f);
+        RigidBody endB(1.0f, Vector2(2.0f, 0.0f), 0.3f);
+        DistanceJoint stretchedSpring(
+            &endA,
+            &endB,
+            Vector2(-2.0f, 0.0f),
+            Vector2(2.0f, 0.0f),
+            5.0f,
+            0.3f,
+            false
+        );
+        stretchedSpring.setRestLength(1.0f); // Stretched by 3m at t=0
+        stretchedSpring.setMaxForce(25.0f);
+        stretchWorld.addBody(&endA);
+        stretchWorld.addBody(&endB);
+        stretchWorld.addDistanceJoint(&stretchedSpring);
+
+        for (int step = 0; step < 15; ++step)
+        {
+            stretchWorld.update(1.0f / 60.0f);
+        }
+        assert(stretchedSpring.isBroken());
+        assert(endA.getVelocity().x > 0.2f && endB.getVelocity().x < -0.2f);
+    }
+
     std::cout << "All Joint tests passed!" << std::endl;
     return 0;
 }

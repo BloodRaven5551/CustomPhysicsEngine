@@ -363,9 +363,32 @@ bool DistanceJoint::evaluateBreakage(float deltaTime)
 
     const float reactionForce =
         std::max(std::fabs(accumulatedImpulse), externalImpactImpulse) / deltaTime;
+    const bool fromExternalImpact = (externalImpactImpulse > std::fabs(accumulatedImpulse));
     externalImpactImpulse = 0.0f;
     if (reactionForce > maxForce)
     {
+        // When an elastic spring snaps from axial stretch or compression, deliver a
+        // proportional elastic snap recoil to dynamic endpoints before disconnecting.
+        if (!fromExternalImpact && frequencyHz > 0.0f)
+        {
+            const Vector2 armA = rotateVector(localAnchorA, bodyA->getRotation());
+            const Vector2 armB = rotateVector(localAnchorB, bodyB->getRotation());
+            const Vector2 delta = (bodyB->getPosition() + armB) - (bodyA->getPosition() + armA);
+            const float length = delta.magnitude();
+            const float strain = length - restLength;
+            if (length > 1e-5f && std::fabs(strain) > 0.02f)
+            {
+                const Vector2 dir = delta / length;
+                const float recoilMag = std::min(
+                    std::fabs(accumulatedImpulse) * 2.0f + maxForce * 0.02f,
+                    maxForce * 0.045f
+                );
+                // Tension (strain > 0) pulls endpoints inward; compression pushes outward
+                const float sign = (strain > 0.0f) ? -1.0f : 1.0f;
+                applyImpulsePair(*bodyA, *bodyB, armA, armB, dir * (recoilMag * sign));
+            }
+        }
+
         broken = true;
         accumulatedImpulse = 0.0f;
         return true;
