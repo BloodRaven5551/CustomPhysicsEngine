@@ -44,6 +44,7 @@ public:
     float getUnitMomentOfInertia() const;
 
     void setOneSided(bool enabled);
+    ChainCollider scaled(float factor) const;
 
     void getSegment(
         std::size_t index,

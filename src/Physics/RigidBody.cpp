@@ -1044,48 +1044,59 @@ void RigidBody::setMass(float newMass)
     }
 }
 
-void RigidBody::setCircleCollider(const CircleCollider& newCircle)
+void RigidBody::finalizeColliderChange()
 {
-    colliderType = ColliderType::Circle;
-    collider = newCircle;
     dynamicMomentOfInertia = computeShapeInertia(dynamicMass);
     if (bodyType == BodyType::Dynamic)
     {
         syncMassAndInertiaForType();
     }
+    else if (bodyType == BodyType::Kinematic)
+    {
+        awake = true;
+    }
+}
+
+void RigidBody::setCircleCollider(const CircleCollider& newCircle)
+{
+    colliderType = ColliderType::Circle;
+    collider = newCircle;
+    finalizeColliderChange();
 }
 
 void RigidBody::setOBBCollider(const OBBCollider& newOBB)
 {
     colliderType = ColliderType::OBB;
     obbCollider = newOBB;
-    dynamicMomentOfInertia = computeShapeInertia(dynamicMass);
-    if (bodyType == BodyType::Dynamic)
-    {
-        syncMassAndInertiaForType();
-    }
+    finalizeColliderChange();
 }
 
 void RigidBody::setPolygonCollider(const PolygonCollider& newPolygon)
 {
     colliderType = ColliderType::Polygon;
     polygonCollider = newPolygon;
-    dynamicMomentOfInertia = computeShapeInertia(dynamicMass);
-    if (bodyType == BodyType::Dynamic)
-    {
-        syncMassAndInertiaForType();
-    }
+    finalizeColliderChange();
 }
 
 void RigidBody::setCapsuleCollider(const CapsuleCollider& newCapsule)
 {
     colliderType = ColliderType::Capsule;
     capsuleCollider = newCapsule;
-    dynamicMomentOfInertia = computeShapeInertia(dynamicMass);
-    if (bodyType == BodyType::Dynamic)
-    {
-        syncMassAndInertiaForType();
-    }
+    finalizeColliderChange();
+}
+
+void RigidBody::setCompoundCollider(const CompoundCollider& newCompound)
+{
+    colliderType = ColliderType::Compound;
+    compoundCollider = newCompound;
+    finalizeColliderChange();
+}
+
+void RigidBody::setChainCollider(const ChainCollider& newChain)
+{
+    colliderType = ColliderType::Chain;
+    chainCollider = newChain;
+    finalizeColliderChange();
 }
 
 void RigidBody::setBodyType(BodyType type)

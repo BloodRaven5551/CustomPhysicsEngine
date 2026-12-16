@@ -2563,6 +2563,50 @@ int main()
         assert(heavySingle.getPosition().y < 7.5f);
     }
 
+    // Test 62: SoftBody translate, scaleAround, rotateAround, and containsPoint work cleanly
+    {
+        PhysicsWorld tiltWorld;
+        tiltWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        SoftBody cloth = SoftBody::makeClothGrid(
+            Vector2(4.0f, 3.0f),
+            3,
+            8,
+            0.5f,
+            0.35f,
+            2.4f,
+            true,
+            0.05f,
+            0.96f
+        );
+        const Vector2 c0 = cloth.getCenterOfMass();
+        assert(cloth.containsPoint(c0, 0.15f));
+
+        cloth.translate(Vector2(1.0f, 0.5f));
+        assert((cloth.getCenterOfMass() - (c0 + Vector2(1.0f, 0.5f))).magnitude() < 1e-4f);
+
+        const float restBefore = cloth.getDistanceConstraints().front().restLength;
+        cloth.scaleAround(cloth.getCenterOfMass(), 1.5f);
+        assert(std::fabs(cloth.getDistanceConstraints().front().restLength - restBefore * 1.5f) < 1e-4f);
+
+        // Tilt the cloth ramp +25 deg clockwise (right end lower than left) so ball rolls right (+x)
+        const Vector2 pivot = cloth.getCenterOfMass();
+        cloth.rotateAround(pivot, 0.44f);
+        cloth.setFriction(0.15f);
+        tiltWorld.addSoftBody(&cloth);
+
+        RigidBody roller(1.0f, pivot + Vector2(-0.6f, -0.9f), 0.3f, 0.1f);
+        tiltWorld.addBody(&roller);
+
+        const float startX = roller.getPosition().x;
+        for (int step = 0; step < 90; ++step)
+        {
+            tiltWorld.update(1.0f / 60.0f);
+        }
+        assert(roller.getPosition().x > startX + 0.45f);
+        assert(roller.getPosition().y < 7.5f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

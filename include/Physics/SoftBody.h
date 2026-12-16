@@ -82,6 +82,12 @@ public:
     float computeSignedArea() const;
     float getRestArea() const;
     Vector2 getCenterOfMass() const;
+    float getBoundingRadius() const;
+
+    void translate(const Vector2& delta);
+    void rotateAround(const Vector2& pivot, float deltaAngleRadians);
+    void scaleAround(const Vector2& pivot, float factor);
+    bool containsPoint(const Vector2& point, float tolerance = 0.25f) const;
 
     void setPressure(float newPressure);
     float getPressure() const;

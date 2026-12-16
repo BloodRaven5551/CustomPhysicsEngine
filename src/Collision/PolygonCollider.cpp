@@ -206,3 +206,19 @@ std::vector<Vector2> PolygonCollider::getWorldNormals(float rotation) const
 
     return worldNormals;
 }
+
+PolygonCollider PolygonCollider::scaled(float factor) const
+{
+    if (factor <= 0.0f)
+    {
+        throw std::invalid_argument("PolygonCollider::scaled requires a positive scale factor");
+    }
+
+    std::vector<Vector2> scaledVerts;
+    scaledVerts.reserve(vertices.size());
+    for (const Vector2& v : vertices)
+    {
+        scaledVerts.push_back(v * factor);
+    }
+    return PolygonCollider(scaledVerts);
+}

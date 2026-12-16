@@ -169,3 +169,20 @@ void ChainCollider::getSegment(
         outNext = outHasNext ? vertices[index + 2] : Vector2(0.0f, 0.0f);
     }
 }
+
+ChainCollider ChainCollider::scaled(float factor) const
+{
+    if (factor <= 0.0f)
+    {
+        throw std::invalid_argument("ChainCollider::scaled requires a positive scale factor");
+    }
+
+    std::vector<Vector2> scaledVerts;
+    scaledVerts.reserve(vertices.size());
+    for (const Vector2& v : vertices)
+    {
+        scaledVerts.push_back(v * factor);
+    }
+    const float scaledEdgeRadius = std::clamp(edgeRadius * factor, 0.005f, 0.25f);
+    return ChainCollider(scaledVerts, loop, oneSided, scaledEdgeRadius);
+}

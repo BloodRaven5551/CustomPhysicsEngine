@@ -24,6 +24,8 @@ public:
     float getUnitMomentOfInertia() const;
     float getBoundingRadius() const;
 
+    PolygonCollider scaled(float factor) const;
+
     std::vector<Vector2> getWorldVertices(
         const Vector2& position,
         float rotation

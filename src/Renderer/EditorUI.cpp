@@ -726,7 +726,8 @@ void EditorUI::renderCreateTab(
         "Resists sliding between touching objects: 0.0 = frictionless ice, 1.0 = high-grip rubber."
     );
     sy += 34;
-    drawSlider(sdl, 104, sx, sy, sw, "Size Scale", state.spawn.scale, 0.4f, 2.2f, "x", 2, true);
+    drawSlider(sdl, 104, sx, sy, halfW, "Size Scale", state.spawn.scale, 0.4f, 2.2f, "x", 2, true);
+    drawSlider(sdl, 107, sx + halfW + 6, sy, halfW, "Angle", state.spawn.angleDeg, -180.0f, 180.0f, " deg", 0, true);
     sy += 34;
 
     if (state.spawn.shape == SpawnPresetShape::Polygon)
@@ -1259,6 +1260,7 @@ void EditorUI::renderInspectTab(
     EditorViewState& state,
     EditorActions& actions,
     RigidBody* selectedBody,
+    SoftBody* selectedSoftBody,
     bool selectedHasThruster,
     const PhysicsWorld::StepStats& stats,
     float linearKE,
@@ -1285,14 +1287,13 @@ void EditorUI::renderInspectTab(
 
     if (state.inspectSubMode == InspectSubMode::Properties)
     {
-        drawSectionLabel(sdl, sx, sy, sw, "SELECTED BODY");
-        sy += 22;
+        drawSectionLabel(sdl, sx, sy, sw, selectedBody != nullptr ? "SELECTED BODY" : (selectedSoftBody != nullptr ? "SELECTED SOFT BODY" : "SELECTION"));
+        sy += 21;
 
         if (selectedBody != nullptr)
         {
             const bool isDynamic = selectedBody->isDynamic();
             const bool canMove = !selectedBody->isStatic();
-            const Vector2 pos = selectedBody->getPosition();
             const Vector2 vel = selectedBody->getVelocity();
 
             const char* typeTag = isDynamic ? "Dynamic" : (selectedBody->isKinematic() ? "Kinematic" : "Static");
@@ -1303,75 +1304,121 @@ void EditorUI::renderInspectTab(
             sy += 20;
 
             const int thirdW = (sw - 8) / 3;
-            if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 22 }, "Dynamic", selectedBody->isDynamic(), blue, true))
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 21 }, "Dynamic", selectedBody->isDynamic(), blue, true))
             {
                 selectedBody->setBodyType(BodyType::Dynamic);
             }
-            if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 22 }, "Kinematic", selectedBody->isKinematic(), SDL_Color{ 24, 165, 148, 255 }, true))
+            if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 21 }, "Kinematic", selectedBody->isKinematic(), SDL_Color{ 24, 165, 148, 255 }, true))
             {
                 selectedBody->setBodyType(BodyType::Kinematic);
             }
-            if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 22 }, "Static", selectedBody->isStatic(), SDL_Color{ 218, 138, 32, 255 }, true))
+            if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 21 }, "Static", selectedBody->isStatic(), SDL_Color{ 218, 138, 32, 255 }, true))
             {
                 selectedBody->setBodyType(BodyType::Static);
             }
-            sy += 26;
+            sy += 25;
 
             // Post-spawn Shape Converter & Geometry Controls
             const ColliderType ctype = selectedBody->getColliderType();
             if (ctype != ColliderType::Compound && ctype != ColliderType::Chain)
             {
-                if (drawPillButton(sdl, SDL_Rect{ sx, sy, quarterW, 22 }, "Circle", ctype == ColliderType::Circle, blue, true))
+                if (drawPillButton(sdl, SDL_Rect{ sx, sy, quarterW, 21 }, "Circle", ctype == ColliderType::Circle, blue, true))
                 {
                     actions.requestedSelectedShape = 0;
                 }
-                if (drawPillButton(sdl, SDL_Rect{ sx + quarterW + 4, sy, quarterW, 22 }, "Box", ctype == ColliderType::OBB || ctype == ColliderType::AABB, blue, true))
+                if (drawPillButton(sdl, SDL_Rect{ sx + quarterW + 4, sy, quarterW, 21 }, "Box", ctype == ColliderType::OBB || ctype == ColliderType::AABB, blue, true))
                 {
                     actions.requestedSelectedShape = 1;
                 }
-                if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 2, sy, quarterW, 22 }, "Poly", ctype == ColliderType::Polygon, blue, true))
+                if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 2, sy, quarterW, 21 }, "Poly", ctype == ColliderType::Polygon, blue, true))
                 {
                     actions.requestedSelectedShape = 2;
                 }
-                if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 3, sy, quarterW, 22 }, "Caps", ctype == ColliderType::Capsule, blue, true))
+                if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 3, sy, quarterW, 21 }, "Caps", ctype == ColliderType::Capsule, blue, true))
                 {
                     actions.requestedSelectedShape = 3;
                 }
-                sy += 26;
+                sy += 25;
+            }
 
-                if (ctype == ColliderType::Polygon)
-                {
-                    float sidesF = static_cast<float>(state.selectedPolySides);
-                    if (drawSlider(sdl, 408, sx, sy, sw, "Polygon Sides", sidesF, 3.0f, 8.0f, "", 0, true))
-                    {
-                        state.selectedPolySides = std::clamp(static_cast<int>(std::round(sidesF)), 3, 8);
-                        actions.selectedPolySidesChanged = true;
-                    }
-                    sy += 31;
-                }
+            // Transform controls: Tilt Angle + Pos X / Pos Y (works on Dynamic, Kinematic, AND Static/Prefabs!)
+            if (drawSlider(sdl, 411, sx, sy, sw, "Angle (Tilt)", state.selectedAngleDeg, -180.0f, 180.0f, " deg", 0, true))
+            {
+                actions.selectedTransformChanged = true;
+            }
+            sy += 28;
+            if (drawSlider(sdl, 412, sx, sy, halfW, "Pos X", state.selectedPosX, -20.0f, 40.0f, " m", 2, true))
+            {
+                actions.selectedTransformChanged = true;
+            }
+            if (drawSlider(sdl, 413, sx + halfW + 6, sy, halfW, "Pos Y", state.selectedPosY, -15.0f, 25.0f, " m", 2, true))
+            {
+                actions.selectedTransformChanged = true;
+            }
+            sy += 28;
 
-                if (drawSlider(sdl, 409, sx, sy, sw, "Shape Size", state.selectedSize, 0.20f, 2.50f, " m", 2, true))
+            // Shape-specific Resize controls
+            if (ctype == ColliderType::OBB || ctype == ColliderType::AABB)
+            {
+                if (drawSlider(sdl, 414, sx, sy, halfW, "Width", state.selectedWidth, 0.20f, 14.0f, " m", 2, true))
                 {
                     actions.selectedSizeChanged = true;
                 }
-                sy += 31;
+                if (drawSlider(sdl, 415, sx + halfW + 6, sy, halfW, "Height", state.selectedHeight, 0.15f, 8.0f, " m", 2, true))
+                {
+                    actions.selectedSizeChanged = true;
+                }
+                sy += 28;
+            }
+            else if (ctype == ColliderType::Polygon)
+            {
+                float sidesF = static_cast<float>(state.selectedPolySides);
+                if (drawSlider(sdl, 408, sx, sy, halfW, "Sides", sidesF, 3.0f, 8.0f, "", 0, true))
+                {
+                    state.selectedPolySides = std::clamp(static_cast<int>(std::round(sidesF)), 3, 8);
+                    actions.selectedPolySidesChanged = true;
+                }
+                if (drawSlider(sdl, 409, sx + halfW + 6, sy, halfW, "Radius", state.selectedSize, 0.20f, 4.0f, " m", 2, true))
+                {
+                    actions.selectedSizeChanged = true;
+                }
+                sy += 28;
+            }
+            else if (ctype == ColliderType::Capsule)
+            {
+                if (drawSlider(sdl, 409, sx, sy, halfW, "Radius", state.selectedSize, 0.10f, 2.0f, " m", 2, true))
+                {
+                    actions.selectedSizeChanged = true;
+                }
+                if (drawSlider(sdl, 415, sx + halfW + 6, sy, halfW, "Length", state.selectedWidth, 0.10f, 6.0f, " m", 2, true))
+                {
+                    actions.selectedSizeChanged = true;
+                }
+                sy += 28;
+            }
+            else if (ctype == ColliderType::Compound || ctype == ColliderType::Chain)
+            {
+                if (drawSlider(sdl, 416, sx, sy, sw, "Prefab Scale", state.selectedScale, 0.30f, 3.0f, "x", 2, true))
+                {
+                    actions.selectedScaleChanged = true;
+                }
+                sy += 28;
+            }
+            else
+            {
+                if (drawSlider(sdl, 409, sx, sy, sw, "Radius", state.selectedSize, 0.15f, 4.0f, " m", 2, true))
+                {
+                    actions.selectedSizeChanged = true;
+                }
+                sy += 28;
             }
 
-            if (drawSlider(sdl, 410, sx, sy, sw, "Mass (kg)", state.selectedMass, 0.20f, 25.0f, " kg", 2, isDynamic))
+            if (drawSlider(sdl, 410, sx, sy, halfW, "Mass", state.selectedMass, 0.20f, 25.0f, " kg", 1, isDynamic))
             {
                 actions.selectedMassChanged = true;
             }
-            sy += 31;
-
-            float rest = selectedBody->getRestitution();
-            if (drawSlider(sdl, 404, sx, sy, sw, "Bounce", rest, 0.0f, 1.0f, "", 2, true))
-            {
-                selectedBody->setRestitution(rest);
-            }
-            sy += 31;
-
             float fric = selectedBody->getDynamicFriction();
-            if (drawSlider(sdl, 405, sx, sy, sw, "Friction", fric, 0.0f, 1.0f, "", 2, true))
+            if (drawSlider(sdl, 405, sx + halfW + 6, sy, halfW, "Friction", fric, 0.0f, 1.0f, "", 2, true))
             {
                 const float dyn = std::clamp(fric, 0.0f, 1.0f);
                 const float stat = std::min(1.0f, dyn + 0.05f);
@@ -1379,36 +1426,42 @@ void EditorUI::renderInspectTab(
                 selectedBody->getMaterial().setStaticFriction(stat);
                 selectedBody->getMaterial().setDynamicFriction(dyn);
             }
-            sy += 31;
+            sy += 28;
+
+            float rest = selectedBody->getRestitution();
+            if (drawSlider(sdl, 404, sx, sy, sw, "Bounce", rest, 0.0f, 1.0f, "", 2, true))
+            {
+                selectedBody->setRestitution(rest);
+            }
+            sy += 28;
 
             float vx = vel.x;
             float vy = vel.y;
             float w = selectedBody->getAngularVelocity();
-            if (drawSlider(sdl, 401, sx, sy, sw, "Velocity X", vx, -35.0f, 35.0f, " m/s", 1, canMove))
+            if (drawSlider(sdl, 401, sx, sy, halfW, "Vel X", vx, -35.0f, 35.0f, "", 1, canMove))
             {
                 selectedBody->setVelocity(Vector2(vx, vy));
                 selectedBody->setAwake(true);
             }
-            sy += 30;
-            if (drawSlider(sdl, 402, sx, sy, sw, "Velocity Y", vy, -35.0f, 35.0f, " m/s", 1, canMove))
+            if (drawSlider(sdl, 402, sx + halfW + 6, sy, halfW, "Vel Y", vy, -35.0f, 35.0f, "", 1, canMove))
             {
                 selectedBody->setVelocity(Vector2(vx, vy));
                 selectedBody->setAwake(true);
             }
-            sy += 30;
+            sy += 28;
             if (drawSlider(sdl, 403, sx, sy, sw, "Angular Velocity", w, -20.0f, 20.0f, " r/s", 1, canMove))
             {
                 selectedBody->setAngularVelocity(w);
                 selectedBody->setAwake(true);
             }
-            sy += 31;
+            sy += 28;
 
             bool isBullet = selectedBody->isBullet();
             if (drawSwitchRow(sdl, sx, sy, sw, "Bullet CCD Mode", isBullet, "Bullet CCD Mode", "Forces continuous swept impact tests for this specific body.", SDL_Color{ 225, 85, 85, 255 }))
             {
                 selectedBody->setBullet(isBullet);
             }
-            sy += 23;
+            sy += 22;
 
             if (canMove)
             {
@@ -1427,9 +1480,9 @@ void EditorUI::renderInspectTab(
                 {
                     actions.toggleSelectedThruster = true;
                 }
-                sy += 23;
+                sy += 22;
                 drawSlider(sdl, 406, sx, sy, sw, "Thrust Force", state.selectedThrusterForce, 5.0f, 120.0f, " N", 0, thrusterActive);
-                sy += 31;
+                sy += 28;
             }
             else
             {
@@ -1449,7 +1502,7 @@ void EditorUI::renderInspectTab(
                     state.selectedOneWayPlatform = oneWay;
                     actions.toggleSelectedOneWay = true;
                 }
-                sy += 23;
+                sy += 22;
                 if (drawSlider(
                         sdl,
                         407,
@@ -1469,38 +1522,107 @@ void EditorUI::renderInspectTab(
                 {
                     actions.conveyorSpeedChanged = true;
                 }
-                sy += 31;
+                sy += 28;
             }
 
-            if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 22 }, "Zero Velocity", false, blue, true))
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 21 }, "Zero Velocity", false, blue, true))
             {
                 actions.zeroSelectedVelocity = true;
             }
-            if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 22 }, "Impulse Up", false, SDL_Color{ 24, 165, 148, 255 }, true))
+            if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 21 }, "Impulse Up", false, SDL_Color{ 24, 165, 148, 255 }, true))
             {
                 actions.nudgeSelectedUp = true;
             }
-            sy += 25;
-            if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 22 }, "Duplicate", false, blue, true))
+            sy += 24;
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 21 }, "Duplicate", false, blue, true))
             {
                 actions.duplicateSelectedBody = true;
             }
-            if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 22 }, "Delete", false, SDL_Color{ 225, 85, 85, 255 }, true))
+            if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 21 }, "Delete", false, SDL_Color{ 225, 85, 85, 255 }, true))
             {
                 actions.deleteSelectedBody = true;
             }
-            sy += 26;
+            sy += 25;
             textRenderer.drawText(
                 sx,
                 sy,
-                "Pos (" + fmtFloat(pos.x, 1) + "," + fmtFloat(pos.y, 1) + ")  Spd " + fmtFloat(vel.magnitude(), 1) + " m/s",
+                "Shortcuts: Q/E tilt, [ / ] scale, drag knobs",
+                SDL_Color{ 148, 166, 190, 255 },
+                TextStyle::Small
+            );
+        }
+        else if (selectedSoftBody != nullptr)
+        {
+            const std::string header =
+                std::string(selectedSoftBody->isClosedShape() ? "Soft Ring" : "Cloth / Rope") +
+                "  (" + std::to_string(selectedSoftBody->getParticles().size()) + " nodes)";
+            textRenderer.drawText(sx, sy, header, SDL_Color{ 100, 230, 255, 255 }, TextStyle::Header);
+            sy += 22;
+
+            if (drawSlider(sdl, 422, sx, sy, sw, "Angle (Tilt)", state.softAngleDeg, -180.0f, 180.0f, " deg", 0, true))
+            {
+                actions.softTransformChanged = true;
+            }
+            sy += 30;
+            if (drawSlider(sdl, 420, sx, sy, halfW, "Pos X", state.softPosX, -20.0f, 40.0f, " m", 2, true))
+            {
+                actions.softTransformChanged = true;
+            }
+            if (drawSlider(sdl, 421, sx + halfW + 6, sy, halfW, "Pos Y", state.softPosY, -15.0f, 25.0f, " m", 2, true))
+            {
+                actions.softTransformChanged = true;
+            }
+            sy += 30;
+            if (drawSlider(sdl, 423, sx, sy, sw, "Scale Size", state.softScale, 0.35f, 2.50f, "x", 2, true))
+            {
+                actions.softScaleChanged = true;
+            }
+            sy += 30;
+
+            float sFric = selectedSoftBody->getFriction();
+            if (drawSlider(sdl, 424, sx, sy, halfW, "Friction", sFric, 0.0f, 1.0f, "", 2, true))
+            {
+                selectedSoftBody->setFriction(sFric);
+            }
+            float sRest = selectedSoftBody->getRestitution();
+            if (drawSlider(sdl, 425, sx + halfW + 6, sy, halfW, "Bounce", sRest, 0.0f, 1.0f, "", 2, true))
+            {
+                selectedSoftBody->setRestitution(sRest);
+            }
+            sy += 30;
+
+            float sDamp = selectedSoftBody->getDamping();
+            if (drawSlider(sdl, 426, sx, sy, sw, "Damping", sDamp, 0.90f, 1.00f, "", 3, true))
+            {
+                selectedSoftBody->setDamping(sDamp);
+            }
+            sy += 30;
+
+            if (selectedSoftBody->isClosedShape())
+            {
+                if (drawSlider(sdl, 427, sx, sy, sw, "Ring Pressure", state.softPressure, 0.30f, 2.50f, "", 2, true))
+                {
+                    selectedSoftBody->setPressure(state.softPressure);
+                }
+                sy += 30;
+            }
+
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 23 }, "Delete Soft Body", false, SDL_Color{ 225, 85, 85, 255 }, true))
+            {
+                actions.deleteSelectedSoftBody = true;
+            }
+            sy += 28;
+            textRenderer.drawText(
+                sx,
+                sy,
+                "Drag body to move, cyan knob rotates, green resizes",
                 SDL_Color{ 148, 166, 190, 255 },
                 TextStyle::Small
             );
         }
         else
         {
-            drawGuideBox(sdl, sx, sy, sw, "Click any body in Drag or Inspect mode", "to change its Mass, Friction, Shape, Sides, or Thruster!");
+            drawGuideBox(sdl, sx, sy, sw, "Click any shape, ramp, bowl, or cloth", "then move, tilt (Q/E or cyan knob), resize, or inspect it!");
             sy += 50;
             if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 25 }, "Inspect Mode", state.activeTool == WorkbenchTool::Inspect, blue, true))
             {
@@ -1602,6 +1724,7 @@ EditorActions EditorUI::render(
     bool isFullscreen,
     EditorViewState& state,
     RigidBody* selectedBody,
+    SoftBody* selectedSoftBody,
     bool selectedHasThruster,
     bool hasPendingJointAnchor,
     const PhysicsWorld::StepStats& stats,
@@ -1849,6 +1972,7 @@ EditorActions EditorUI::render(
                 state,
                 actions,
                 selectedBody,
+                selectedSoftBody,
                 selectedHasThruster,
                 stats,
                 linearKE,

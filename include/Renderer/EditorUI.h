@@ -7,6 +7,7 @@
 #include "Physics/PhysicsWorld.h"
 #include "Physics/RigidBody.h"
 #include "Physics/SimulationRecorder.h"
+#include "Physics/SoftBody.h"
 #include "Renderer/TextRenderer.h"
 
 enum class StudioTab : int
@@ -84,6 +85,7 @@ struct SpawnConfig
     float restitution = 0.35f;
     float friction = 0.35f;
     float scale = 1.0f;
+    float angleDeg = 0.0f;
     int polygonSides = 5;
     float initialSpin = 0.0f;
 };
@@ -142,7 +144,19 @@ struct EditorViewState
     bool selectedOneWayPlatform = false;
     float selectedMass = 1.5f;
     float selectedSize = 0.5f;
+    float selectedPosX = 0.0f;
+    float selectedPosY = 0.0f;
+    float selectedAngleDeg = 0.0f;
+    float selectedWidth = 1.0f;
+    float selectedHeight = 0.72f;
+    float selectedScale = 1.0f;
     int selectedPolySides = 5;
+
+    float softPosX = 0.0f;
+    float softPosY = 0.0f;
+    float softAngleDeg = 0.0f;
+    float softScale = 1.0f;
+    float softPressure = 1.0f;
     bool hasSnapshot = false;
 
     bool isRecordingReplay = false;
@@ -209,6 +223,11 @@ struct EditorActions
     bool selectedMassChanged = false;
     bool selectedSizeChanged = false;
     bool selectedPolySidesChanged = false;
+    bool selectedTransformChanged = false;
+    bool selectedScaleChanged = false;
+    bool softTransformChanged = false;
+    bool softScaleChanged = false;
+    bool deleteSelectedSoftBody = false;
 };
 
 class EditorUI
@@ -362,6 +381,7 @@ private:
         EditorViewState& state,
         EditorActions& actions,
         RigidBody* selectedBody,
+        SoftBody* selectedSoftBody,
         bool selectedHasThruster,
         const PhysicsWorld::StepStats& stats,
         float linearKE,
@@ -397,6 +417,7 @@ public:
         bool isFullscreen,
         EditorViewState& state,
         RigidBody* selectedBody,
+        SoftBody* selectedSoftBody,
         bool selectedHasThruster,
         bool hasPendingJointAnchor,
         const PhysicsWorld::StepStats& stats,

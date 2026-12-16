@@ -122,6 +122,27 @@ public:
         const Vector2& cursorWorld
     ) const;
     void drawSelectionHighlight(const RigidBody& body) const;
+    void drawSoftBodySelectionHighlight(const SoftBody& softBody) const;
+    void drawTransformGizmo(
+        const Vector2& centerWorld,
+        const Vector2& rotateWorld,
+        const Vector2& resizeWorld,
+        bool rotateActive = false,
+        bool resizeActive = false
+    ) const;
+
+    static void getBodyGizmoHandles(
+        const RigidBody& body,
+        Vector2& outRotateWorld,
+        Vector2& outResizeWorld
+    );
+    static void getSoftBodyGizmoHandles(
+        const SoftBody& softBody,
+        float displayRotationRadians,
+        Vector2& outRotateWorld,
+        Vector2& outResizeWorld,
+        Vector2& outCenterWorld
+    );
     void drawLaunchPreview(
         const Vector2& originWorld,
         const Vector2& velocityWorld

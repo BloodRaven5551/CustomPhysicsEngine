@@ -302,3 +302,43 @@ void CompoundCollider::getChildWorldPose(
     outPosition = bodyPosition + rotateVec(child.localPosition, bodyRotation);
     outRotation = bodyRotation + child.localRotation;
 }
+
+CompoundCollider CompoundCollider::scaled(float factor) const
+{
+    if (factor <= 0.0f)
+    {
+        throw std::invalid_argument("CompoundCollider::scaled requires a positive scale factor");
+    }
+
+    std::vector<CompoundChildShape> scaledChildren;
+    scaledChildren.reserve(children.size());
+    for (const CompoundChildShape& src : children)
+    {
+        CompoundChildShape copy = src;
+        copy.localPosition = src.localPosition * factor;
+        switch (src.type)
+        {
+        case CompoundChildShape::Type::Circle:
+            copy.circle = CircleCollider(std::max(0.05f, src.circle.getRadius() * factor));
+            break;
+        case CompoundChildShape::Type::OBB:
+            copy.obb = OBBCollider(
+                std::max(0.05f, src.obb.getHalfWidth() * factor),
+                std::max(0.05f, src.obb.getHalfHeight() * factor)
+            );
+            break;
+        case CompoundChildShape::Type::Polygon:
+            copy.polygon = src.polygon.scaled(factor);
+            break;
+        case CompoundChildShape::Type::Capsule:
+            copy.capsule = CapsuleCollider(
+                std::max(0.04f, src.capsule.getRadius() * factor),
+                std::max(0.02f, src.capsule.getHalfLength() * factor)
+            );
+            break;
+        }
+        scaledChildren.push_back(copy);
+    }
+
+    return CompoundCollider(scaledChildren, true);
+}

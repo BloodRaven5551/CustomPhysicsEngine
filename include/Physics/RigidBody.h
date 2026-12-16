@@ -60,6 +60,7 @@ private:
     bool awake;
     float computeShapeInertia(float targetMass) const;
     void syncMassAndInertiaForType();
+    void finalizeColliderChange();
     bool allowSleep;
     float sleepTimer;
     bool bullet = false;
@@ -233,6 +234,8 @@ public:
     void setOBBCollider(const OBBCollider& newOBB);
     void setPolygonCollider(const PolygonCollider& newPolygon);
     void setCapsuleCollider(const CapsuleCollider& newCapsule);
+    void setCompoundCollider(const CompoundCollider& newCompound);
+    void setChainCollider(const ChainCollider& newChain);
 
     ColliderType getColliderType() const;
 

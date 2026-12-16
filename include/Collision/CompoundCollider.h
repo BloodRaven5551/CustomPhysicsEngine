@@ -89,6 +89,8 @@ public:
     float getBoundingRadius() const;
     float getMinimumExtent() const;
 
+    CompoundCollider scaled(float factor) const;
+
     void getChildWorldPose(
         std::size_t index,
         const Vector2& bodyPosition,

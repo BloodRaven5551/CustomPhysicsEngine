@@ -942,11 +942,13 @@ namespace
             : 0.0f;
         const float s = std::clamp(cfg.scale, 0.3f, 2.5f);
         const float rest = std::clamp(cfg.restitution, 0.0f, 1.0f);
+        constexpr float kDegToRad = 3.14159265358979323846f / 180.0f;
+        const float spawnRot = cfg.angleDeg * kDegToRad;
 
         switch (cfg.shape)
         {
         case SpawnPresetShape::BoxOBB:
-            bodies.emplace_back(mass, worldPos, OBBCollider(0.55f * s, 0.35f * s), 0.0f, rest);
+            bodies.emplace_back(mass, worldPos, OBBCollider(0.55f * s, 0.35f * s), spawnRot, rest);
             break;
         case SpawnPresetShape::Polygon:
             bodies.emplace_back(
@@ -956,7 +958,7 @@ namespace
                     std::clamp(cfg.polygonSides, 3, 8),
                     0.52f * s
                 ),
-                0.0f,
+                spawnRot,
                 rest
             );
             break;
@@ -965,7 +967,7 @@ namespace
                 mass,
                 worldPos,
                 CapsuleCollider(0.28f * s, 0.5f * s),
-                0.0f,
+                spawnRot,
                 rest
             );
             break;
@@ -977,7 +979,7 @@ namespace
                     CompoundCollider::makeBox(0.55f * s, 0.18f * s, Vector2(0.0f, 0.0f)),
                     CompoundCollider::makeBox(0.18f * s, 0.45f * s, Vector2(-0.37f * s, -0.5f * s))
                 }),
-                0.0f,
+                spawnRot,
                 rest
             );
             break;
@@ -986,13 +988,14 @@ namespace
                 mass,
                 worldPos,
                 OBBCollider(2.2f * s, 0.22f),
-                0.0f,
+                spawnRot,
                 rest
             );
             break;
         case SpawnPresetShape::Circle:
         default:
             bodies.emplace_back(mass, worldPos, 0.45f * s, rest);
+            bodies.back().setRotation(spawnRot);
             bodies.back().getMaterial().setRollingResistance(0.02f);
             break;
         }
@@ -1249,6 +1252,136 @@ int main()
         RigidBody studioGroundAnchor(0.0f, Vector2(0.0f, 0.0f), 0.05f);
         std::unique_ptr<DistanceJoint> dragJoint;
         RigidBody* selectedBody = nullptr;
+        SoftBody* selectedSoftBody = nullptr;
+        std::unordered_set<const SoftBody*> removedSoftBodies;
+
+        enum class GizmoDragMode
+        {
+            None,
+            MoveRigid,
+            RotateRigid,
+            ResizeRigid,
+            MoveSoft,
+            RotateSoft,
+            ResizeSoft
+        };
+        GizmoDragMode gizmoDragMode = GizmoDragMode::None;
+        Vector2 gizmoDragStartWorld(0.0f, 0.0f);
+        Vector2 gizmoStartPos(0.0f, 0.0f);
+        Vector2 gizmoPivotWorld(0.0f, 0.0f);
+        Vector2 gizmoLastWorld(0.0f, 0.0f);
+        float gizmoLastAngle = 0.0f;
+        float gizmoStartDist = 1.0f;
+        float gizmoStartScale = 1.0f;
+        std::unordered_map<const SoftBody*, float> softBodyAnglesDeg;
+        std::unordered_map<const SoftBody*, float> softBodyScales;
+        std::unordered_map<const RigidBody*, float> rigidScaleFactors;
+
+        constexpr float kPiConst = 3.14159265358979323846f;
+        constexpr float kDegToRad = kPiConst / 180.0f;
+        constexpr float kRadToDeg = 180.0f / kPiConst;
+
+        auto wrapDegrees = [](float deg) -> float
+        {
+            float d = std::fmod(deg + 180.0f, 360.0f);
+            if (d < 0.0f) d += 360.0f;
+            return d - 180.0f;
+        };
+
+        auto selectRigid = [&](RigidBody* b)
+        {
+            selectedBody = b;
+            if (b != nullptr)
+            {
+                selectedSoftBody = nullptr;
+            }
+        };
+
+        auto selectSoft = [&](SoftBody* sb)
+        {
+            selectedSoftBody = sb;
+            if (sb != nullptr)
+            {
+                selectedBody = nullptr;
+            }
+        };
+
+        auto applyRigidRotation = [&](RigidBody& body, float newAngleRad)
+        {
+            if (body.getColliderType() == ColliderType::AABB && std::fabs(newAngleRad) > 1e-4f)
+            {
+                const AABBCollider& aabb = body.getAABBCollider();
+                body.setOBBCollider(OBBCollider(aabb.getHalfWidth(), aabb.getHalfHeight()));
+            }
+            body.setRotation(newAngleRad);
+            if (!body.isStatic())
+            {
+                body.setAwake(true);
+            }
+        };
+
+        auto applyRigidScaleFactor = [&](RigidBody& body, float newScale)
+        {
+            const float clamped = std::clamp(newScale, 0.25f, 4.0f);
+            const float prev = rigidScaleFactors.contains(&body) ? rigidScaleFactors[&body] : 1.0f;
+            const float ratio = clamped / std::max(0.05f, prev);
+            if (std::fabs(ratio - 1.0f) <= 1e-4f)
+            {
+                return;
+            }
+            switch (body.getColliderType())
+            {
+            case ColliderType::Circle:
+                body.setCircleCollider(CircleCollider(std::clamp(body.getCollider().getRadius() * ratio, 0.15f, 4.0f)));
+                break;
+            case ColliderType::OBB:
+                body.setOBBCollider(OBBCollider(
+                    std::clamp(body.getOBBCollider().getHalfWidth() * ratio, 0.10f, 7.0f),
+                    std::clamp(body.getOBBCollider().getHalfHeight() * ratio, 0.075f, 4.0f)
+                ));
+                break;
+            case ColliderType::AABB:
+                body.setOBBCollider(OBBCollider(
+                    std::clamp(body.getAABBCollider().getHalfWidth() * ratio, 0.10f, 7.0f),
+                    std::clamp(body.getAABBCollider().getHalfHeight() * ratio, 0.075f, 4.0f)
+                ));
+                break;
+            case ColliderType::Polygon:
+                body.setPolygonCollider(body.getPolygonCollider().scaled(ratio));
+                break;
+            case ColliderType::Capsule:
+                body.setCapsuleCollider(CapsuleCollider(
+                    std::clamp(body.getCapsuleCollider().getRadius() * ratio, 0.08f, 2.0f),
+                    std::clamp(body.getCapsuleCollider().getHalfLength() * ratio, 0.05f, 3.0f)
+                ));
+                break;
+            case ColliderType::Compound:
+                body.setCompoundCollider(body.getCompoundCollider().scaled(ratio));
+                break;
+            case ColliderType::Chain:
+                body.setChainCollider(body.getChainCollider().scaled(ratio));
+                break;
+            }
+            rigidScaleFactors[&body] = clamped;
+            if (!body.isStatic())
+            {
+                body.setAwake(true);
+            }
+        };
+
+        auto findSoftBodyAtPoint = [&](const Vector2& worldPt) -> SoftBody*
+        {
+            const float hitTol = 0.25f / std::max(0.4f, viewState.cameraZoom);
+            for (auto it = softBodies.rbegin(); it != softBodies.rend(); ++it)
+            {
+                SoftBody* sb = &(*it);
+                if (!removedSoftBodies.contains(sb) && sb->containsPoint(worldPt, hitTol))
+                {
+                    return sb;
+                }
+            }
+            return nullptr;
+        };
 
         RigidBody* pendingJointBodyA = nullptr;
         Vector2 pendingJointAnchorA(0.0f, 0.0f);
@@ -1423,7 +1556,13 @@ int main()
             isFieldActive = false;
             pendingJointBodyA = nullptr;
             selectedBody = nullptr;
+            selectedSoftBody = nullptr;
+            gizmoDragMode = GizmoDragMode::None;
             removedBodies.clear();
+            removedSoftBodies.clear();
+            softBodyAnglesDeg.clear();
+            softBodyScales.clear();
+            rigidScaleFactors.clear();
             conveyorSpeeds.clear();
             oneWayPlatforms.clear();
             shockwaves.clear();
@@ -1515,7 +1654,13 @@ int main()
             isFieldActive = false;
             pendingJointBodyA = nullptr;
             selectedBody = nullptr;
+            selectedSoftBody = nullptr;
+            gizmoDragMode = GizmoDragMode::None;
             removedBodies.clear();
+            removedSoftBodies.clear();
+            softBodyAnglesDeg.clear();
+            softBodyScales.clear();
+            rigidScaleFactors.clear();
             conveyorSpeeds.clear();
             oneWayPlatforms.clear();
             shockwaves.clear();
@@ -1587,11 +1732,28 @@ int main()
             }
             conveyorSpeeds.erase(target);
             oneWayPlatforms.erase(target);
+            rigidScaleFactors.erase(target);
             world.removeBody(target);
             removedBodies.insert(target);
             if (selectedBody == target)
             {
                 selectedBody = nullptr;
+            }
+        };
+
+        auto deleteSoftBody = [&](SoftBody* target)
+        {
+            if (target == nullptr)
+            {
+                return;
+            }
+            world.removeSoftBody(target);
+            removedSoftBodies.insert(target);
+            softBodyAnglesDeg.erase(target);
+            softBodyScales.erase(target);
+            if (selectedSoftBody == target)
+            {
+                selectedSoftBody = nullptr;
             }
         };
 
@@ -1767,9 +1929,53 @@ int main()
                     case SDLK_5:
                         viewState.spawn.shape = SpawnPresetShape::CompoundL;
                         break;
+                    case SDLK_q:
+                    case SDLK_e:
+                    {
+                        const float stepDeg = ((event.key.keysym.mod & KMOD_SHIFT) != 0 ? 15.0f : 5.0f) *
+                                              (event.key.keysym.sym == SDLK_q ? -1.0f : 1.0f);
+                        if (selectedBody != nullptr)
+                        {
+                            applyRigidRotation(*selectedBody, selectedBody->getRotation() + stepDeg * kDegToRad);
+                        }
+                        else if (selectedSoftBody != nullptr)
+                        {
+                            selectedSoftBody->rotateAround(selectedSoftBody->getCenterOfMass(), stepDeg * kDegToRad);
+                            softBodyAnglesDeg[selectedSoftBody] = wrapDegrees(
+                                (softBodyAnglesDeg.contains(selectedSoftBody) ? softBodyAnglesDeg[selectedSoftBody] : 0.0f) + stepDeg
+                            );
+                        }
+                        break;
+                    }
+                    case SDLK_LEFTBRACKET:
+                    case SDLK_RIGHTBRACKET:
+                    {
+                        const float factor = (event.key.keysym.sym == SDLK_LEFTBRACKET) ? 0.90f : 1.10f;
+                        if (selectedBody != nullptr)
+                        {
+                            const float cur = rigidScaleFactors.contains(selectedBody) ? rigidScaleFactors[selectedBody] : 1.0f;
+                            applyRigidScaleFactor(*selectedBody, cur * factor);
+                        }
+                        else if (selectedSoftBody != nullptr)
+                        {
+                            const float cur = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
+                            const float next = std::clamp(cur * factor, 0.35f, 2.50f);
+                            const float ratio = next / std::max(0.05f, cur);
+                            selectedSoftBody->scaleAround(selectedSoftBody->getCenterOfMass(), ratio);
+                            softBodyScales[selectedSoftBody] = next;
+                        }
+                        break;
+                    }
                     case SDLK_DELETE:
                     case SDLK_BACKSPACE:
-                        deleteBody(selectedBody);
+                        if (selectedBody != nullptr)
+                        {
+                            deleteBody(selectedBody);
+                        }
+                        else if (selectedSoftBody != nullptr)
+                        {
+                            deleteSoftBody(selectedSoftBody);
+                        }
                         break;
                     case SDLK_ESCAPE:
                         pendingJointBodyA = nullptr;
@@ -1851,27 +2057,37 @@ int main()
                                     ));
                                     softBodies.back().setRestitution(viewState.spawn.restitution);
                                     world.addSoftBody(&softBodies.back());
+                                    selectSoft(&softBodies.back());
+                                    softBodyAnglesDeg[selectedSoftBody] = 0.0f;
+                                    softBodyScales[selectedSoftBody] = 1.0f;
                                     setToast("Placed Soft Ring");
                                 }
                                 break;
                             case PrefabPlacementType::ClothSheet:
                                 if (softBodies.size() < softBodies.capacity())
                                 {
-                                    const Vector2 topLeft(worldPos.x - 0.5f * 9.0f * 0.52f, worldPos.y);
+                                    const Vector2 topLeft(worldPos.x - 0.5f * 9.0f * 0.52f * sc, worldPos.y);
                                     softBodies.push_back(SoftBody::makeClothGrid(
                                         topLeft,
                                         4,
                                         10,
-                                        0.52f,
-                                        0.38f,
+                                        0.52f * sc,
+                                        0.38f * sc,
                                         3.6f,
                                         true,
                                         0.06f,
                                         0.96f
                                     ));
+                                    if (std::fabs(viewState.spawn.angleDeg) > 1e-3f)
+                                    {
+                                        softBodies.back().rotateAround(worldPos, viewState.spawn.angleDeg * kDegToRad);
+                                    }
                                     softBodies.back().setRestitution(0.12f);
                                     softBodies.back().setFriction(0.65f);
                                     world.addSoftBody(&softBodies.back());
+                                    selectSoft(&softBodies.back());
+                                    softBodyAnglesDeg[selectedSoftBody] = viewState.spawn.angleDeg;
+                                    softBodyScales[selectedSoftBody] = sc;
                                     setToast("Placed Cloth Sheet");
                                 }
                                 break;
@@ -1879,8 +2095,8 @@ int main()
                                 if (softBodies.size() < softBodies.capacity())
                                 {
                                     softBodies.push_back(SoftBody::makeRope(
-                                        worldPos - Vector2(1.8f, 0.0f),
-                                        worldPos + Vector2(1.8f, 0.0f),
+                                        worldPos - Vector2(1.8f * sc, 0.0f),
+                                        worldPos + Vector2(1.8f * sc, 0.0f),
                                         10,
                                         1.2f,
                                         true,
@@ -1888,7 +2104,14 @@ int main()
                                         0.06f,
                                         0.98f
                                     ));
+                                    if (std::fabs(viewState.spawn.angleDeg) > 1e-3f)
+                                    {
+                                        softBodies.back().rotateAround(worldPos, viewState.spawn.angleDeg * kDegToRad);
+                                    }
                                     world.addSoftBody(&softBodies.back());
+                                    selectSoft(&softBodies.back());
+                                    softBodyAnglesDeg[selectedSoftBody] = viewState.spawn.angleDeg;
+                                    softBodyScales[selectedSoftBody] = sc;
                                     setToast("Placed Hanging Rope");
                                 }
                                 break;
@@ -1899,12 +2122,12 @@ int main()
                                 crateCfg.bodyType = BodyType::Dynamic;
                                 for (int i = 0; i < 4; ++i)
                                 {
-                                    selectedBody = spawnConfiguredBody(
+                                    selectRigid(spawnConfiguredBody(
                                         world,
                                         bodies,
                                         crateCfg,
                                         Vector2(worldPos.x, worldPos.y - static_cast<float>(i) * (0.75f * crateCfg.scale))
-                                    );
+                                    ));
                                 }
                                 setToast("Placed Crate Tower");
                                 break;
@@ -1913,40 +2136,40 @@ int main()
                                 if (bodies.size() < bodies.capacity())
                                 {
                                     const ChainCollider bowl = ChainCollider::makeArc(
-                                        worldPos,
-                                        4.2f,
+                                        Vector2(0.0f, 0.0f),
+                                        4.2f * sc,
                                         3.14159265f,
                                         0.0f,
                                         18,
                                         true,
                                         0.03f
                                     );
-                                    bodies.emplace_back(0.0f, Vector2(0.0f, 0.0f), bowl, 0.0f, 0.25f);
+                                    bodies.emplace_back(0.0f, worldPos, bowl, viewState.spawn.angleDeg * kDegToRad, 0.25f);
                                     applySafeFriction(bodies.back(), 0.2f);
                                     world.addBody(&bodies.back());
-                                    selectedBody = &bodies.back();
+                                    selectRigid(&bodies.back());
                                     setToast("Placed Terrain Bowl");
                                 }
                                 break;
                             case PrefabPlacementType::ConveyorBelt:
                                 if (bodies.size() < bodies.capacity())
                                 {
-                                    bodies.emplace_back(0.0f, worldPos, OBBCollider(3.0f, 0.25f), 0.0f, 0.1f);
+                                    bodies.emplace_back(0.0f, worldPos, OBBCollider(3.0f * sc, 0.25f), viewState.spawn.angleDeg * kDegToRad, 0.1f);
                                     applySafeFriction(bodies.back(), 0.9f);
                                     world.addBody(&bodies.back());
                                     conveyorSpeeds[&bodies.back()] = 3.5f;
-                                    selectedBody = &bodies.back();
+                                    selectRigid(&bodies.back());
                                     setToast("Placed Conveyor Belt (3.5 m/s)");
                                 }
                                 break;
                             case PrefabPlacementType::OneWayPlatform:
                                 if (bodies.size() < bodies.capacity())
                                 {
-                                    bodies.emplace_back(0.0f, worldPos, OBBCollider(2.6f, 0.2f), 0.0f, 0.15f);
+                                    bodies.emplace_back(0.0f, worldPos, OBBCollider(2.6f * sc, 0.2f), viewState.spawn.angleDeg * kDegToRad, 0.15f);
                                     applySafeFriction(bodies.back(), 0.6f);
                                     world.addBody(&bodies.back());
                                     oneWayPlatforms.insert(&bodies.back());
-                                    selectedBody = &bodies.back();
+                                    selectRigid(&bodies.back());
                                     setToast("Placed One-Way Platform");
                                 }
                                 break;
@@ -1961,22 +2184,73 @@ int main()
 
                     if (event.button.button == SDL_BUTTON_RIGHT)
                     {
-                        selectedBody = spawnConfiguredBody(
+                        selectRigid(spawnConfiguredBody(
                             world,
                             bodies,
                             viewState.spawn,
                             worldPos
-                        );
+                        ));
                     }
                     else if (event.button.button == SDL_BUTTON_LEFT)
                     {
-                        if (viewState.activeTool == WorkbenchTool::Drag)
+                        // 1) Check interactive on-canvas Transform Gizmo knobs first in Drag/Inspect
+                        bool handledGizmoClick = false;
+                        if (viewState.activeTool == WorkbenchTool::Drag ||
+                            viewState.activeTool == WorkbenchTool::Inspect)
                         {
-                            RigidBody* picked = world.findBodyAtPoint(worldPos, false);
+                            const float knobHitRadius = 0.28f / std::max(0.4f, viewState.cameraZoom);
+                            const float knobHitSq = knobHitRadius * knobHitRadius;
+
+                            if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
+                            {
+                                Vector2 rotH, resH;
+                                Renderer::getBodyGizmoHandles(*selectedBody, rotH, resH);
+                                if ((worldPos - rotH).squaredMagnitude() <= knobHitSq)
+                                {
+                                    gizmoDragMode = GizmoDragMode::RotateRigid;
+                                    gizmoPivotWorld = selectedBody->getPosition();
+                                    handledGizmoClick = true;
+                                }
+                                else if ((worldPos - resH).squaredMagnitude() <= knobHitSq)
+                                {
+                                    gizmoDragMode = GizmoDragMode::ResizeRigid;
+                                    gizmoPivotWorld = selectedBody->getPosition();
+                                    gizmoStartDist = std::max(0.15f, (worldPos - gizmoPivotWorld).magnitude());
+                                    gizmoStartScale = rigidScaleFactors.contains(selectedBody) ? rigidScaleFactors[selectedBody] : 1.0f;
+                                    handledGizmoClick = true;
+                                }
+                            }
+                            else if (selectedSoftBody != nullptr && !removedSoftBodies.contains(selectedSoftBody))
+                            {
+                                const float dispAngle = (softBodyAnglesDeg.contains(selectedSoftBody) ? softBodyAnglesDeg[selectedSoftBody] : 0.0f) * kDegToRad;
+                                Vector2 rotH, resH, centerW;
+                                Renderer::getSoftBodyGizmoHandles(*selectedSoftBody, dispAngle, rotH, resH, centerW);
+                                if ((worldPos - rotH).squaredMagnitude() <= knobHitSq)
+                                {
+                                    gizmoDragMode = GizmoDragMode::RotateSoft;
+                                    gizmoPivotWorld = centerW;
+                                    gizmoLastAngle = std::atan2(worldPos.y - centerW.y, worldPos.x - centerW.x);
+                                    handledGizmoClick = true;
+                                }
+                                else if ((worldPos - resH).squaredMagnitude() <= knobHitSq)
+                                {
+                                    gizmoDragMode = GizmoDragMode::ResizeSoft;
+                                    gizmoPivotWorld = centerW;
+                                    gizmoStartDist = std::max(0.2f, (worldPos - centerW).magnitude());
+                                    gizmoStartScale = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
+                                    handledGizmoClick = true;
+                                }
+                            }
+                        }
+
+                        if (!handledGizmoClick && viewState.activeTool == WorkbenchTool::Drag)
+                        {
+                            const bool altDirectMove = ((SDL_GetModState() & KMOD_ALT) != 0);
+                            RigidBody* picked = altDirectMove ? nullptr : world.findBodyAtPoint(worldPos, false);
                             if (picked != nullptr)
                             {
                                 releaseDrag();
-                                selectedBody = picked;
+                                selectRigid(picked);
                                 mouseAnchor.setPosition(worldPos);
                                 picked->setAwake(true);
 
@@ -1994,30 +2268,39 @@ int main()
                             }
                             else
                             {
-                                RigidBody* inspected = world.findBodyAtPoint(worldPos, true);
-                                if (inspected != nullptr)
+                                RigidBody* anyBody = world.findBodyAtPoint(worldPos, true);
+                                if (anyBody != nullptr)
                                 {
-                                    selectedBody = inspected;
+                                    selectRigid(anyBody);
+                                    gizmoDragMode = GizmoDragMode::MoveRigid;
+                                    gizmoDragStartWorld = worldPos;
+                                    gizmoStartPos = anyBody->getPosition();
+                                }
+                                else if (SoftBody* sbHit = findSoftBodyAtPoint(worldPos))
+                                {
+                                    selectSoft(sbHit);
+                                    gizmoDragMode = GizmoDragMode::MoveSoft;
+                                    gizmoLastWorld = worldPos;
                                 }
                                 else
                                 {
-                                    selectedBody = spawnConfiguredBody(
+                                    selectRigid(spawnConfiguredBody(
                                         world,
                                         bodies,
                                         viewState.spawn,
                                         worldPos
-                                    );
+                                    ));
                                 }
                             }
                         }
-                        else if (viewState.activeTool == WorkbenchTool::Spawn)
+                        else if (!handledGizmoClick && viewState.activeTool == WorkbenchTool::Spawn)
                         {
-                            selectedBody = spawnConfiguredBody(
+                            selectRigid(spawnConfiguredBody(
                                 world,
                                 bodies,
                                 viewState.spawn,
                                 worldPos
-                            );
+                            ));
                         }
                         else if (viewState.activeTool == WorkbenchTool::Launch)
                         {
@@ -2212,9 +2495,26 @@ int main()
                                 }
                             }
                         }
-                        else if (viewState.activeTool == WorkbenchTool::Inspect)
+                        else if (!handledGizmoClick && viewState.activeTool == WorkbenchTool::Inspect)
                         {
-                            selectedBody = world.findBodyAtPoint(worldPos, true);
+                            if (RigidBody* hit = world.findBodyAtPoint(worldPos, true))
+                            {
+                                selectRigid(hit);
+                                gizmoDragMode = GizmoDragMode::MoveRigid;
+                                gizmoDragStartWorld = worldPos;
+                                gizmoStartPos = hit->getPosition();
+                            }
+                            else if (SoftBody* sbHit = findSoftBodyAtPoint(worldPos))
+                            {
+                                selectSoft(sbHit);
+                                gizmoDragMode = GizmoDragMode::MoveSoft;
+                                gizmoLastWorld = worldPos;
+                            }
+                            else
+                            {
+                                selectedBody = nullptr;
+                                selectedSoftBody = nullptr;
+                            }
                         }
                     }
                 }
@@ -2235,6 +2535,110 @@ int main()
                         event.motion.x,
                         event.motion.y
                     );
+                    if (gizmoDragMode != GizmoDragMode::None)
+                    {
+                        const bool snapShift = ((SDL_GetModState() & KMOD_SHIFT) != 0);
+                        if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
+                        {
+                            if (gizmoDragMode == GizmoDragMode::MoveRigid)
+                            {
+                                selectedBody->setPosition(gizmoStartPos + (worldPos - gizmoDragStartWorld));
+                                selectedBody->setVelocity(Vector2(0.0f, 0.0f));
+                                selectedBody->setAngularVelocity(0.0f);
+                                if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+                            }
+                            else if (gizmoDragMode == GizmoDragMode::RotateRigid)
+                            {
+                                float angle = std::atan2(worldPos.y - gizmoPivotWorld.y, worldPos.x - gizmoPivotWorld.x);
+                                if (snapShift)
+                                {
+                                    constexpr float kSnapRad = 15.0f * (3.14159265358979323846f / 180.0f);
+                                    angle = std::round(angle / kSnapRad) * kSnapRad;
+                                }
+                                applyRigidRotation(*selectedBody, angle);
+                                selectedBody->setAngularVelocity(0.0f);
+                            }
+                            else if (gizmoDragMode == GizmoDragMode::ResizeRigid)
+                            {
+                                const Vector2 rel = worldPos - gizmoPivotWorld;
+                                const float rot = selectedBody->getRotation();
+                                const Vector2 localX(std::cos(rot), std::sin(rot));
+                                const Vector2 localY(-std::sin(rot), std::cos(rot));
+                                const ColliderType ct = selectedBody->getColliderType();
+                                if (ct == ColliderType::OBB || ct == ColliderType::AABB)
+                                {
+                                    const float newHW = std::clamp(std::fabs(rel.dot(localX)), 0.10f, 7.0f);
+                                    const float newHH = std::clamp(std::fabs(rel.dot(localY)), 0.075f, 4.0f);
+                                    selectedBody->setOBBCollider(OBBCollider(newHW, newHH));
+                                    if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+                                }
+                                else if (ct == ColliderType::Circle)
+                                {
+                                    const float r = std::clamp(rel.magnitude(), 0.15f, 4.0f);
+                                    selectedBody->setCircleCollider(CircleCollider(r));
+                                    if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+                                }
+                                else if (ct == ColliderType::Polygon)
+                                {
+                                    const int sides = std::clamp(static_cast<int>(selectedBody->getPolygonCollider().getVertexCount()), 3, 8);
+                                    const float r = std::clamp(rel.magnitude(), 0.20f, 4.0f);
+                                    selectedBody->setPolygonCollider(PolygonCollider::makeRegular(sides, r));
+                                    if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+                                }
+                                else if (ct == ColliderType::Capsule)
+                                {
+                                    const float r = std::clamp(std::fabs(rel.dot(localX)), 0.10f, 2.0f);
+                                    const float hl = std::clamp(std::fabs(rel.dot(localY)) - r, 0.05f, 3.0f);
+                                    selectedBody->setCapsuleCollider(CapsuleCollider(r, hl));
+                                    if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+                                }
+                                else
+                                {
+                                    const float dist = std::max(0.15f, rel.magnitude());
+                                    applyRigidScaleFactor(*selectedBody, gizmoStartScale * (dist / gizmoStartDist));
+                                }
+                            }
+                        }
+                        else if (selectedSoftBody != nullptr && !removedSoftBodies.contains(selectedSoftBody))
+                        {
+                            if (gizmoDragMode == GizmoDragMode::MoveSoft)
+                            {
+                                selectedSoftBody->translate(worldPos - gizmoLastWorld);
+                                gizmoLastWorld = worldPos;
+                            }
+                            else if (gizmoDragMode == GizmoDragMode::RotateSoft)
+                            {
+                                float angle = std::atan2(worldPos.y - gizmoPivotWorld.y, worldPos.x - gizmoPivotWorld.x);
+                                if (snapShift)
+                                {
+                                    constexpr float kSnapRad = 15.0f * (3.14159265358979323846f / 180.0f);
+                                    angle = std::round(angle / kSnapRad) * kSnapRad;
+                                }
+                                const float delta = angle - gizmoLastAngle;
+                                if (std::fabs(delta) > 1e-5f)
+                                {
+                                    selectedSoftBody->rotateAround(gizmoPivotWorld, delta);
+                                    softBodyAnglesDeg[selectedSoftBody] = wrapDegrees(
+                                        (softBodyAnglesDeg.contains(selectedSoftBody) ? softBodyAnglesDeg[selectedSoftBody] : 0.0f) +
+                                        delta * kRadToDeg
+                                    );
+                                    gizmoLastAngle = angle;
+                                }
+                            }
+                            else if (gizmoDragMode == GizmoDragMode::ResizeSoft)
+                            {
+                                const float dist = std::max(0.2f, (worldPos - gizmoPivotWorld).magnitude());
+                                const float nextScale = std::clamp(gizmoStartScale * (dist / gizmoStartDist), 0.35f, 2.50f);
+                                const float prevScale = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
+                                const float ratio = nextScale / std::max(0.05f, prevScale);
+                                if (std::fabs(ratio - 1.0f) > 1e-4f)
+                                {
+                                    selectedSoftBody->scaleAround(gizmoPivotWorld, ratio);
+                                    softBodyScales[selectedSoftBody] = nextScale;
+                                }
+                            }
+                        }
+                    }
                     if (dragJoint)
                     {
                         mouseAnchor.setPosition(worldPos);
@@ -2261,6 +2665,7 @@ int main()
                 else if (event.type == SDL_MOUSEBUTTONUP &&
                          event.button.button == SDL_BUTTON_LEFT)
                 {
+                    gizmoDragMode = GizmoDragMode::None;
                     releaseDrag();
                     isFieldActive = false;
                     if (isAimingLaunch)
@@ -2482,7 +2887,10 @@ int main()
 
             for (const SoftBody& sb : softBodies)
             {
-                renderer.drawSoftBody(sb);
+                if (!removedSoftBodies.contains(&sb))
+                {
+                    renderer.drawSoftBody(sb);
+                }
             }
 
             auto isJointActive = [&](const auto& joint)
@@ -2531,6 +2939,31 @@ int main()
             if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
             {
                 renderer.drawSelectionHighlight(*selectedBody);
+                Vector2 rotH, resH;
+                Renderer::getBodyGizmoHandles(*selectedBody, rotH, resH);
+                renderer.drawTransformGizmo(
+                    selectedBody->getPosition(),
+                    rotH,
+                    resH,
+                    gizmoDragMode == GizmoDragMode::RotateRigid,
+                    gizmoDragMode == GizmoDragMode::ResizeRigid
+                );
+            }
+            else if (selectedSoftBody != nullptr && !removedSoftBodies.contains(selectedSoftBody))
+            {
+                renderer.drawSoftBodySelectionHighlight(*selectedSoftBody);
+                const float dispAngle =
+                    (softBodyAnglesDeg.contains(selectedSoftBody) ? softBodyAnglesDeg[selectedSoftBody] : 0.0f) *
+                    kDegToRad;
+                Vector2 rotH, resH, centerW;
+                Renderer::getSoftBodyGizmoHandles(*selectedSoftBody, dispAngle, rotH, resH, centerW);
+                renderer.drawTransformGizmo(
+                    centerW,
+                    rotH,
+                    resH,
+                    gizmoDragMode == GizmoDragMode::RotateSoft,
+                    gizmoDragMode == GizmoDragMode::ResizeSoft
+                );
             }
 
             if (dragJoint)
@@ -2740,23 +3173,36 @@ int main()
                 viewState.selectedOneWayPlatform = oneWayPlatforms.contains(selectedBody);
                 viewState.selectedConveyorSpeed =
                     conveyorSpeeds.contains(selectedBody) ? conveyorSpeeds.at(selectedBody) : 0.0f;
-                viewState.selectedMass = std::max(
-                    0.2f,
-                    selectedBody->isDynamic() ? selectedBody->getMass() : selectedBody->getDynamicMass()
+                viewState.selectedMass = std::clamp(
+                    selectedBody->isDynamic() ? selectedBody->getMass() : selectedBody->getDynamicMass(),
+                    0.20f,
+                    25.0f
                 );
+                viewState.selectedPosX = std::clamp(selectedBody->getPosition().x, -20.0f, 40.0f);
+                viewState.selectedPosY = std::clamp(selectedBody->getPosition().y, -15.0f, 25.0f);
+                viewState.selectedAngleDeg = wrapDegrees(selectedBody->getRotation() * kRadToDeg);
+                viewState.selectedScale = rigidScaleFactors.contains(selectedBody)
+                    ? rigidScaleFactors[selectedBody]
+                    : 1.0f;
 
                 switch (selectedBody->getColliderType())
                 {
                 case ColliderType::Circle:
                     viewState.selectedSize = selectedBody->getCollider().getRadius();
+                    viewState.selectedWidth = viewState.selectedSize * 2.0f;
+                    viewState.selectedHeight = viewState.selectedSize * 2.0f;
                     break;
                 case ColliderType::OBB:
+                    viewState.selectedWidth = selectedBody->getOBBCollider().getWidth();
+                    viewState.selectedHeight = selectedBody->getOBBCollider().getHeight();
                     viewState.selectedSize = std::max(
                         selectedBody->getOBBCollider().getHalfWidth(),
                         selectedBody->getOBBCollider().getHalfHeight()
                     );
                     break;
                 case ColliderType::AABB:
+                    viewState.selectedWidth = selectedBody->getAABBCollider().getHalfWidth() * 2.0f;
+                    viewState.selectedHeight = selectedBody->getAABBCollider().getHalfHeight() * 2.0f;
                     viewState.selectedSize = std::max(
                         selectedBody->getAABBCollider().getHalfWidth(),
                         selectedBody->getAABBCollider().getHalfHeight()
@@ -2771,11 +3217,25 @@ int main()
                     );
                     break;
                 case ColliderType::Capsule:
-                    viewState.selectedSize = std::max(0.2f, selectedBody->getCapsuleCollider().getHalfLength());
+                    viewState.selectedSize = selectedBody->getCapsuleCollider().getRadius();
+                    viewState.selectedWidth = selectedBody->getCapsuleCollider().getHalfLength() * 2.0f;
                     break;
                 default:
                     break;
                 }
+            }
+            else if (selectedSoftBody != nullptr)
+            {
+                const Vector2 c = selectedSoftBody->getCenterOfMass();
+                viewState.softPosX = std::clamp(c.x, -20.0f, 40.0f);
+                viewState.softPosY = std::clamp(c.y, -15.0f, 25.0f);
+                viewState.softAngleDeg = softBodyAnglesDeg.contains(selectedSoftBody)
+                    ? softBodyAnglesDeg[selectedSoftBody]
+                    : 0.0f;
+                viewState.softScale = softBodyScales.contains(selectedSoftBody)
+                    ? softBodyScales[selectedSoftBody]
+                    : 1.0f;
+                viewState.softPressure = selectedSoftBody->getPressure();
             }
             else
             {
@@ -2805,6 +3265,7 @@ int main()
                 renderer.isFullscreen(),
                 viewState,
                 selectedBody,
+                selectedSoftBody,
                 activeThruster != nullptr && activeThruster->enabled,
                 pendingJointBodyA != nullptr,
                 world.getLastStepStats(),
@@ -2939,9 +3400,9 @@ int main()
             }
             if (actions.spawnTerrainBowl && bodies.size() < bodies.capacity())
             {
-                // Half-pipe bowl with 18 smooth segments inside [3..17] x [5..11.2]
+                // Half-pipe bowl centered at (10, 5.8) so rotation & scaling pivot around its center
                 const ChainCollider bowl = ChainCollider::makeArc(
-                    Vector2(10.0f, 5.8f),
+                    Vector2(0.0f, 0.0f),
                     5.2f,
                     3.14159265f,
                     0.0f,
@@ -2949,10 +3410,10 @@ int main()
                     true,
                     0.03f
                 );
-                bodies.emplace_back(0.0f, Vector2(0.0f, 0.0f), bowl, 0.0f, 0.25f);
+                bodies.emplace_back(0.0f, Vector2(10.0f, 5.8f), bowl, 0.0f, 0.25f);
                 applySafeFriction(bodies.back(), 0.2f);
                 world.addBody(&bodies.back());
-                selectedBody = &bodies.back();
+                selectRigid(&bodies.back());
             }
             if (actions.spawnConveyorBelt && bodies.size() < bodies.capacity())
             {
@@ -2960,7 +3421,7 @@ int main()
                 applySafeFriction(bodies.back(), 0.9f);
                 world.addBody(&bodies.back());
                 conveyorSpeeds[&bodies.back()] = 3.5f;
-                selectedBody = &bodies.back();
+                selectRigid(&bodies.back());
                 setToast("Spawned Conveyor Belt (3.5 m/s)");
             }
             if (actions.spawnOneWayPlatform && bodies.size() < bodies.capacity())
@@ -2969,8 +3430,19 @@ int main()
                 applySafeFriction(bodies.back(), 0.6f);
                 world.addBody(&bodies.back());
                 oneWayPlatforms.insert(&bodies.back());
-                selectedBody = &bodies.back();
+                selectRigid(&bodies.back());
                 setToast("Spawned One-Way Platform");
+            }
+            if (actions.selectedTransformChanged && selectedBody != nullptr)
+            {
+                selectedBody->setPosition(Vector2(viewState.selectedPosX, viewState.selectedPosY));
+                applyRigidRotation(*selectedBody, viewState.selectedAngleDeg * kDegToRad);
+                selectedBody->setVelocity(Vector2(0.0f, 0.0f));
+                selectedBody->setAngularVelocity(0.0f);
+            }
+            if (actions.selectedScaleChanged && selectedBody != nullptr)
+            {
+                applyRigidScaleFactor(*selectedBody, viewState.selectedScale);
             }
             if (actions.selectedMassChanged && selectedBody != nullptr)
             {
@@ -2981,7 +3453,9 @@ int main()
                  actions.selectedPolySidesChanged) &&
                 selectedBody != nullptr)
             {
-                const float sz = std::clamp(viewState.selectedSize, 0.2f, 2.5f);
+                const float sz = std::clamp(viewState.selectedSize, 0.15f, 4.0f);
+                const float w = std::clamp(viewState.selectedWidth, 0.20f, 14.0f);
+                const float h = std::clamp(viewState.selectedHeight, 0.15f, 8.0f);
                 const ColliderType currentType = selectedBody->getColliderType();
                 int targetShape = actions.requestedSelectedShape;
                 if (targetShape < 0)
@@ -2998,7 +3472,10 @@ int main()
                 }
                 else if (targetShape == 1)
                 {
-                    selectedBody->setOBBCollider(OBBCollider(sz, sz * 0.72f));
+                    selectedBody->setOBBCollider(OBBCollider(
+                        actions.requestedSelectedShape >= 0 ? sz : (w * 0.5f),
+                        actions.requestedSelectedShape >= 0 ? (sz * 0.72f) : (h * 0.5f)
+                    ));
                 }
                 else if (targetShape == 2)
                 {
@@ -3007,9 +3484,46 @@ int main()
                 }
                 else if (targetShape == 3)
                 {
-                    selectedBody->setCapsuleCollider(CapsuleCollider(std::max(0.14f, sz * 0.45f), sz));
+                    const float capR = actions.requestedSelectedShape >= 0
+                        ? std::max(0.14f, sz * 0.45f)
+                        : std::clamp(sz, 0.10f, 2.0f);
+                    const float capHL = actions.requestedSelectedShape >= 0
+                        ? sz
+                        : std::clamp(w * 0.5f, 0.05f, 3.0f);
+                    selectedBody->setCapsuleCollider(CapsuleCollider(capR, capHL));
                 }
-                selectedBody->setAwake(true);
+                if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+            }
+            if (actions.softTransformChanged && selectedSoftBody != nullptr)
+            {
+                const Vector2 curC = selectedSoftBody->getCenterOfMass();
+                const Vector2 targetC(viewState.softPosX, viewState.softPosY);
+                if ((targetC - curC).squaredMagnitude() > 1e-8f)
+                {
+                    selectedSoftBody->translate(targetC - curC);
+                }
+                const float prevDeg = softBodyAnglesDeg.contains(selectedSoftBody)
+                    ? softBodyAnglesDeg[selectedSoftBody]
+                    : 0.0f;
+                const float deltaDeg = viewState.softAngleDeg - prevDeg;
+                if (std::fabs(deltaDeg) > 1e-3f)
+                {
+                    selectedSoftBody->rotateAround(selectedSoftBody->getCenterOfMass(), deltaDeg * kDegToRad);
+                    softBodyAnglesDeg[selectedSoftBody] = viewState.softAngleDeg;
+                }
+            }
+            if (actions.softScaleChanged && selectedSoftBody != nullptr)
+            {
+                const float prevS = softBodyScales.contains(selectedSoftBody)
+                    ? softBodyScales[selectedSoftBody]
+                    : 1.0f;
+                const float nextS = std::clamp(viewState.softScale, 0.35f, 2.50f);
+                const float ratio = nextS / std::max(0.05f, prevS);
+                if (std::fabs(ratio - 1.0f) > 1e-4f)
+                {
+                    selectedSoftBody->scaleAround(selectedSoftBody->getCenterOfMass(), ratio);
+                    softBodyScales[selectedSoftBody] = nextS;
+                }
             }
             if (actions.toggleSelectedOneWay && selectedBody != nullptr)
             {
@@ -3161,6 +3675,10 @@ int main()
             if (actions.deleteSelectedBody)
             {
                 deleteBody(selectedBody);
+            }
+            if (actions.deleteSelectedSoftBody)
+            {
+                deleteSoftBody(selectedSoftBody);
             }
             if (actions.toggleRecord)
             {

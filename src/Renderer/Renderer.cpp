@@ -1230,34 +1230,221 @@ void Renderer::drawDragTether(
     drawFilledCircle(cursorWorld, 0.06f, SDL_Color{ 255, 255, 255, 255 });
 }
 
+namespace
+{
+    void drawCornerBrackets(
+        SDL_Renderer* sdlRenderer,
+        const Vector2& sMin,
+        const Vector2& sMax,
+        SDL_Color color
+    )
+    {
+        const int pad = 5;
+        const int left = static_cast<int>(std::floor(sMin.x)) - pad;
+        const int top = static_cast<int>(std::floor(sMin.y)) - pad;
+        const int right = static_cast<int>(std::ceil(sMax.x)) + pad;
+        const int bottom = static_cast<int>(std::ceil(sMax.y)) + pad;
+        const int arm = std::min(12, std::max(5, std::min(right - left, bottom - top) / 3));
+
+        SDL_SetRenderDrawColor(sdlRenderer, color.r, color.g, color.b, color.a);
+        SDL_RenderDrawLine(sdlRenderer, left, top, left + arm, top);
+        SDL_RenderDrawLine(sdlRenderer, left, top, left, top + arm);
+        SDL_RenderDrawLine(sdlRenderer, right, top, right - arm, top);
+        SDL_RenderDrawLine(sdlRenderer, right, top, right, top + arm);
+        SDL_RenderDrawLine(sdlRenderer, left, bottom, left + arm, bottom);
+        SDL_RenderDrawLine(sdlRenderer, left, bottom, left, bottom - arm);
+        SDL_RenderDrawLine(sdlRenderer, right, bottom, right - arm, bottom);
+        SDL_RenderDrawLine(sdlRenderer, right, bottom, right, bottom - arm);
+    }
+
+    void computeBodyGizmoExtents(
+        const RigidBody& body,
+        float& outExtX,
+        float& outExtY
+    )
+    {
+        switch (body.getColliderType())
+        {
+        case ColliderType::Circle:
+            outExtX = body.getCollider().getRadius();
+            outExtY = outExtX;
+            break;
+        case ColliderType::OBB:
+            outExtX = body.getOBBCollider().getHalfWidth();
+            outExtY = body.getOBBCollider().getHalfHeight();
+            break;
+        case ColliderType::AABB:
+            outExtX = body.getAABBCollider().getHalfWidth();
+            outExtY = body.getAABBCollider().getHalfHeight();
+            break;
+        case ColliderType::Capsule:
+            outExtX = body.getCapsuleCollider().getRadius();
+            outExtY = body.getCapsuleCollider().getHalfLength() + outExtX;
+            break;
+        case ColliderType::Polygon:
+        case ColliderType::Compound:
+        case ColliderType::Chain:
+        default:
+            outExtX = std::max(0.25f, body.getBoundingRadius());
+            outExtY = outExtX * 0.72f;
+            break;
+        }
+    }
+}
+
 void Renderer::drawSelectionHighlight(const RigidBody& body) const
 {
     const WorldAABB bounds = BroadPhase::computeBodyAABB(body);
-    const Vector2 sMin = worldToScreen(bounds.min);
-    const Vector2 sMax = worldToScreen(bounds.max);
-
-    const int pad = 5;
-    const int left = static_cast<int>(std::floor(sMin.x)) - pad;
-    const int top = static_cast<int>(std::floor(sMin.y)) - pad;
-    const int right = static_cast<int>(std::ceil(sMax.x)) + pad;
-    const int bottom = static_cast<int>(std::ceil(sMax.y)) + pad;
-    const int arm = std::min(12, std::max(5, std::min(right - left, bottom - top) / 3));
-
-    SDL_SetRenderDrawColor(sdlRenderer, 255, 220, 80, 240);
-    // Top-left corner
-    SDL_RenderDrawLine(sdlRenderer, left, top, left + arm, top);
-    SDL_RenderDrawLine(sdlRenderer, left, top, left, top + arm);
-    // Top-right corner
-    SDL_RenderDrawLine(sdlRenderer, right, top, right - arm, top);
-    SDL_RenderDrawLine(sdlRenderer, right, top, right, top + arm);
-    // Bottom-left corner
-    SDL_RenderDrawLine(sdlRenderer, left, bottom, left + arm, bottom);
-    SDL_RenderDrawLine(sdlRenderer, left, bottom, left, bottom - arm);
-    // Bottom-right corner
-    SDL_RenderDrawLine(sdlRenderer, right, bottom, right - arm, bottom);
-    SDL_RenderDrawLine(sdlRenderer, right, bottom, right, bottom - arm);
-
+    drawCornerBrackets(
+        sdlRenderer,
+        worldToScreen(bounds.min),
+        worldToScreen(bounds.max),
+        SDL_Color{ 255, 220, 80, 240 }
+    );
     drawFilledCircle(body.getPosition(), 0.06f, SDL_Color{ 255, 220, 80, 255 });
+}
+
+void Renderer::drawSoftBodySelectionHighlight(const SoftBody& softBody) const
+{
+    const auto& pts = softBody.getParticles();
+    if (pts.empty())
+    {
+        return;
+    }
+
+    Vector2 minPt = pts[0].position;
+    Vector2 maxPt = pts[0].position;
+    for (const SoftBodyParticle& p : pts)
+    {
+        minPt.x = std::min(minPt.x, p.position.x - p.radius);
+        minPt.y = std::min(minPt.y, p.position.y - p.radius);
+        maxPt.x = std::max(maxPt.x, p.position.x + p.radius);
+        maxPt.y = std::max(maxPt.y, p.position.y + p.radius);
+    }
+
+    drawCornerBrackets(
+        sdlRenderer,
+        worldToScreen(minPt),
+        worldToScreen(maxPt),
+        SDL_Color{ 100, 230, 255, 240 }
+    );
+    drawFilledCircle(softBody.getCenterOfMass(), 0.06f, SDL_Color{ 100, 230, 255, 255 });
+}
+
+void Renderer::getBodyGizmoHandles(
+    const RigidBody& body,
+    Vector2& outRotateWorld,
+    Vector2& outResizeWorld
+)
+{
+    float extX = 0.5f;
+    float extY = 0.5f;
+    computeBodyGizmoExtents(body, extX, extY);
+    const float rot = body.getRotation();
+    const Vector2 localX(std::cos(rot), std::sin(rot));
+    const Vector2 localY(-std::sin(rot), std::cos(rot));
+    const Vector2 center = body.getPosition();
+
+    outRotateWorld = center + localX * (extX + 0.72f);
+    outResizeWorld = center + localX * extX + localY * extY;
+}
+
+void Renderer::getSoftBodyGizmoHandles(
+    const SoftBody& softBody,
+    float displayRotationRadians,
+    Vector2& outRotateWorld,
+    Vector2& outResizeWorld,
+    Vector2& outCenterWorld
+)
+{
+    const auto& pts = softBody.getParticles();
+    if (pts.empty())
+    {
+        outCenterWorld = Vector2(0.0f, 0.0f);
+        outRotateWorld = Vector2(0.75f, 0.0f);
+        outResizeWorld = Vector2(0.5f, 0.5f);
+        return;
+    }
+
+    Vector2 minPt = pts[0].position;
+    Vector2 maxPt = pts[0].position;
+    for (const SoftBodyParticle& p : pts)
+    {
+        minPt.x = std::min(minPt.x, p.position.x - p.radius);
+        minPt.y = std::min(minPt.y, p.position.y - p.radius);
+        maxPt.x = std::max(maxPt.x, p.position.x + p.radius);
+        maxPt.y = std::max(maxPt.y, p.position.y + p.radius);
+    }
+    outCenterWorld = (minPt + maxPt) * 0.5f;
+    const float halfW = std::max(0.35f, 0.5f * (maxPt.x - minPt.x));
+    const float halfH = std::max(0.35f, 0.5f * (maxPt.y - minPt.y));
+
+    const Vector2 localX(std::cos(displayRotationRadians), std::sin(displayRotationRadians));
+    const Vector2 localY(-std::sin(displayRotationRadians), std::cos(displayRotationRadians));
+    outRotateWorld = outCenterWorld + localX * (halfW + 0.72f);
+    outResizeWorld = outCenterWorld + localX * halfW + localY * halfH;
+}
+
+void Renderer::drawTransformGizmo(
+    const Vector2& centerWorld,
+    const Vector2& rotateWorld,
+    const Vector2& resizeWorld,
+    bool rotateActive,
+    bool resizeActive
+) const
+{
+    const Vector2 sCenter = worldToScreen(centerWorld);
+    const Vector2 sRot = worldToScreen(rotateWorld);
+    const Vector2 sRes = worldToScreen(resizeWorld);
+
+    // Stem & circular Rotate Handle (cyan -> gold when dragged)
+    SDL_SetRenderDrawColor(
+        sdlRenderer,
+        rotateActive ? 255 : 56,
+        rotateActive ? 220 : 189,
+        rotateActive ? 80 : 248,
+        220
+    );
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sCenter.x),
+        static_cast<int>(sCenter.y),
+        static_cast<int>(sRot.x),
+        static_cast<int>(sRot.y)
+    );
+    drawFilledCircle(
+        rotateWorld,
+        0.13f,
+        rotateActive
+            ? SDL_Color{ 255, 220, 80, 255 }
+            : SDL_Color{ 56, 189, 248, 255 }
+    );
+    drawFilledCircle(rotateWorld, 0.055f, SDL_Color{ 18, 24, 34, 255 });
+
+    // Corner stem & square Resize Handle (emerald -> gold when dragged)
+    SDL_SetRenderDrawColor(
+        sdlRenderer,
+        resizeActive ? 255 : 52,
+        resizeActive ? 220 : 211,
+        resizeActive ? 80 : 153,
+        220
+    );
+    SDL_RenderDrawLine(
+        sdlRenderer,
+        static_cast<int>(sCenter.x),
+        static_cast<int>(sCenter.y),
+        static_cast<int>(sRes.x),
+        static_cast<int>(sRes.y)
+    );
+    const SDL_Rect knobRect{
+        static_cast<int>(sRes.x) - 6,
+        static_cast<int>(sRes.y) - 6,
+        12,
+        12
+    };
+    SDL_RenderFillRect(sdlRenderer, &knobRect);
+    SDL_SetRenderDrawColor(sdlRenderer, 18, 24, 34, 255);
+    SDL_RenderDrawRect(sdlRenderer, &knobRect);
 }
 
 void Renderer::drawLaunchPreview(

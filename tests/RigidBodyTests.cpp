@@ -437,6 +437,34 @@ int main()
         assert(nearlyEqual(morph.getMomentOfInertia(), 0.5f * 6.0f * 0.25f));
     }
 
+    // Test 22: Post-spawn Compound/Chain collider setters and uniform shape scaling
+    {
+        const PolygonCollider hex = PolygonCollider::makeRegular(6, 0.5f);
+        const PolygonCollider bigHex = hex.scaled(2.0f);
+        assert(nearlyEqual(bigHex.getBoundingRadius(), hex.getBoundingRadius() * 2.0f));
+
+        const CompoundCollider comp({
+            CompoundCollider::makeBox(0.5f, 0.2f, Vector2(-0.5f, 0.0f)),
+            CompoundCollider::makeBox(0.5f, 0.2f, Vector2(0.5f, 0.0f))
+        });
+        const CompoundCollider bigComp = comp.scaled(2.0f);
+        assert(nearlyEqual(bigComp.getBoundingRadius(), comp.getBoundingRadius() * 2.0f));
+
+        RigidBody body(4.0f, Vector2(2.0f, 3.0f), 0.5f, 0.1f);
+        body.setCompoundCollider(comp);
+        const float iBefore = body.getMomentOfInertia();
+        body.setCompoundCollider(bigComp);
+        assert(body.getColliderType() == ColliderType::Compound);
+        assert(nearlyEqual(body.getMomentOfInertia(), iBefore * 4.0f));
+
+        const ChainCollider arc = ChainCollider::makeArc(Vector2(0.0f, 0.0f), 2.0f, 3.14159265f, 0.0f, 8);
+        const ChainCollider bigArc = arc.scaled(1.5f);
+        body.setBodyType(BodyType::Static);
+        body.setChainCollider(bigArc);
+        assert(body.getColliderType() == ColliderType::Chain);
+        assert(nearlyEqual(body.getChainCollider().getBoundingRadius(), 3.0f + bigArc.getEdgeRadius()));
+    }
+
     std::cout << "All RigidBody tests passed!" << std::endl;
 
     return 0;

@@ -313,6 +313,131 @@ Vector2 SoftBody::getCenterOfMass() const
     return Vector2(0.0f, 0.0f);
 }
 
+float SoftBody::getBoundingRadius() const
+{
+    if (particles.empty())
+    {
+        return 0.0f;
+    }
+
+    const Vector2 center = getCenterOfMass();
+    float maxRadius = 0.0f;
+    for (const SoftBodyParticle& p : particles)
+    {
+        maxRadius = std::max(maxRadius, (p.position - center).magnitude() + p.radius);
+    }
+    return maxRadius;
+}
+
+void SoftBody::translate(const Vector2& delta)
+{
+    for (SoftBodyParticle& p : particles)
+    {
+        p.position += delta;
+        p.previousPosition += delta;
+    }
+}
+
+void SoftBody::rotateAround(const Vector2& pivot, float deltaAngleRadians)
+{
+    const float cosA = std::cos(deltaAngleRadians);
+    const float sinA = std::sin(deltaAngleRadians);
+    auto rotPt = [&pivot, cosA, sinA](const Vector2& pt) -> Vector2
+    {
+        const Vector2 rel = pt - pivot;
+        return Vector2(
+            pivot.x + rel.x * cosA - rel.y * sinA,
+            pivot.y + rel.x * sinA + rel.y * cosA
+        );
+    };
+
+    for (SoftBodyParticle& p : particles)
+    {
+        p.position = rotPt(p.position);
+        p.previousPosition = rotPt(p.previousPosition);
+    }
+}
+
+void SoftBody::scaleAround(const Vector2& pivot, float factor)
+{
+    if (factor <= 0.0f)
+    {
+        throw std::invalid_argument("SoftBody::scaleAround requires positive scale factor");
+    }
+
+    for (SoftBodyParticle& p : particles)
+    {
+        p.position = pivot + (p.position - pivot) * factor;
+        p.previousPosition = pivot + (p.previousPosition - pivot) * factor;
+        p.radius = std::clamp(p.radius * factor, 0.015f, 0.35f);
+    }
+    for (SoftBodyDistanceConstraint& dc : distanceConstraints)
+    {
+        dc.restLength *= factor;
+    }
+    restArea *= (factor * factor);
+}
+
+bool SoftBody::containsPoint(const Vector2& point, float tolerance) const
+{
+    const float tol = std::max(0.0f, tolerance);
+    for (const SoftBodyParticle& p : particles)
+    {
+        const float r = p.radius + tol;
+        if ((point - p.position).squaredMagnitude() <= r * r)
+        {
+            return true;
+        }
+    }
+
+    for (const SoftBodyDistanceConstraint& dc : distanceConstraints)
+    {
+        if (dc.indexA >= particles.size() || dc.indexB >= particles.size())
+        {
+            continue;
+        }
+        const Vector2& a = particles[dc.indexA].position;
+        const Vector2& b = particles[dc.indexB].position;
+        const Vector2 ab = b - a;
+        const float lenSq = ab.squaredMagnitude();
+        const float t = (lenSq > 1e-8f)
+            ? std::clamp((point - a).dot(ab) / lenSq, 0.0f, 1.0f)
+            : 0.0f;
+        const Vector2 closest = a + ab * t;
+        const float edgeR = std::max(particles[dc.indexA].radius, particles[dc.indexB].radius) + tol;
+        if ((point - closest).squaredMagnitude() <= edgeR * edgeR)
+        {
+            return true;
+        }
+    }
+
+    if (closedShape && boundaryIndices.size() >= 3)
+    {
+        bool inside = false;
+        const std::size_t n = boundaryIndices.size();
+        for (std::size_t i = 0, j = n - 1; i < n; j = i++)
+        {
+            const Vector2& vi = particles[boundaryIndices[i]].position;
+            const Vector2& vj = particles[boundaryIndices[j]].position;
+            const bool crossesY = (vi.y > point.y) != (vj.y > point.y);
+            if (crossesY)
+            {
+                const float xIntersect = vj.x + (point.y - vj.y) * (vi.x - vj.x) / (vi.y - vj.y);
+                if (point.x < xIntersect)
+                {
+                    inside = !inside;
+                }
+            }
+        }
+        if (inside)
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 void SoftBody::setPressure(float newPressure)
 {
     pressure = std::max(newPressure, 0.1f);
