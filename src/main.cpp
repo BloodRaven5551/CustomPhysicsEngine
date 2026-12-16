@@ -1404,6 +1404,7 @@ int main()
             const SDL_Rect canvas = EditorUI::getCanvasRect(
                 renderer.getWindowWidth(),
                 renderer.getWindowHeight(),
+                viewState.leftToolbarCollapsed,
                 viewState.sidebarCollapsed
             );
             const float fitScaleX = (static_cast<float>(canvas.w) * 0.88f) / 18.0f;
@@ -1849,6 +1850,9 @@ int main()
                         syncWindowTitle();
                         break;
                     case SDLK_n:
+                        viewState.sidebarCollapsed = !viewState.sidebarCollapsed;
+                        break;
+                    case SDLK_RIGHT:
                         if (viewState.paused)
                         {
                             world.update(1.0f / 60.0f);
@@ -1858,9 +1862,17 @@ int main()
                         loadPreset(static_cast<ScenePreset>(viewState.activeSceneIndex));
                         break;
                     case SDLK_t:
-                        viewState.ccdEnabled = !viewState.ccdEnabled;
-                        applySolverSettings();
-                        syncWindowTitle();
+                        if ((event.key.keysym.mod & KMOD_SHIFT) != 0)
+                        {
+                            viewState.ccdEnabled = !viewState.ccdEnabled;
+                            applySolverSettings();
+                            syncWindowTitle();
+                            setToast(viewState.ccdEnabled ? "CCD Enabled" : "CCD Disabled");
+                        }
+                        else
+                        {
+                            viewState.leftToolbarCollapsed = !viewState.leftToolbarCollapsed;
+                        }
                         break;
                     case SDLK_f:
                     {
@@ -3127,16 +3139,19 @@ int main()
             if (statusToastTimer > 0.0f && !statusToastText.empty())
             {
                 const int tw = editorUI.getTextRenderer().measureWidth(statusToastText, TextStyle::Header);
-                const SDL_Rect toastRect{ canvasRect.x + 14, canvasRect.y + 12, tw + 22, 28 };
-                SDL_SetRenderDrawColor(renderer.getSDLRenderer(), 20, 26, 36, 225);
+                const int toastY = (viewState.pendingPrefab != PrefabPlacementType::None)
+                    ? (canvasRect.y + 46)
+                    : (canvasRect.y + 12);
+                const SDL_Rect toastRect{ canvasRect.x + (canvasRect.w - tw - 22) / 2, toastY, tw + 22, 28 };
+                SDL_SetRenderDrawColor(renderer.getSDLRenderer(), 26, 26, 26, 235);
                 SDL_RenderFillRect(renderer.getSDLRenderer(), &toastRect);
-                SDL_SetRenderDrawColor(renderer.getSDLRenderer(), 72, 168, 255, 220);
+                SDL_SetRenderDrawColor(renderer.getSDLRenderer(), 71, 114, 179, 230);
                 SDL_RenderDrawRect(renderer.getSDLRenderer(), &toastRect);
                 editorUI.getTextRenderer().drawText(
                     toastRect.x + 11,
                     toastRect.y + 6,
                     statusToastText,
-                    SDL_Color{ 230, 242, 255, 255 },
+                    SDL_Color{ 234, 238, 245, 255 },
                     TextStyle::Header
                 );
             }

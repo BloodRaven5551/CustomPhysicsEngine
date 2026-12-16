@@ -96,20 +96,54 @@ namespace
             return "Spring/Rod: keeps distance (Hz=0 rigid rod, Hz>0 bouncy spring).";
         }
     }
+
+    const char* getScenePresetLabel(int sceneIndex)
+    {
+        switch (sceneIndex)
+        {
+        case 0: return "Blank Arena";
+        case 1: return "F1 Mixed Sandbox";
+        case 2: return "F2 Siege & Demolition";
+        case 3: return "F3 Dominoes & Pendulum";
+        case 4: return "F4 Vehicle & Gears";
+        case 5: return "F5 Fluids, Soft & Conveyors";
+        case 6: return "F6 Rube Goldberg Factory";
+        default: return "Custom Scene";
+        }
+    }
+
+    const char* getActiveToolLabel(WorkbenchTool tool)
+    {
+        switch (tool)
+        {
+        case WorkbenchTool::Drag: return "Drag / Select";
+        case WorkbenchTool::Spawn: return "Spawn";
+        case WorkbenchTool::Launch: return "Launch";
+        case WorkbenchTool::BuildJoint: return "Joint Builder";
+        case WorkbenchTool::Blast: return "Blast Field";
+        case WorkbenchTool::Vortex: return "Vortex Field";
+        case WorkbenchTool::Repel: return "Repel Field";
+        case WorkbenchTool::Measure: return "Measure / Ray";
+        case WorkbenchTool::Inspect: return "Inspect";
+        default: return "Tool";
+        }
+    }
 }
 
 SDL_Rect EditorUI::getCanvasRect(
     int winWidth,
     int winHeight,
-    bool collapsed
+    bool leftCollapsed,
+    bool rightCollapsed
 )
 {
-    const int leftW = collapsed ? 0 : kSidePanelWidth;
+    const int leftW = leftCollapsed ? 0 : kLeftToolbarWidth;
+    const int rightW = rightCollapsed ? 0 : kSidePanelWidth;
     return SDL_Rect{
         leftW,
         kTopBarHeight,
-        std::max(100, winWidth - leftW),
-        std::max(100, winHeight - kTopBarHeight)
+        std::max(100, winWidth - leftW - rightW),
+        std::max(100, winHeight - kTopBarHeight - kBottomBarHeight)
     };
 }
 
@@ -162,7 +196,7 @@ void EditorUI::endFrame()
 
 bool EditorUI::isPointerOverUI(int x, int y) const
 {
-    if (y < kTopBarHeight)
+    if (y < kTopBarHeight || y >= windowHeight - kBottomBarHeight)
     {
         return true;
     }
@@ -170,7 +204,11 @@ bool EditorUI::isPointerOverUI(int x, int y) const
     {
         return true;
     }
-    return !sidebarCollapsed && x < kSidePanelWidth;
+    if (!leftToolbarCollapsed && x < kLeftToolbarWidth)
+    {
+        return true;
+    }
+    return !sidebarCollapsed && x >= windowWidth - kSidePanelWidth;
 }
 
 bool EditorUI::isPointerCaptured() const
@@ -213,25 +251,25 @@ void EditorUI::drawHelpBadge(
 
     SDL_SetRenderDrawColor(
         sdl,
-        hovered ? 46 : 34,
-        hovered ? 124 : 40,
-        hovered ? 246 : 52,
+        hovered ? 71 : 42,
+        hovered ? 114 : 42,
+        hovered ? 179 : 42,
         255
     );
     SDL_RenderFillRect(sdl, &badge);
 
     SDL_SetRenderDrawColor(
         sdl,
-        hovered ? 110 : 62,
-        hovered ? 175 : 72,
-        hovered ? 255 : 90,
+        hovered ? 120 : 68,
+        hovered ? 165 : 68,
+        hovered ? 235 : 68,
         255
     );
     SDL_RenderDrawRect(sdl, &badge);
 
     const SDL_Color qCol = hovered
         ? SDL_Color{ 255, 255, 255, 255 }
-        : SDL_Color{ 148, 162, 184, 255 };
+        : SDL_Color{ 165, 168, 174, 255 };
     textRenderer.drawText(x + 5, y + 1, "?", qCol, TextStyle::Small);
 
     if (hovered)
@@ -250,13 +288,13 @@ void EditorUI::drawSectionLabel(
     const std::string& helpBody
 )
 {
-    textRenderer.drawText(x, y, title, SDL_Color{ 122, 134, 154, 255 }, TextStyle::Small);
+    textRenderer.drawText(x, y, title, SDL_Color{ 148, 152, 160, 255 }, TextStyle::Small);
     if (!helpTitle.empty())
     {
         const int tw = textRenderer.measureWidth(title, TextStyle::Small);
         drawHelpBadge(sdl, x + tw + 6, y, helpTitle, helpBody);
     }
-    SDL_SetRenderDrawColor(sdl, 36, 41, 52, 255);
+    SDL_SetRenderDrawColor(sdl, 56, 56, 56, 255);
     SDL_RenderDrawLine(sdl, x, y + 18, x + w, y + 18);
 }
 
@@ -272,17 +310,19 @@ void EditorUI::drawGuideBox(
 {
     const int h = line2.empty() ? 28 : 42;
     const SDL_Rect box{ x, y, w, h };
-    SDL_SetRenderDrawColor(sdl, 29, 34, 44, 255);
+    SDL_SetRenderDrawColor(sdl, 26, 26, 26, 255);
     SDL_RenderFillRect(sdl, &box);
+    SDL_SetRenderDrawColor(sdl, 48, 48, 48, 255);
+    SDL_RenderDrawRect(sdl, &box);
 
     const SDL_Rect bar{ x, y, 3, h };
     SDL_SetRenderDrawColor(sdl, accent.r, accent.g, accent.b, 255);
     SDL_RenderFillRect(sdl, &bar);
 
-    textRenderer.drawText(x + 9, y + 5, line1, SDL_Color{ 205, 218, 238, 255 }, TextStyle::Small);
+    textRenderer.drawText(x + 9, y + 5, line1, SDL_Color{ 222, 224, 228, 255 }, TextStyle::Small);
     if (!line2.empty())
     {
-        textRenderer.drawText(x + 9, y + 21, line2, SDL_Color{ 152, 166, 188, 255 }, TextStyle::Small);
+        textRenderer.drawText(x + 9, y + 21, line2, SDL_Color{ 162, 166, 174, 255 }, TextStyle::Small);
     }
 }
 
@@ -302,20 +342,29 @@ bool EditorUI::drawPillButton(
     }
     else if (hovered)
     {
-        SDL_SetRenderDrawColor(sdl, 46, 53, 68, 255);
+        SDL_SetRenderDrawColor(sdl, 66, 66, 66, 255);
     }
     else
     {
-        SDL_SetRenderDrawColor(sdl, 34, 39, 50, 255);
+        SDL_SetRenderDrawColor(sdl, 48, 48, 48, 255);
     }
     SDL_RenderFillRect(sdl, &rect);
+
+    SDL_SetRenderDrawColor(
+        sdl,
+        active ? std::min(255, activeFill.r + 35) : (hovered ? 84 : 62),
+        active ? std::min(255, activeFill.g + 35) : (hovered ? 84 : 62),
+        active ? std::min(255, activeFill.b + 35) : (hovered ? 84 : 62),
+        255
+    );
+    SDL_RenderDrawRect(sdl, &rect);
 
     const TextStyle style = compact ? TextStyle::Small : TextStyle::Body;
     const int tw = textRenderer.measureWidth(label, style);
     const int th = textRenderer.getLineHeight(style);
     const SDL_Color textCol = active
-        ? SDL_Color{ 250, 252, 255, 255 }
-        : (hovered ? SDL_Color{ 235, 242, 252, 255 } : SDL_Color{ 186, 198, 216, 255 });
+        ? SDL_Color{ 252, 253, 255, 255 }
+        : (hovered ? SDL_Color{ 242, 244, 248, 255 } : SDL_Color{ 204, 208, 214, 255 });
 
     textRenderer.drawText(
         rect.x + std::max(4, (rect.w - tw) / 2),
@@ -338,30 +387,30 @@ bool EditorUI::drawTabButton(
     const bool hovered = isInside(rect, mouseX, mouseY);
     if (active)
     {
-        SDL_SetRenderDrawColor(sdl, 28, 33, 43, 255);
+        SDL_SetRenderDrawColor(sdl, 38, 38, 38, 255);
     }
     else if (hovered)
     {
-        SDL_SetRenderDrawColor(sdl, 25, 29, 38, 255);
+        SDL_SetRenderDrawColor(sdl, 32, 32, 32, 255);
     }
     else
     {
-        SDL_SetRenderDrawColor(sdl, 21, 24, 31, 255);
+        SDL_SetRenderDrawColor(sdl, 26, 26, 26, 255);
     }
     SDL_RenderFillRect(sdl, &rect);
 
     if (active)
     {
-        const SDL_Rect indicator{ rect.x + 8, rect.y + rect.h - 2, rect.w - 16, 2 };
-        SDL_SetRenderDrawColor(sdl, 46, 124, 246, 255);
+        const SDL_Rect indicator{ rect.x + 6, rect.y + rect.h - 2, rect.w - 12, 2 };
+        SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
         SDL_RenderFillRect(sdl, &indicator);
     }
 
     const int tw = textRenderer.measureWidth(label, TextStyle::Header);
     const int th = textRenderer.getLineHeight(TextStyle::Header);
     const SDL_Color col = active
-        ? SDL_Color{ 242, 246, 255, 255 }
-        : (hovered ? SDL_Color{ 195, 205, 222, 255 } : SDL_Color{ 130, 142, 162, 255 });
+        ? SDL_Color{ 240, 242, 246, 255 }
+        : (hovered ? SDL_Color{ 205, 208, 214, 255 } : SDL_Color{ 142, 146, 154, 255 });
     textRenderer.drawText(
         rect.x + (rect.w - tw) / 2,
         rect.y + (rect.h - th) / 2,
@@ -405,18 +454,18 @@ bool EditorUI::drawSwitchRow(
         x,
         y + (24 - th) / 2,
         label,
-        overRow ? SDL_Color{ 238, 244, 252, 255 } : SDL_Color{ 192, 204, 220, 255 },
+        overRow ? SDL_Color{ 242, 244, 248, 255 } : SDL_Color{ 200, 204, 210, 255 },
         TextStyle::Body
     );
 
     const SDL_Rect track{ swX, swY, swW, swH };
     if (value)
     {
-        SDL_SetRenderDrawColor(sdl, onColor.r, onColor.g, onColor.b, 210);
+        SDL_SetRenderDrawColor(sdl, onColor.r, onColor.g, onColor.b, 215);
     }
     else
     {
-        SDL_SetRenderDrawColor(sdl, 42, 48, 60, 255);
+        SDL_SetRenderDrawColor(sdl, 56, 56, 56, 255);
     }
     SDL_RenderFillRect(sdl, &track);
 
@@ -475,11 +524,11 @@ bool EditorUI::drawSlider(
     }
 
     const SDL_Color lblCol = enabled
-        ? SDL_Color{ 182, 195, 214, 255 }
-        : SDL_Color{ 95, 104, 120, 255 };
+        ? SDL_Color{ 196, 200, 208, 255 }
+        : SDL_Color{ 104, 108, 114, 255 };
     const SDL_Color valCol = enabled
-        ? SDL_Color{ 235, 242, 252, 255 }
-        : SDL_Color{ 95, 104, 120, 255 };
+        ? SDL_Color{ 238, 240, 245, 255 }
+        : SDL_Color{ 104, 108, 114, 255 };
 
     textRenderer.drawText(x, y, label, lblCol, TextStyle::Small);
     if (!helpTitle.empty())
@@ -492,10 +541,10 @@ bool EditorUI::drawSlider(
     const int valW = textRenderer.measureWidth(valStr, TextStyle::Mono);
     textRenderer.drawText(x + w - valW, y, valStr, valCol, TextStyle::Mono);
 
-    // Slim minimalist track + handle
+    // Slim charcoal track + Blender blue fill
     const int trackY = y + 20;
-    const SDL_Rect track{ x, trackY, w, 3 };
-    SDL_SetRenderDrawColor(sdl, 38, 44, 56, 255);
+    const SDL_Rect track{ x, trackY, w, 4 };
+    SDL_SetRenderDrawColor(sdl, 54, 54, 54, 255);
     SDL_RenderFillRect(sdl, &track);
 
     const float denom = std::max(1e-5f, maxVal - minVal);
@@ -503,12 +552,12 @@ bool EditorUI::drawSlider(
     const int fillW = static_cast<int>(std::round(t * static_cast<float>(w)));
     if (fillW > 0)
     {
-        const SDL_Rect fill{ x, trackY, fillW, 3 };
+        const SDL_Rect fill{ x, trackY, fillW, 4 };
         SDL_SetRenderDrawColor(
             sdl,
-            enabled ? 46 : 62,
-            enabled ? 124 : 70,
-            enabled ? 246 : 82,
+            enabled ? 71 : 72,
+            enabled ? 114 : 74,
+            enabled ? 179 : 78,
             255
         );
         SDL_RenderFillRect(sdl, &fill);
@@ -516,14 +565,14 @@ bool EditorUI::drawSlider(
 
     if (enabled)
     {
-        const int thumbX = std::clamp(x + fillW - 5, x, x + w - 10);
+        const int thumbX = std::clamp(x + fillW - 4, x, x + w - 8);
         const bool active = (activeSliderId == widgetId);
-        const SDL_Rect thumb{ thumbX, trackY - 3, 10, 9 };
+        const SDL_Rect thumb{ thumbX, trackY - 3, 8, 10 };
         SDL_SetRenderDrawColor(
             sdl,
-            (active || hovered) ? 255 : 220,
+            (active || hovered) ? 255 : 225,
             (active || hovered) ? 255 : 228,
-            255,
+            234,
             255
         );
         SDL_RenderFillRect(sdl, &thumb);
@@ -558,20 +607,20 @@ void EditorUI::renderTooltipOverlay(SDL_Renderer* sdl) const
     by = std::max(8, by);
 
     const SDL_Rect shadow{ bx + 3, by + 4, kBoxWidth, boxHeight };
-    SDL_SetRenderDrawColor(sdl, 8, 10, 14, 180);
+    SDL_SetRenderDrawColor(sdl, 8, 8, 8, 195);
     SDL_RenderFillRect(sdl, &shadow);
 
     const SDL_Rect box{ bx, by, kBoxWidth, boxHeight };
-    SDL_SetRenderDrawColor(sdl, 32, 38, 50, 250);
+    SDL_SetRenderDrawColor(sdl, 30, 30, 30, 250);
     SDL_RenderFillRect(sdl, &box);
-    SDL_SetRenderDrawColor(sdl, 72, 128, 220, 255);
+    SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
     SDL_RenderDrawRect(sdl, &box);
 
     textRenderer.drawText(
         bx + kPad,
         by + kPad - 2,
         activeTooltip.title,
-        SDL_Color{ 125, 192, 255, 255 },
+        SDL_Color{ 140, 185, 245, 255 },
         TextStyle::Header
     );
 
@@ -1072,7 +1121,7 @@ void EditorUI::renderWorldTab(
     {
         actions.gravityChanged = true;
     }
-    sy += 38;
+    sy += 31;
 
     // 2. Solver
     drawSectionLabel(sdl, sx, sy, sw, "SOLVER & SIMULATION");
@@ -1139,7 +1188,7 @@ void EditorUI::renderWorldTab(
         state.positionIterations = std::clamp(static_cast<int>(std::round(posItersF)), 1, 12);
         actions.solverConfigChanged = true;
     }
-    sy += 36;
+    sy += 30;
 
     if (drawSwitchRow(
             sdl,
@@ -1187,7 +1236,7 @@ void EditorUI::renderWorldTab(
     {
         actions.boundsChanged = true;
     }
-    sy += 32;
+    sy += 26;
 
     // 3. Overlays
     drawSectionLabel(sdl, sx, sy, sw, "DEBUG OVERLAYS");
@@ -1220,7 +1269,7 @@ void EditorUI::renderWorldTab(
         "Casts a continuous laser beam from top-center to your mouse, showing exact hit point and surface normal.",
         SDL_Color{ 225, 85, 85, 255 }
     );
-    sy += 28;
+    sy += 24;
 
     // 4. Fluids & Camera Navigation
     drawSectionLabel(
@@ -1657,17 +1706,17 @@ void EditorUI::renderInspectTab(
     sy += 26;
 
     // Large Dual-Trace Oscilloscope Energy Graph
-    const int graphH = std::min(190, std::max(90, windowHeight - 48 - sy));
-    const int maxBottom = windowHeight - 48;
+    const int maxBottom = windowHeight - kBottomBarHeight - 10;
+    const int graphH = std::min(190, std::max(90, maxBottom - sy));
     if (sy + 90 <= maxBottom)
     {
         const SDL_Rect box{ sx, sy, sw, graphH };
-        SDL_SetRenderDrawColor(sdl, 14, 17, 24, 255);
+        SDL_SetRenderDrawColor(sdl, 22, 22, 22, 255);
         SDL_RenderFillRect(sdl, &box);
-        SDL_SetRenderDrawColor(sdl, 40, 48, 64, 255);
+        SDL_SetRenderDrawColor(sdl, 56, 56, 56, 255);
         SDL_RenderDrawRect(sdl, &box);
 
-        SDL_SetRenderDrawColor(sdl, 28, 34, 46, 255);
+        SDL_SetRenderDrawColor(sdl, 38, 38, 38, 255);
         SDL_RenderDrawLine(sdl, box.x + 2, box.y + box.h / 2, box.x + box.w - 2, box.y + box.h / 2);
 
         float maxEnergy = 1.0f;
@@ -1717,6 +1766,276 @@ void EditorUI::renderInspectTab(
     }
 }
 
+void EditorUI::renderLeftToolDock(
+    SDL_Renderer* sdl,
+    EditorViewState& state,
+    int topY,
+    int height
+)
+{
+    const SDL_Rect dock{ 0, topY, kLeftToolbarWidth, height };
+    SDL_SetRenderDrawColor(sdl, 30, 30, 30, 255);
+    SDL_RenderFillRect(sdl, &dock);
+    SDL_SetRenderDrawColor(sdl, 48, 48, 48, 255);
+    SDL_RenderDrawLine(sdl, kLeftToolbarWidth - 1, topY, kLeftToolbarWidth - 1, topY + height);
+
+    struct ToolSlot
+    {
+        WorkbenchTool tool;
+        const char* badge;
+        const char* title;
+        const char* desc;
+        SDL_Color accent;
+        int syncTab; // -1 keep, 0 Create, 1 Joints, 3 Inspect
+    };
+
+    const SDL_Color blenderBlue{ 71, 114, 179, 255 };
+    const SDL_Color blenderAmber{ 217, 130, 43, 255 };
+    const SDL_Color blenderTeal{ 48, 152, 116, 255 };
+
+    const ToolSlot slots[] = {
+        { WorkbenchTool::Drag,       "SEL", "Select & Drag",     "Click to select bodies; drag dynamic objects with a mouse spring.",               blenderBlue,  -1 },
+        { WorkbenchTool::Inspect,    "INS", "Inspect Tool",      "Click any body or soft body to edit mass, friction, tilt, size, and velocity.", blenderBlue,   3 },
+        { WorkbenchTool::Spawn,      "SPN", "Spawn Shape",       "Left-click open canvas to place the shape configured in Create.",                blenderBlue,   0 },
+        { WorkbenchTool::Launch,     "LCH", "Projectile Launch", "Pull back like a slingshot and release to fire the selected shape.",             blenderAmber,  0 },
+        { WorkbenchTool::BuildJoint, "JNT", "Joint Builder",     "Connect two bodies (or pin to world) with hinges, springs, welds, or sliders.",  blenderBlue,   1 },
+        { WorkbenchTool::Blast,      "BST", "Blast Field",       "Trigger radial impulse waves at the cursor.",                                   blenderAmber,  1 },
+        { WorkbenchTool::Vortex,     "VTX", "Vortex Field",      "Swirl nearby dynamic bodies around the cursor while held.",                      blenderAmber,  1 },
+        { WorkbenchTool::Repel,      "RPL", "Repel Field",       "Push nearby bodies smoothly away from cursor while held.",                       blenderAmber,  1 },
+        { WorkbenchTool::Measure,    "MSR", "Measure / Ray",     "Measure world distance and cast precision raycast laser against surfaces.",        blenderTeal,  -1 }
+    };
+
+    int ty = topY + 10;
+    const int btnW = kLeftToolbarWidth - 10; // 36 px
+    const int btnH = 30;
+    const int btnX = 5;
+
+    for (std::size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); ++i)
+    {
+        if (i == 2 || i == 4 || i == 5 || i == 8)
+        {
+            SDL_SetRenderDrawColor(sdl, 50, 50, 50, 255);
+            SDL_RenderDrawLine(sdl, 8, ty + 2, kLeftToolbarWidth - 9, ty + 2);
+            ty += 8;
+        }
+
+        const ToolSlot& slot = slots[i];
+        const SDL_Rect btn{ btnX, ty, btnW, btnH };
+        const bool active = (state.activeTool == slot.tool);
+        const bool hovered = isInside(btn, mouseX, mouseY);
+
+        if (active)
+        {
+            SDL_SetRenderDrawColor(sdl, slot.accent.r, slot.accent.g, slot.accent.b, 255);
+        }
+        else if (hovered)
+        {
+            SDL_SetRenderDrawColor(sdl, 62, 62, 62, 255);
+        }
+        else
+        {
+            SDL_SetRenderDrawColor(sdl, 42, 42, 42, 255);
+        }
+        SDL_RenderFillRect(sdl, &btn);
+
+        SDL_SetRenderDrawColor(
+            sdl,
+            active ? 220 : (hovered ? 86 : 56),
+            active ? 230 : (hovered ? 86 : 56),
+            active ? 245 : (hovered ? 86 : 56),
+            255
+        );
+        SDL_RenderDrawRect(sdl, &btn);
+
+        if (active)
+        {
+            const SDL_Rect bar{ 1, ty + 4, 3, btnH - 8 };
+            SDL_SetRenderDrawColor(sdl, 240, 244, 250, 255);
+            SDL_RenderFillRect(sdl, &bar);
+        }
+
+        const int tw = textRenderer.measureWidth(slot.badge, TextStyle::Small);
+        const int th = textRenderer.getLineHeight(TextStyle::Small);
+        const SDL_Color col = active
+            ? SDL_Color{ 255, 255, 255, 255 }
+            : (hovered ? SDL_Color{ 238, 240, 245, 255 } : SDL_Color{ 186, 190, 196, 255 });
+        textRenderer.drawText(btn.x + (btn.w - tw) / 2, btn.y + (btn.h - th) / 2, slot.badge, col, TextStyle::Small);
+
+        if (hovered)
+        {
+            queueTooltip(kLeftToolbarWidth + 6, ty, slot.title, slot.desc);
+            if (mouseJustPressed && activeSliderId == 0)
+            {
+                state.activeTool = slot.tool;
+                if (slot.syncTab == 0) state.activeTab = StudioTab::Create;
+                else if (slot.syncTab == 1)
+                {
+                    state.activeTab = StudioTab::Joints;
+                    state.jointsSubMode = (slot.tool == WorkbenchTool::BuildJoint)
+                        ? JointsSubMode::Constraints
+                        : JointsSubMode::ForceFields;
+                }
+                else if (slot.syncTab == 3) state.activeTab = StudioTab::Inspect;
+            }
+        }
+
+        ty += btnH + 4;
+    }
+}
+
+void EditorUI::renderRightOutlinerPreview(
+    SDL_Renderer* sdl,
+    int x,
+    int y,
+    int w,
+    int h,
+    std::size_t bodyCount,
+    std::size_t softBodyCount,
+    const PhysicsWorld::StepStats& stats,
+    RigidBody* selectedBody,
+    SoftBody* selectedSoftBody
+) const
+{
+    const SDL_Rect area{ x, y, w, h };
+    SDL_SetRenderDrawColor(sdl, 28, 28, 28, 255);
+    SDL_RenderFillRect(sdl, &area);
+
+    // Header strip
+    const SDL_Rect hdr{ x, y, w, 24 };
+    SDL_SetRenderDrawColor(sdl, 38, 38, 38, 255);
+    SDL_RenderFillRect(sdl, &hdr);
+    SDL_SetRenderDrawColor(sdl, 52, 52, 52, 255);
+    SDL_RenderDrawLine(sdl, x, y + 23, x + w, y + 23);
+
+    textRenderer.drawText(x + 12, y + 4, "Scene Collection", SDL_Color{ 225, 228, 234, 255 }, TextStyle::Header);
+    const std::string countTag = std::to_string(bodyCount + softBodyCount) + " objs";
+    const int cw = textRenderer.measureWidth(countTag, TextStyle::Small);
+    textRenderer.drawText(x + w - cw - 12, y + 6, countTag, SDL_Color{ 148, 152, 160, 255 }, TextStyle::Small);
+
+    // Structured summary rows (interactive full object list in Step 5)
+    int ry = y + 30;
+    auto drawSummaryRow = [&](SDL_Color swatch, const std::string& label, const std::string& rightTag, bool selected)
+    {
+        const SDL_Rect row{ x + 8, ry, w - 16, 19 };
+        if (selected)
+        {
+            SDL_SetRenderDrawColor(sdl, 48, 72, 108, 175);
+            SDL_RenderFillRect(sdl, &row);
+        }
+        const SDL_Rect dot{ x + 14, ry + 5, 8, 8 };
+        SDL_SetRenderDrawColor(sdl, swatch.r, swatch.g, swatch.b, 255);
+        SDL_RenderFillRect(sdl, &dot);
+        textRenderer.drawText(x + 28, ry + 2, label, SDL_Color{ 205, 208, 214, 255 }, TextStyle::Small);
+        const int rw = textRenderer.measureWidth(rightTag, TextStyle::Small);
+        textRenderer.drawText(x + w - rw - 14, ry + 2, rightTag, SDL_Color{ 152, 156, 164, 255 }, TextStyle::Small);
+        ry += 20;
+    };
+
+    const std::string selRigidTag = (selectedBody != nullptr)
+        ? ("Selected: " + getColliderName(selectedBody->getColliderType()))
+        : (std::to_string(stats.sleepingBodyCount) + " sleeping");
+    drawSummaryRow(
+        SDL_Color{ 71, 114, 179, 255 },
+        "RigidBodies (" + std::to_string(bodyCount) + ")",
+        selRigidTag,
+        selectedBody != nullptr
+    );
+
+    const std::string selSoftTag = (selectedSoftBody != nullptr)
+        ? "Selected"
+        : (std::to_string(stats.activeContactCount) + " contacts");
+    drawSummaryRow(
+        SDL_Color{ 48, 152, 116, 255 },
+        "SoftBodies (" + std::to_string(softBodyCount) + ")",
+        selSoftTag,
+        selectedSoftBody != nullptr
+    );
+
+    drawSummaryRow(
+        SDL_Color{ 217, 130, 43, 255 },
+        "Solver & Contacts",
+        std::to_string(stats.broadPhasePairCount) + " broad pairs",
+        false
+    );
+}
+
+void EditorUI::renderViewportHudOverlay(
+    SDL_Renderer* sdl,
+    const SDL_Rect& canvas,
+    const EditorViewState& state,
+    std::size_t bodyCount,
+    std::size_t softBodyCount,
+    RigidBody* selectedBody,
+    SoftBody* selectedSoftBody
+) const
+{
+    if (canvas.w < 240 || canvas.h < 120)
+    {
+        return;
+    }
+
+    const int hx = canvas.x + 14;
+    const int hy = canvas.y + 10;
+
+    std::string statusLine = getScenePresetLabel(state.activeSceneIndex);
+    if (state.paused)
+    {
+        statusLine += "  [PAUSED]";
+    }
+    else if (state.timeScale < 0.99f)
+    {
+        statusLine += "  [" + fmtFloat(state.timeScale, 2) + "x]";
+    }
+    textRenderer.drawText(hx, hy, statusLine, SDL_Color{ 230, 232, 236, 225 }, TextStyle::Header);
+
+    std::string subLine =
+        "(1) " + std::string(getActiveToolLabel(state.activeTool)) +
+        "  |  Objects: " + std::to_string(bodyCount + softBodyCount) +
+        "  |  CCD: " + std::string(state.ccdEnabled ? "On" : "Off");
+    if (selectedBody != nullptr)
+    {
+        subLine += "  |  Sel: " + getColliderName(selectedBody->getColliderType());
+    }
+    else if (selectedSoftBody != nullptr)
+    {
+        subLine += "  |  Sel: SoftBody";
+    }
+    textRenderer.drawText(hx, hy + 19, subLine, SDL_Color{ 168, 174, 184, 210 }, TextStyle::Small);
+}
+
+void EditorUI::renderBottomStatusBar(
+    SDL_Renderer* sdl,
+    const EditorViewState& state,
+    const PhysicsWorld::StepStats& stats,
+    float linearKE,
+    float angularKE,
+    std::size_t bodyCount,
+    std::size_t softBodyCount,
+    float fps
+) const
+{
+    const int barY = windowHeight - kBottomBarHeight;
+    const SDL_Rect bar{ 0, barY, windowWidth, kBottomBarHeight };
+    SDL_SetRenderDrawColor(sdl, 24, 24, 24, 255);
+    SDL_RenderFillRect(sdl, &bar);
+    SDL_SetRenderDrawColor(sdl, 48, 48, 48, 255);
+    SDL_RenderDrawLine(sdl, 0, barY, windowWidth, barY);
+
+    const std::string hints =
+        "LMB Drag/Act  |  RMB Spawn  |  MMB Pan  |  Wheel Zoom  |  Q/E Tilt  |  [/] Scale  |  T Tools  |  N Dock";
+    textRenderer.drawText(10, barY + 5, hints, SDL_Color{ 148, 152, 160, 255 }, TextStyle::Small);
+
+    const std::string metrics =
+        "KE " + fmtFloat(linearKE + angularKE, 1) + "J  |  " +
+        std::to_string(bodyCount) + "B" +
+        (softBodyCount > 0 ? ("+" + std::to_string(softBodyCount) + "S") : "") +
+        "  |  " + std::to_string(stats.activeContactCount) + "C  |  " +
+        fmtFloat(state.cameraZoom * 100.0f, 0) + "%  |  " +
+        fmtFloat(fps, 0) + " FPS";
+    const int mw = textRenderer.measureWidth(metrics, TextStyle::Mono);
+    textRenderer.drawText(windowWidth - mw - 10, barY + 5, metrics, SDL_Color{ 178, 184, 194, 255 }, TextStyle::Mono);
+}
+
 EditorActions EditorUI::render(
     SDL_Renderer* sdl,
     int winWidth,
@@ -1738,37 +2057,38 @@ EditorActions EditorUI::render(
 {
     windowWidth = std::max(800, winWidth);
     windowHeight = std::max(600, winHeight);
+    leftToolbarCollapsed = state.leftToolbarCollapsed;
     sidebarCollapsed = state.sidebarCollapsed;
     activeTooltip = PendingTooltip{};
     replayBarRect = SDL_Rect{ 0, 0, 0, 0 };
 
     EditorActions actions;
-    const SDL_Color blue{ 46, 124, 246, 255 };
-    const SDL_Color green{ 26, 168, 120, 255 };
-    const SDL_Color amber{ 218, 138, 32, 255 };
+    const SDL_Color blue{ 71, 114, 179, 255 };
+    const SDL_Color green{ 48, 152, 116, 255 };
+    const SDL_Color amber{ 217, 130, 43, 255 };
 
     // ---------------------------------------------------------------------
-    // 1. MINIMAL TOP TOOLBAR (y = 0 .. kTopBarHeight)
+    // 1. TOP HEADER BAR (y = 0 .. kTopBarHeight)
     // ---------------------------------------------------------------------
     const SDL_Rect topBar{ 0, 0, windowWidth, kTopBarHeight };
-    SDL_SetRenderDrawColor(sdl, 21, 24, 31, 255);
+    SDL_SetRenderDrawColor(sdl, 24, 24, 24, 255);
     SDL_RenderFillRect(sdl, &topBar);
-    SDL_SetRenderDrawColor(sdl, 38, 43, 55, 255);
+    SDL_SetRenderDrawColor(sdl, 48, 48, 48, 255);
     SDL_RenderDrawLine(sdl, 0, kTopBarHeight - 1, windowWidth, kTopBarHeight - 1);
 
-    int x = 10;
-    const int topY = 8;
+    int x = 8;
+    const int topY = 6;
     const int topH = 26;
 
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 26, topH }, state.sidebarCollapsed ? ">" : "<", false, blue, true))
+    if (drawPillButton(sdl, SDL_Rect{ x, topY, 26, topH }, "T", !state.leftToolbarCollapsed, blue, true))
     {
-        state.sidebarCollapsed = !state.sidebarCollapsed;
-        sidebarCollapsed = state.sidebarCollapsed;
+        state.leftToolbarCollapsed = !state.leftToolbarCollapsed;
+        leftToolbarCollapsed = state.leftToolbarCollapsed;
     }
     x += 34;
 
-    textRenderer.drawText(x, 12, "Physics Studio", SDL_Color{ 234, 240, 250, 255 }, TextStyle::Header);
-    x += textRenderer.measureWidth("Physics Studio", TextStyle::Header) + 16;
+    textRenderer.drawText(x, 10, "Physics Studio", SDL_Color{ 232, 234, 238, 255 }, TextStyle::Header);
+    x += textRenderer.measureWidth("Physics Studio", TextStyle::Header) + 14;
 
     struct SceneItem
     {
@@ -1777,13 +2097,13 @@ EditorActions EditorUI::render(
         int width;
     };
     const SceneItem scenes[] = {
-        { 0, "Blank", 52 },
-        { 1, "F1", 30 },
-        { 2, "F2", 30 },
-        { 3, "F3", 30 },
-        { 4, "F4", 30 },
-        { 5, "F5", 30 },
-        { 6, "F6", 30 }
+        { 0, "Blank", 50 },
+        { 1, "F1", 28 },
+        { 2, "F2", 28 },
+        { 3, "F3", 28 },
+        { 4, "F4", 28 },
+        { 5, "F5", 28 },
+        { 6, "F6", 28 }
     };
     for (const SceneItem& item : scenes)
     {
@@ -1794,64 +2114,64 @@ EditorActions EditorUI::render(
         x += item.width + 3;
     }
 
+    x += 8;
+    SDL_SetRenderDrawColor(sdl, 54, 54, 54, 255);
+    SDL_RenderDrawLine(sdl, x, 8, x, kTopBarHeight - 8);
     x += 10;
-    SDL_SetRenderDrawColor(sdl, 42, 48, 62, 255);
-    SDL_RenderDrawLine(sdl, x, 9, x, kTopBarHeight - 9);
-    x += 12;
 
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 58, topH }, state.paused ? "Play" : "Pause", true, state.paused ? green : amber, true))
+    if (drawPillButton(sdl, SDL_Rect{ x, topY, 56, topH }, state.paused ? "Play" : "Pause", true, state.paused ? green : amber, true))
     {
         actions.togglePause = true;
     }
-    x += 62;
+    x += 60;
 
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 48, topH }, "Step", false, blue, true))
+    if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "Step", false, blue, true))
     {
         actions.stepFrame = true;
     }
-    x += 52;
+    x += 50;
 
     const bool slowMo = (state.timeScale < 0.99f);
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 52, topH }, slowMo ? "0.25x" : "1.0x", slowMo, amber, true))
+    if (drawPillButton(sdl, SDL_Rect{ x, topY, 48, topH }, slowMo ? "0.25x" : "1.0x", slowMo, amber, true))
     {
         state.timeScale = slowMo ? 1.0f : 0.25f;
     }
-    x += 56;
+    x += 52;
 
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 50, topH }, "Reset", false, blue, true))
+    if (drawPillButton(sdl, SDL_Rect{ x, topY, 48, topH }, "Reset", false, blue, true))
     {
         actions.resetScene = true;
     }
-    x += 54;
+    x += 52;
 
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 48, topH }, "Clear", false, SDL_Color{ 210, 75, 75, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "Clear", false, SDL_Color{ 192, 68, 68, 255 }, true))
     {
         actions.clearScene = true;
     }
-    x += 58;
+    x += 54;
 
-    SDL_SetRenderDrawColor(sdl, 42, 48, 62, 255);
-    SDL_RenderDrawLine(sdl, x, 9, x, kTopBarHeight - 9);
-    x += 12;
+    SDL_SetRenderDrawColor(sdl, 54, 54, 54, 255);
+    SDL_RenderDrawLine(sdl, x, 8, x, kTopBarHeight - 8);
+    x += 10;
 
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "Grid", state.showGrid, blue, true))
+    if (drawPillButton(sdl, SDL_Rect{ x, topY, 44, topH }, "Grid", state.showGrid, blue, true))
     {
         state.showGrid = !state.showGrid;
     }
-    x += 50;
+    x += 48;
 
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 64, topH }, "Contacts", state.drawContacts, green, true))
+    if (drawPillButton(sdl, SDL_Rect{ x, topY, 62, topH }, "Contacts", state.drawContacts, green, true))
     {
         state.drawContacts = !state.drawContacts;
     }
-    x += 68;
+    x += 66;
 
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "CCD", state.ccdEnabled, green, true))
+    if (drawPillButton(sdl, SDL_Rect{ x, topY, 44, topH }, "CCD", state.ccdEnabled, green, true))
     {
         state.ccdEnabled = !state.ccdEnabled;
         actions.solverConfigChanged = true;
     }
-    x += 48;
+    x += 46;
     drawHelpBadge(
         sdl,
         x,
@@ -1861,64 +2181,61 @@ EditorActions EditorUI::render(
     );
     x += 22;
 
-    // Right side: Fullscreen toggle + FPS counter
-    const std::string fpsTag = fmtFloat(fps, 0) + " FPS";
-    const int fpsW = textRenderer.measureWidth(fpsTag, TextStyle::Mono);
-    const int fullBtnW = 78;
-    const int rightEdge = windowWidth - 12;
+    // Right side of Top Bar: [N] Dock toggle + Fullscreen + Snap/Save/Load/Rec group
+    const int fullBtnW = 74;
+    const int dockBtnW = 28;
+    const int rightEdge = windowWidth - 8;
+    const int dockBtnX = rightEdge - dockBtnW;
+    const int fullBtnX = dockBtnX - 6 - fullBtnW;
 
-    textRenderer.drawText(
-        rightEdge - fpsW,
-        14,
-        fpsTag,
-        SDL_Color{ 138, 152, 174, 255 },
-        TextStyle::Mono
-    );
-
-    const int fullBtnX = rightEdge - fpsW - 12 - fullBtnW;
+    if (drawPillButton(sdl, SDL_Rect{ dockBtnX, topY, dockBtnW, topH }, "N", !state.sidebarCollapsed, blue, true))
+    {
+        state.sidebarCollapsed = !state.sidebarCollapsed;
+        sidebarCollapsed = state.sidebarCollapsed;
+    }
 
     // Scene Snapshot / Rewind + JSON Save / Load toolbar group (drawn if top bar fits)
     if (x + 228 < fullBtnX)
     {
-        SDL_SetRenderDrawColor(sdl, 42, 48, 62, 255);
-        SDL_RenderDrawLine(sdl, x, 9, x, kTopBarHeight - 9);
+        SDL_SetRenderDrawColor(sdl, 54, 54, 54, 255);
+        SDL_RenderDrawLine(sdl, x, 8, x, kTopBarHeight - 8);
         x += 10;
 
-        if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "Snap", false, blue, true))
+        if (drawPillButton(sdl, SDL_Rect{ x, topY, 44, topH }, "Snap", false, blue, true))
         {
             actions.captureSnapshot = true;
         }
-        x += 50;
-        if (drawPillButton(sdl, SDL_Rect{ x, topY, 56, topH }, "Rewind", state.hasSnapshot, state.hasSnapshot ? amber : blue, true))
+        x += 48;
+        if (drawPillButton(sdl, SDL_Rect{ x, topY, 54, topH }, "Rewind", state.hasSnapshot, state.hasSnapshot ? amber : blue, true))
         {
             actions.restoreSnapshot = true;
         }
-        x += 62;
-        if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "Save", false, green, true))
+        x += 58;
+        if (drawPillButton(sdl, SDL_Rect{ x, topY, 44, topH }, "Save", false, green, true))
         {
             actions.saveSceneFile = true;
         }
-        x += 50;
-        if (drawPillButton(sdl, SDL_Rect{ x, topY, 46, topH }, "Load", false, blue, true))
+        x += 48;
+        if (drawPillButton(sdl, SDL_Rect{ x, topY, 44, topH }, "Load", false, blue, true))
         {
             actions.loadSceneFile = true;
         }
-        x += 50;
+        x += 48;
 
         if (x + 48 < fullBtnX)
         {
             if (drawPillButton(
                     sdl,
-                    SDL_Rect{ x, topY, 44, topH },
+                    SDL_Rect{ x, topY, 42, topH },
                     state.isRecordingReplay ? "Stop" : "Rec",
                     state.isRecordingReplay,
-                    SDL_Color{ 225, 65, 75, 255 },
+                    SDL_Color{ 205, 65, 72, 255 },
                     true
                 ))
             {
                 actions.toggleRecord = true;
             }
-            x += 48;
+            x += 46;
         }
     }
 
@@ -1930,33 +2247,63 @@ EditorActions EditorUI::render(
         }
     }
 
+    const int workspaceHeight = windowHeight - kTopBarHeight - kBottomBarHeight;
+
     // ---------------------------------------------------------------------
-    // 2. COLLAPSIBLE LEFT WORKBENCH SIDEBAR
+    // 2. LEFT VERTICAL TOOL STRIP (x = 0 .. kLeftToolbarWidth)
+    // ---------------------------------------------------------------------
+    if (!state.leftToolbarCollapsed)
+    {
+        renderLeftToolDock(sdl, state, kTopBarHeight, workspaceHeight);
+    }
+
+    // ---------------------------------------------------------------------
+    // 3. RIGHT DOCK: OUTLINER + TABBED PROPERTIES
     // ---------------------------------------------------------------------
     if (!state.sidebarCollapsed)
     {
+        const int dockX = windowWidth - kSidePanelWidth;
         const SDL_Rect sidePanel{
-            0,
+            dockX,
             kTopBarHeight,
             kSidePanelWidth,
-            windowHeight - kTopBarHeight
+            workspaceHeight
         };
-        SDL_SetRenderDrawColor(sdl, 23, 26, 34, 255);
+        SDL_SetRenderDrawColor(sdl, 34, 34, 34, 255);
         SDL_RenderFillRect(sdl, &sidePanel);
-        SDL_SetRenderDrawColor(sdl, 38, 43, 55, 255);
-        SDL_RenderDrawLine(sdl, kSidePanelWidth - 1, kTopBarHeight, kSidePanelWidth - 1, windowHeight);
+        SDL_SetRenderDrawColor(sdl, 50, 50, 50, 255);
+        SDL_RenderDrawLine(sdl, dockX, kTopBarHeight, dockX, kTopBarHeight + workspaceHeight);
 
-        const int tabY = kTopBarHeight;
-        const int tabH = 34;
-        const int tabW = kSidePanelWidth / 4; // 76 px
-        if (drawTabButton(sdl, SDL_Rect{ 0, tabY, tabW, tabH }, "Create", state.activeTab == StudioTab::Create)) state.activeTab = StudioTab::Create;
-        if (drawTabButton(sdl, SDL_Rect{ tabW, tabY, tabW, tabH }, "Joints", state.activeTab == StudioTab::Joints)) state.activeTab = StudioTab::Joints;
-        if (drawTabButton(sdl, SDL_Rect{ tabW * 2, tabY, tabW, tabH }, "World", state.activeTab == StudioTab::World)) state.activeTab = StudioTab::World;
-        if (drawTabButton(sdl, SDL_Rect{ tabW * 3, tabY, tabW, tabH }, "Inspect", state.activeTab == StudioTab::Inspect)) state.activeTab = StudioTab::Inspect;
+        renderRightOutlinerPreview(
+            sdl,
+            dockX + 1,
+            kTopBarHeight,
+            kSidePanelWidth - 1,
+            kOutlinerHeight,
+            bodyCount,
+            softBodyCount,
+            stats,
+            selectedBody,
+            selectedSoftBody
+        );
 
-        const int sx = 14;
-        const int sy = kTopBarHeight + tabH + 12;
-        const int sw = kSidePanelWidth - 28; // 276 px
+        // Panel splitter bar
+        const int splitY = kTopBarHeight + kOutlinerHeight;
+        const SDL_Rect splitter{ dockX + 1, splitY, kSidePanelWidth - 1, 4 };
+        SDL_SetRenderDrawColor(sdl, 22, 22, 22, 255);
+        SDL_RenderFillRect(sdl, &splitter);
+
+        const int tabY = splitY + 4;
+        const int tabH = 30;
+        const int tabW = (kSidePanelWidth - 1) / 4;
+        if (drawTabButton(sdl, SDL_Rect{ dockX + 1, tabY, tabW, tabH }, "Create", state.activeTab == StudioTab::Create)) state.activeTab = StudioTab::Create;
+        if (drawTabButton(sdl, SDL_Rect{ dockX + 1 + tabW, tabY, tabW, tabH }, "Joints", state.activeTab == StudioTab::Joints)) state.activeTab = StudioTab::Joints;
+        if (drawTabButton(sdl, SDL_Rect{ dockX + 1 + tabW * 2, tabY, tabW, tabH }, "World", state.activeTab == StudioTab::World)) state.activeTab = StudioTab::World;
+        if (drawTabButton(sdl, SDL_Rect{ dockX + 1 + tabW * 3, tabY, (kSidePanelWidth - 1) - tabW * 3, tabH }, "Inspect", state.activeTab == StudioTab::Inspect)) state.activeTab = StudioTab::Inspect;
+
+        const int sx = dockX + 14;
+        const int sy = tabY + tabH + 10;
+        const int sw = kSidePanelWidth - 28;
 
         switch (state.activeTab)
         {
@@ -1988,45 +2335,30 @@ EditorActions EditorUI::render(
             renderCreateTab(sdl, state, actions, sx, sy, sw);
             break;
         }
-
-        // Minimal pinned status strip
-        const int footerH = 42;
-        const int footerY = windowHeight - footerH;
-        const SDL_Rect footerRect{ 0, footerY, kSidePanelWidth - 1, footerH };
-        SDL_SetRenderDrawColor(sdl, 19, 22, 29, 255);
-        SDL_RenderFillRect(sdl, &footerRect);
-        SDL_SetRenderDrawColor(sdl, 38, 43, 55, 255);
-        SDL_RenderDrawLine(sdl, 0, footerY, kSidePanelWidth - 1, footerY);
-
-        const std::string statsLine =
-            "KE " + fmtFloat(linearKE + angularKE, 1) + "J | " +
-            std::to_string(bodyCount) + "B" +
-            (softBodyCount > 0 ? ("+" + std::to_string(softBodyCount) + "S") : "") +
-            " | " + std::to_string(stats.activeContactCount) + "C | " +
-            fmtFloat(state.cameraZoom * 100.0f, 0) + "%";
-        textRenderer.drawText(14, footerY + 13, statsLine, SDL_Color{ 148, 166, 190, 255 }, TextStyle::Mono);
     }
 
     // ---------------------------------------------------------------------
-    // 3. FLOATING CANVAS REPLAY TRANSPORT & TIMELINE SCRUBBER
+    // 4. VIEWPORT CORNER HUD & FLOATING REPLAY TRANSPORT
     // ---------------------------------------------------------------------
+    const SDL_Rect canvas = getCanvasRect(windowWidth, windowHeight, state.leftToolbarCollapsed, state.sidebarCollapsed);
+    renderViewportHudOverlay(sdl, canvas, state, bodyCount, softBodyCount, selectedBody, selectedSoftBody);
+
     if (state.isRecordingReplay || state.replayFrameCount > 1)
     {
-        const SDL_Rect canvas = getCanvasRect(windowWidth, windowHeight, state.sidebarCollapsed);
         const int barW = std::min(canvas.w - 32, 620);
         const int barH = 34;
         const int barX = canvas.x + (canvas.w - barW) / 2;
-        const int barY = windowHeight - barH - 12;
+        const int barY = windowHeight - kBottomBarHeight - barH - 10;
         replayBarRect = SDL_Rect{ barX, barY, barW, barH };
 
-        SDL_SetRenderDrawColor(sdl, 20, 24, 33, 236);
+        SDL_SetRenderDrawColor(sdl, 26, 26, 26, 240);
         SDL_RenderFillRect(sdl, &replayBarRect);
-        SDL_SetRenderDrawColor(sdl, state.isRecordingReplay ? 225 : 64, state.isRecordingReplay ? 75 : 112, state.isRecordingReplay ? 85 : 196, 245);
+        SDL_SetRenderDrawColor(sdl, state.isRecordingReplay ? 205 : 71, state.isRecordingReplay ? 65 : 114, state.isRecordingReplay ? 72 : 179, 245);
         SDL_RenderDrawRect(sdl, &replayBarRect);
 
         int rx = barX + 8;
         const int ry = barY + 5;
-        const SDL_Color crimson{ 225, 65, 75, 255 };
+        const SDL_Color crimson{ 205, 65, 72, 255 };
         if (drawPillButton(sdl, SDL_Rect{ rx, ry, 54, 24 }, state.isRecordingReplay ? "Stop" : "Rec", state.isRecordingReplay, crimson, true))
         {
             actions.toggleRecord = true;
@@ -2060,7 +2392,7 @@ EditorActions EditorUI::render(
             const SDL_Rect trackRect{ trackX, barY + 14, trackW, 6 };
             const SDL_Rect scrubHit{ trackX - 4, barY + 4, trackW + 8, 26 };
 
-            SDL_SetRenderDrawColor(sdl, 40, 48, 64, 255);
+            SDL_SetRenderDrawColor(sdl, 52, 52, 52, 255);
             SDL_RenderFillRect(sdl, &trackRect);
 
             const std::size_t maxIdx = state.replayFrameCount - 1;
@@ -2069,11 +2401,11 @@ EditorActions EditorUI::render(
                 : 0.0f;
             const int fillW = static_cast<int>(norm * static_cast<float>(trackW));
             const SDL_Rect fillRect{ trackX, barY + 14, fillW, 6 };
-            SDL_SetRenderDrawColor(sdl, 72, 168, 255, 240);
+            SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
             SDL_RenderFillRect(sdl, &fillRect);
 
             const SDL_Rect thumb{ std::clamp(trackX + fillW - 5, trackX, trackX + trackW - 10), barY + 10, 10, 14 };
-            SDL_SetRenderDrawColor(sdl, 235, 245, 255, 255);
+            SDL_SetRenderDrawColor(sdl, 235, 240, 248, 255);
             SDL_RenderFillRect(sdl, &thumb);
 
             if (mouseJustPressed && activeSliderId == 0 && isInside(scrubHit, mouseX, mouseY))
@@ -2092,7 +2424,7 @@ EditorActions EditorUI::render(
             }
 
             const int tagX = trackX + trackW + 10;
-            textRenderer.drawText(tagX, barY + 10, timeTag, SDL_Color{ 185, 204, 228, 255 }, TextStyle::Mono);
+            textRenderer.drawText(tagX, barY + 10, timeTag, SDL_Color{ 195, 200, 208, 255 }, TextStyle::Mono);
 
             if (drawPillButton(sdl, SDL_Rect{ barX + barW - exitW - 8, ry, exitW, 24 }, "Exit", false, crimson, true))
             {
@@ -2101,7 +2433,10 @@ EditorActions EditorUI::render(
         }
     }
 
-    // Draw floating tooltip popover cleanly on top of everything
+    // ---------------------------------------------------------------------
+    // 5. BOTTOM STATUS & KEYMAP BAR + FLOATING TOOLTIPS
+    // ---------------------------------------------------------------------
+    renderBottomStatusBar(sdl, state, stats, linearKE, angularKE, bodyCount, softBodyCount, fps);
     renderTooltipOverlay(sdl);
 
     return actions;
@@ -2121,7 +2456,7 @@ void EditorUI::drawEmptyCanvasHint(
         textRenderer.drawText(cx - w / 2, y, msg, col, st);
     };
 
-    drawCentered(cy, "Empty Sandbox Arena", SDL_Color{ 130, 178, 232, 180 }, TextStyle::Header);
-    drawCentered(cy + 24, "Left Panel: Drag, Spawn, Launch (with arc), or Build Joints", SDL_Color{ 140, 154, 176, 165 }, TextStyle::Body);
-    drawCentered(cy + 46, "Hover any (?) icon to learn what physics settings mean", SDL_Color{ 120, 136, 160, 155 }, TextStyle::Small);
+    drawCentered(cy, "Empty Sandbox Arena", SDL_Color{ 170, 195, 232, 185 }, TextStyle::Header);
+    drawCentered(cy + 24, "Left Strip: Pick a Tool  |  Right Dock: Create Shapes, Prefabs & Properties", SDL_Color{ 152, 158, 166, 175 }, TextStyle::Body);
+    drawCentered(cy + 46, "Press T / N to toggle panels, or hover (?) icons for tooltips", SDL_Color{ 130, 136, 144, 165 }, TextStyle::Small);
 }

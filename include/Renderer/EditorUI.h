@@ -115,6 +115,7 @@ struct EditorViewState
     WorkbenchTool activeTool = WorkbenchTool::Drag;
     PrefabPlacementType pendingPrefab = PrefabPlacementType::None;
 
+    bool leftToolbarCollapsed = false;
     bool sidebarCollapsed = false;
     bool advancedSpawnOpen = false;
 
@@ -233,10 +234,13 @@ struct EditorActions
 class EditorUI
 {
 public:
-    static constexpr int kDefaultWindowWidth = 1360;
-    static constexpr int kDefaultWindowHeight = 800;
-    static constexpr int kTopBarHeight = 42;
-    static constexpr int kSidePanelWidth = 304;
+    static constexpr int kDefaultWindowWidth = 1400;
+    static constexpr int kDefaultWindowHeight = 860;
+    static constexpr int kTopBarHeight = 38;
+    static constexpr int kLeftToolbarWidth = 46;
+    static constexpr int kSidePanelWidth = 308;
+    static constexpr int kBottomBarHeight = 24;
+    static constexpr int kOutlinerHeight = 96;
 
 private:
     struct PendingTooltip
@@ -252,6 +256,7 @@ private:
 
     int windowWidth = kDefaultWindowWidth;
     int windowHeight = kDefaultWindowHeight;
+    bool leftToolbarCollapsed = false;
     bool sidebarCollapsed = false;
 
     int mouseX = 0;
@@ -392,11 +397,53 @@ private:
         int sw
     );
 
+    void renderLeftToolDock(
+        SDL_Renderer* sdl,
+        EditorViewState& state,
+        int topY,
+        int height
+    );
+
+    void renderRightOutlinerPreview(
+        SDL_Renderer* sdl,
+        int x,
+        int y,
+        int w,
+        int h,
+        std::size_t bodyCount,
+        std::size_t softBodyCount,
+        const PhysicsWorld::StepStats& stats,
+        RigidBody* selectedBody,
+        SoftBody* selectedSoftBody
+    ) const;
+
+    void renderViewportHudOverlay(
+        SDL_Renderer* sdl,
+        const SDL_Rect& canvas,
+        const EditorViewState& state,
+        std::size_t bodyCount,
+        std::size_t softBodyCount,
+        RigidBody* selectedBody,
+        SoftBody* selectedSoftBody
+    ) const;
+
+    void renderBottomStatusBar(
+        SDL_Renderer* sdl,
+        const EditorViewState& state,
+        const PhysicsWorld::StepStats& stats,
+        float linearKE,
+        float angularKE,
+        std::size_t bodyCount,
+        std::size_t softBodyCount,
+        float fps
+    ) const;
+
 public:
     static SDL_Rect getCanvasRect(
         int winWidth,
         int winHeight,
-        bool sidebarCollapsed
+        bool leftToolbarCollapsed,
+        bool rightSidebarCollapsed
     );
 
     void init(SDL_Renderer* sdl);
