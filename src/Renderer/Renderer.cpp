@@ -22,6 +22,61 @@ namespace
             color.a
         };
     }
+
+    bool isSyntheticGroundAnchor(const RigidBody* body)
+    {
+        return body == nullptr ||
+               (body->getInverseMass() == 0.0f &&
+                body->getColliderType() == ColliderType::Circle &&
+                body->getCollider().getRadius() <= 0.06f &&
+                body->getPosition().squaredMagnitude() <= 1e-6f);
+    }
+
+    void drawThickScreenLine(
+        SDL_Renderer* sdl,
+        const Vector2& sA,
+        const Vector2& sB,
+        int thicknessPx,
+        SDL_Color color
+    )
+    {
+        SDL_SetRenderDrawColor(sdl, color.r, color.g, color.b, color.a);
+        const Vector2 delta = sB - sA;
+        const float len = delta.magnitude();
+        if (len <= 1e-3f || thicknessPx <= 1)
+        {
+            SDL_RenderDrawLine(
+                sdl,
+                static_cast<int>(sA.x),
+                static_cast<int>(sA.y),
+                static_cast<int>(sB.x),
+                static_cast<int>(sB.y)
+            );
+            return;
+        }
+        const Vector2 perp(-delta.y / len, delta.x / len);
+        const int half = thicknessPx / 2;
+        for (int offset = -half; offset <= half; ++offset)
+        {
+            const float o = static_cast<float>(offset);
+            SDL_RenderDrawLine(
+                sdl,
+                static_cast<int>(std::lround(sA.x + perp.x * o)),
+                static_cast<int>(std::lround(sA.y + perp.y * o)),
+                static_cast<int>(std::lround(sB.x + perp.x * o)),
+                static_cast<int>(std::lround(sB.y + perp.y * o))
+            );
+        }
+    }
+
+    void drawGroundAnchorCross(SDL_Renderer* sdl, const Vector2& screenPt, SDL_Color color)
+    {
+        const int cx = static_cast<int>(screenPt.x);
+        const int cy = static_cast<int>(screenPt.y);
+        SDL_SetRenderDrawColor(sdl, color.r, color.g, color.b, color.a);
+        SDL_RenderDrawLine(sdl, cx - 7, cy - 7, cx + 7, cy + 7);
+        SDL_RenderDrawLine(sdl, cx - 7, cy + 7, cx + 7, cy - 7);
+    }
 }
 
 Renderer::Renderer(
@@ -809,14 +864,7 @@ void Renderer::drawDistanceJoint(const DistanceJoint& joint) const
     {
         const Vector2 sA = worldToScreen(a);
         const Vector2 sB = worldToScreen(b);
-        SDL_SetRenderDrawColor(sdlRenderer, 190, 210, 230, 255);
-        SDL_RenderDrawLine(
-            sdlRenderer,
-            static_cast<int>(sA.x),
-            static_cast<int>(sA.y),
-            static_cast<int>(sB.x),
-            static_cast<int>(sB.y)
-        );
+        drawThickScreenLine(sdlRenderer, sA, sB, 3, SDL_Color{ 185, 210, 235, 255 });
     }
 
     drawFilledCircle(a, 0.07f, SDL_Color{ 255, 215, 100, 255 });
@@ -830,11 +878,42 @@ void Renderer::drawRevoluteJoint(const RevoluteJoint& joint) const
         return;
     }
 
+    const Vector2 anchorA = joint.getWorldAnchorA();
+    const Vector2 anchorB = joint.getWorldAnchorB();
+    const RigidBody* bodyA = joint.getBodyA();
+    const RigidBody* bodyB = joint.getBodyB();
+
+    const SDL_Color armColor{ 235, 175, 85, 215 };
+    if (!isSyntheticGroundAnchor(bodyA))
+    {
+        const Vector2 posA = bodyA->getPosition();
+        if ((posA - anchorA).squaredMagnitude() > 0.0064f)
+        {
+            drawThickScreenLine(sdlRenderer, worldToScreen(posA), worldToScreen(anchorA), 3, armColor);
+            drawFilledCircle(posA, 0.055f, armColor);
+        }
+    }
+    else
+    {
+        drawGroundAnchorCross(sdlRenderer, worldToScreen(anchorA), SDL_Color{ 235, 175, 85, 220 });
+    }
+
+    if (!isSyntheticGroundAnchor(bodyB))
+    {
+        const Vector2 posB = bodyB->getPosition();
+        if ((posB - anchorB).squaredMagnitude() > 0.0064f)
+        {
+            drawThickScreenLine(sdlRenderer, worldToScreen(posB), worldToScreen(anchorB), 3, armColor);
+            drawFilledCircle(posB, 0.055f, armColor);
+        }
+    }
+
     const SDL_Color pinColor = joint.isMotorEnabled()
         ? SDL_Color{ 90, 240, 190, 255 }
         : SDL_Color{ 255, 180, 70, 255 };
 
-    drawFilledCircle(joint.getWorldAnchorA(), 0.09f, pinColor);
+    drawFilledCircle(anchorA, 0.11f, SDL_Color{ 35, 42, 54, 255 });
+    drawFilledCircle(anchorA, 0.085f, pinColor);
 }
 
 void Renderer::drawWeldJoint(const WeldJoint& joint) const
@@ -844,11 +923,42 @@ void Renderer::drawWeldJoint(const WeldJoint& joint) const
         return;
     }
 
-    const Vector2 center = worldToScreen(joint.getWorldAnchorA());
+    const Vector2 anchorA = joint.getWorldAnchorA();
+    const Vector2 anchorB = joint.getWorldAnchorB();
+    const RigidBody* bodyA = joint.getBodyA();
+    const RigidBody* bodyB = joint.getBodyB();
+
+    const Vector2 endA = isSyntheticGroundAnchor(bodyA) ? anchorA : bodyA->getPosition();
+    const Vector2 endB = isSyntheticGroundAnchor(bodyB) ? anchorB : bodyB->getPosition();
+
+    const SDL_Color beamColor{ 195, 125, 245, 235 };
+    const SDL_Color beamCore{ 235, 210, 255, 255 };
+    if ((endA - anchorA).squaredMagnitude() > 0.0036f)
+    {
+        drawThickScreenLine(sdlRenderer, worldToScreen(endA), worldToScreen(anchorA), 4, beamColor);
+        drawThickScreenLine(sdlRenderer, worldToScreen(endA), worldToScreen(anchorA), 1, beamCore);
+        drawFilledCircle(endA, 0.06f, beamColor);
+    }
+    if ((anchorA - anchorB).squaredMagnitude() > 0.0016f)
+    {
+        drawThickScreenLine(sdlRenderer, worldToScreen(anchorA), worldToScreen(anchorB), 3, beamColor);
+    }
+    if ((endB - anchorB).squaredMagnitude() > 0.0036f)
+    {
+        drawThickScreenLine(sdlRenderer, worldToScreen(anchorB), worldToScreen(endB), 4, beamColor);
+        drawThickScreenLine(sdlRenderer, worldToScreen(anchorB), worldToScreen(endB), 1, beamCore);
+        drawFilledCircle(endB, 0.06f, beamColor);
+    }
+    if (isSyntheticGroundAnchor(bodyA))
+    {
+        drawGroundAnchorCross(sdlRenderer, worldToScreen(anchorA), beamCore);
+    }
+
+    const Vector2 center = worldToScreen(anchorA);
     const int cx = static_cast<int>(center.x);
     const int cy = static_cast<int>(center.y);
 
-    const SDL_Rect plate{ cx - 5, cy - 5, 10, 10 };
+    const SDL_Rect plate{ cx - 6, cy - 6, 12, 12 };
     SDL_SetRenderDrawColor(sdlRenderer, 220, 130, 255, 255);
     SDL_RenderFillRect(sdlRenderer, &plate);
 
@@ -861,6 +971,8 @@ void Renderer::drawPrismaticJoint(const PrismaticJoint& joint) const
     const Vector2 anchorA = joint.getWorldAnchorA();
     const Vector2 anchorB = joint.getWorldAnchorB();
     const Vector2 axis = joint.getWorldAxis();
+    const RigidBody* bodyA = joint.getBodyA();
+    const RigidBody* bodyB = joint.getBodyB();
 
     Vector2 railStart = anchorA;
     Vector2 railEnd = anchorB;
@@ -869,25 +981,66 @@ void Renderer::drawPrismaticJoint(const PrismaticJoint& joint) const
         railStart = anchorA + axis * joint.getLowerLimit();
         railEnd = anchorA + axis * joint.getUpperLimit();
     }
+    else
+    {
+        float minProj = -1.2f;
+        float maxProj = 1.2f;
+        if (!isSyntheticGroundAnchor(bodyA))
+        {
+            const float p = (bodyA->getPosition() - anchorA).dot(axis);
+            minProj = std::min(minProj, p);
+            maxProj = std::max(maxProj, p);
+        }
+        if (!isSyntheticGroundAnchor(bodyB))
+        {
+            const float p = (bodyB->getPosition() - anchorA).dot(axis);
+            minProj = std::min(minProj, p);
+            maxProj = std::max(maxProj, p);
+        }
+        railStart = anchorA + axis * minProj;
+        railEnd = anchorA + axis * maxProj;
+    }
 
     const Vector2 sStart = worldToScreen(railStart);
     const Vector2 sEnd = worldToScreen(railEnd);
-    SDL_SetRenderDrawColor(sdlRenderer, 150, 190, 235, 255);
-    SDL_RenderDrawLine(
+    const SDL_Color railColor{ 140, 195, 245, 240 };
+    drawThickScreenLine(sdlRenderer, sStart, sEnd, 3, railColor);
+
+    // Draw end-stop ticks perpendicular to rail axis
+    const Vector2 perp(-axis.y, axis.x);
+    drawThickScreenLine(
         sdlRenderer,
-        static_cast<int>(sStart.x),
-        static_cast<int>(sStart.y),
-        static_cast<int>(sEnd.x),
-        static_cast<int>(sEnd.y)
+        worldToScreen(railStart - perp * 0.14f),
+        worldToScreen(railStart + perp * 0.14f),
+        2,
+        railColor
     );
+    drawThickScreenLine(
+        sdlRenderer,
+        worldToScreen(railEnd - perp * 0.14f),
+        worldToScreen(railEnd + perp * 0.14f),
+        2,
+        railColor
+    );
+
+    if (!isSyntheticGroundAnchor(bodyA) && (bodyA->getPosition() - anchorA).squaredMagnitude() > 0.0064f)
+    {
+        drawThickScreenLine(sdlRenderer, worldToScreen(bodyA->getPosition()), worldToScreen(anchorA), 2, SDL_Color{ 115, 165, 220, 210 });
+        drawFilledCircle(bodyA->getPosition(), 0.055f, railColor);
+    }
+    if (!isSyntheticGroundAnchor(bodyB) && (bodyB->getPosition() - anchorB).squaredMagnitude() > 0.0064f)
+    {
+        drawThickScreenLine(sdlRenderer, worldToScreen(bodyB->getPosition()), worldToScreen(anchorB), 2, SDL_Color{ 100, 235, 255, 220 });
+        drawFilledCircle(bodyB->getPosition(), 0.055f, SDL_Color{ 100, 235, 255, 255 });
+    }
 
     const Vector2 sAnchorB = worldToScreen(anchorB);
     SDL_SetRenderDrawColor(sdlRenderer, 100, 235, 255, 255);
     const SDL_Rect sliderBox{
-        static_cast<int>(sAnchorB.x) - 4,
-        static_cast<int>(sAnchorB.y) - 4,
-        8,
-        8
+        static_cast<int>(sAnchorB.x) - 5,
+        static_cast<int>(sAnchorB.y) - 5,
+        10,
+        10
     };
     SDL_RenderFillRect(sdlRenderer, &sliderBox);
 }
@@ -957,22 +1110,23 @@ void Renderer::drawWheelJoint(const WheelJoint& joint) const
 {
     const Vector2 chassisPt = joint.getWorldAnchorA();
     const Vector2 wheelPt = joint.getWorldAnchorB();
+    const RigidBody* bodyA = joint.getBodyA();
+    const SDL_Color strutColor{ 110, 230, 255, 240 };
+
+    if (!isSyntheticGroundAnchor(bodyA) && (bodyA->getPosition() - chassisPt).squaredMagnitude() > 0.0064f)
+    {
+        drawThickScreenLine(sdlRenderer, worldToScreen(bodyA->getPosition()), worldToScreen(chassisPt), 3, strutColor);
+        drawFilledCircle(bodyA->getPosition(), 0.055f, strutColor);
+    }
+
     const Vector2 sA = worldToScreen(chassisPt);
     const Vector2 sB = worldToScreen(wheelPt);
-
-    SDL_SetRenderDrawColor(sdlRenderer, 110, 230, 255, 255);
-    SDL_RenderDrawLine(
-        sdlRenderer,
-        static_cast<int>(sA.x),
-        static_cast<int>(sA.y),
-        static_cast<int>(sB.x),
-        static_cast<int>(sB.y)
-    );
+    drawThickScreenLine(sdlRenderer, sA, sB, 3, strutColor);
 
     const SDL_Color hubColor = joint.isMotorEnabled()
         ? SDL_Color{ 90, 240, 190, 255 }
         : SDL_Color{ 140, 210, 255, 255 };
-    drawFilledCircle(wheelPt, 0.08f, hubColor);
+    drawFilledCircle(wheelPt, 0.085f, hubColor);
 }
 
 void Renderer::drawSoftBody(const SoftBody& softBody) const

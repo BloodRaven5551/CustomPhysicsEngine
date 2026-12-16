@@ -187,6 +187,7 @@ WeldJoint::WeldJoint(
 
 void WeldJoint::prepare(float deltaTime)
 {
+    externalImpactImpulse = 0.0f;
     cachedArmA = rotateVector(localAnchorA, bodyA->getRotation());
     cachedArmB = rotateVector(localAnchorB, bodyB->getRotation());
 
@@ -511,6 +512,13 @@ void WeldJoint::setMaxTorque(float torque)
 }
 
 float WeldJoint::getMaxTorque() const { return maxTorque; }
+void WeldJoint::addExternalImpactImpulse(float impulse)
+{
+    if (impulse > 0.0f)
+    {
+        externalImpactImpulse += impulse;
+    }
+}
 bool WeldJoint::isBroken() const { return broken; }
 
 void WeldJoint::resetBroken()
@@ -518,16 +526,20 @@ void WeldJoint::resetBroken()
     broken = false;
     accumulatedLinearImpulse = Vector2(0.0f, 0.0f);
     accumulatedAngularImpulse = 0.0f;
+    externalImpactImpulse = 0.0f;
 }
 
 bool WeldJoint::evaluateBreakage(float deltaTime)
 {
     if (broken || deltaTime <= 0.0f)
     {
+        externalImpactImpulse = 0.0f;
         return false;
     }
 
-    const float reactionForce = accumulatedLinearImpulse.magnitude() / deltaTime;
+    const float reactionForce =
+        std::max(accumulatedLinearImpulse.magnitude(), externalImpactImpulse) / deltaTime;
+    externalImpactImpulse = 0.0f;
     const float reactionTorque = std::fabs(accumulatedAngularImpulse) / deltaTime;
     if ((maxForce > 0.0f && reactionForce > maxForce) ||
         (maxTorque > 0.0f && reactionTorque > maxTorque))

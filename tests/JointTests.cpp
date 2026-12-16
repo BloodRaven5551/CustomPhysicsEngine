@@ -635,6 +635,101 @@ int main()
         assert(beamB.getPosition().y > 0.1f);
     }
 
+    // Test 20: Bodies collide with and bounce off unbreakable DistanceJoint springs (even at 19+ m/s)
+    {
+        PhysicsWorld springBounceWorld;
+        springBounceWorld.setGravity(Vector2(0.0f, 9.8f));
+        springBounceWorld.setContinuousCollisionEnabled(true);
+
+        RigidBody pinLeft(0.0f, Vector2(-2.5f, 0.0f), 0.3f);
+        RigidBody pinRight(0.0f, Vector2(2.5f, 0.0f), 0.3f);
+        DistanceJoint spring(&pinLeft, &pinRight, Vector2(-2.5f, 0.0f), Vector2(2.5f, 0.0f), 3.5f, 0.65f, false);
+
+        RigidBody droppedBall(1.0f, Vector2(0.0f, -1.5f), 0.4f, 0.3f);
+        RigidBody fastBall(1.0f, Vector2(0.6f, -3.0f), 0.4f, 0.3f);
+        fastBall.setVelocity(Vector2(0.0f, 19.2f));
+
+        springBounceWorld.addBody(&pinLeft);
+        springBounceWorld.addBody(&pinRight);
+        springBounceWorld.addBody(&droppedBall);
+        springBounceWorld.addBody(&fastBall);
+        springBounceWorld.addDistanceJoint(&spring);
+
+        bool fastBallBouncedUp = false;
+        for (int step = 0; step < 90; ++step)
+        {
+            springBounceWorld.update(1.0f / 60.0f);
+            assert(droppedBall.getPosition().y < 0.0f);
+            assert(fastBall.getPosition().y < 0.0f);
+            if (fastBall.getVelocity().y < -1.0f)
+            {
+                fastBallBouncedUp = true;
+            }
+        }
+        assert(!spring.isBroken());
+        assert(fastBallBouncedUp);
+    }
+
+    // Test 21: High-speed impact snaps a breakable DistanceJoint spring and passes through
+    {
+        PhysicsWorld springSnapWorld;
+        springSnapWorld.setGravity(Vector2(0.0f, 9.8f));
+        springSnapWorld.setContinuousCollisionEnabled(true);
+
+        RigidBody pinLeft(0.0f, Vector2(-2.5f, 0.0f), 0.3f);
+        RigidBody pinRight(0.0f, Vector2(2.5f, 0.0f), 0.3f);
+        DistanceJoint weakSpring(&pinLeft, &pinRight, Vector2(-2.5f, 0.0f), Vector2(2.5f, 0.0f), 3.5f, 0.65f, false);
+        weakSpring.setMaxForce(40.0f);
+
+        RigidBody projectile(1.5f, Vector2(0.0f, -1.5f), 0.4f, 0.3f);
+        projectile.setVelocity(Vector2(0.0f, 19.2f));
+
+        springSnapWorld.addBody(&pinLeft);
+        springSnapWorld.addBody(&pinRight);
+        springSnapWorld.addBody(&projectile);
+        springSnapWorld.addDistanceJoint(&weakSpring);
+
+        for (int step = 0; step < 45; ++step)
+        {
+            springSnapWorld.update(1.0f / 60.0f);
+        }
+        assert(weakSpring.isBroken());
+        assert(projectile.getPosition().y > 1.0f);
+    }
+
+    // Test 22: Bodies collide with WeldJoint beam and RevoluteJoint link arms
+    {
+        PhysicsWorld linkWorld;
+        linkWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        RigidBody leftA(0.0f, Vector2(-2.5f, 0.0f), 0.3f);
+        RigidBody rightB(0.0f, Vector2(2.5f, 0.0f), 0.3f);
+        WeldJoint weldBeam(&leftA, &rightB, Vector2(0.0f, 0.0f), 0.0f, 0.7f, false);
+
+        RigidBody revA(0.0f, Vector2(6.0f, 0.0f), 0.3f);
+        RigidBody revB(0.0f, Vector2(11.0f, 0.0f), 0.3f);
+        RevoluteJoint hinge(&revA, &revB, Vector2(8.5f, 0.0f), false);
+
+        RigidBody ballOnWeld(1.0f, Vector2(0.0f, -1.5f), 0.4f, 0.2f);
+        RigidBody ballOnHinge(1.0f, Vector2(7.2f, -1.5f), 0.4f, 0.2f);
+
+        linkWorld.addBody(&leftA);
+        linkWorld.addBody(&rightB);
+        linkWorld.addBody(&revA);
+        linkWorld.addBody(&revB);
+        linkWorld.addBody(&ballOnWeld);
+        linkWorld.addBody(&ballOnHinge);
+        linkWorld.addWeldJoint(&weldBeam);
+        linkWorld.addRevoluteJoint(&hinge);
+
+        for (int step = 0; step < 90; ++step)
+        {
+            linkWorld.update(1.0f / 60.0f);
+            assert(ballOnWeld.getPosition().y < 0.0f);
+            assert(ballOnHinge.getPosition().y < 0.0f);
+        }
+    }
+
     std::cout << "All Joint tests passed!" << std::endl;
     return 0;
 }

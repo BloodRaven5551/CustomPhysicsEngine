@@ -145,6 +145,313 @@ namespace
         return box;
     }
 
+    bool isRealJointEndpoint(const RigidBody* body)
+    {
+        return body != nullptr &&
+               !(body->getInverseMass() == 0.0f &&
+                 body->getColliderType() == ColliderType::Circle &&
+                 body->getCollider().getRadius() <= 0.06f &&
+                 body->getPosition().squaredMagnitude() <= 1e-6f);
+    }
+
+    struct JointPhysicalLink
+    {
+        RigidBody* bodyA = nullptr; // weighted by (1 - t)
+        RigidBody* bodyB = nullptr; // weighted by t
+        RigidBody* filterBodyA = nullptr;
+        RigidBody* filterBodyB = nullptr;
+        DistanceJoint* distanceJoint = nullptr;
+        RevoluteJoint* revoluteJoint = nullptr;
+        WeldJoint* weldJoint = nullptr;
+        Vector2 segA;
+        Vector2 segB;
+        float radius = 0.06f;
+        float restitution = 0.35f;
+        float friction = 0.45f;
+        float maxBreakForce = 0.0f;
+        bool broken = false;
+        std::uint8_t kindId = 0;
+        std::size_t sourceIndex = 0;
+        std::uint8_t armIndex = 0;
+    };
+
+    struct JointLinkContact
+    {
+        RigidBody* bodyC = nullptr;
+        std::size_t linkIndex = 0;
+        Vector2 normal;       // points from link toward bodyC
+        Vector2 contactPoint;
+        float penetration = 0.0f;
+        float t = 0.5f;
+        float restitution = 0.35f;
+        float friction = 0.45f;
+        float restitutionTargetVelocity = 0.0f;
+        float accumNormal = 0.0f;
+        float accumTangent = 0.0f;
+        bool exceededBreakLimit = false;
+    };
+
+    Vector2 computePointVelocity(const RigidBody* body, const Vector2& worldPt)
+    {
+        if (body == nullptr || body->isStatic())
+        {
+            return Vector2(0.0f, 0.0f);
+        }
+        const Vector2 r = worldPt - body->getPosition();
+        return body->getVelocity() + Vector2(-r.y, r.x) * body->getAngularVelocity();
+    }
+
+    void applyImpulseAtWorldPoint(
+        RigidBody* body,
+        const Vector2& worldPt,
+        const Vector2& impulse
+    )
+    {
+        if (body == nullptr || !body->isDynamic())
+        {
+            return;
+        }
+        const Vector2 r = worldPt - body->getPosition();
+        body->setVelocity(body->getVelocity() + impulse * body->getInverseMass());
+        body->setAngularVelocity(
+            body->getAngularVelocity() +
+            r.cross(impulse) * body->getInverseMomentOfInertia()
+        );
+    }
+
+    float computePointDirectionalInvMass(
+        const RigidBody* body,
+        const Vector2& worldPt,
+        const Vector2& dir
+    )
+    {
+        if (body == nullptr || !body->isDynamic())
+        {
+            return 0.0f;
+        }
+        const float rCrossD = (worldPt - body->getPosition()).cross(dir);
+        return body->getInverseMass() +
+               rCrossD * rCrossD * body->getInverseMomentOfInertia();
+    }
+
+    RigidBody makeJointLinkProxy(const JointPhysicalLink& link)
+    {
+        const Vector2 vec = link.segB - link.segA;
+        const float halfLen = std::max(0.02f, 0.5f * vec.magnitude());
+        const Vector2 mid = (link.segA + link.segB) * 0.5f;
+        const float angle = std::atan2(-vec.x, vec.y);
+        return RigidBody(0.0f, mid, CapsuleCollider(link.radius, halfLen), angle, link.restitution);
+    }
+
+    WorldAABB computeJointLinkSweptAABB(
+        const JointPhysicalLink& link,
+        float remainingDt
+    )
+    {
+        WorldAABB box{
+            Vector2(
+                std::min(link.segA.x, link.segB.x) - link.radius - 0.04f,
+                std::min(link.segA.y, link.segB.y) - link.radius - 0.04f
+            ),
+            Vector2(
+                std::max(link.segA.x, link.segB.x) + link.radius + 0.04f,
+                std::max(link.segA.y, link.segB.y) + link.radius + 0.04f
+            )
+        };
+        if (remainingDt > 0.0f)
+        {
+            const Vector2 vA = computePointVelocity(link.bodyA, link.segA) * remainingDt;
+            const Vector2 vB = computePointVelocity(link.bodyB, link.segB) * remainingDt;
+            box.min.x += std::min({ 0.0f, vA.x, vB.x });
+            box.min.y += std::min({ 0.0f, vA.y, vB.y });
+            box.max.x += std::max({ 0.0f, vA.x, vB.x });
+            box.max.y += std::max({ 0.0f, vA.y, vB.y });
+        }
+        return box;
+    }
+
+    void refreshJointLinkEndpoints(
+        JointPhysicalLink& link,
+        const std::vector<PrismaticJoint*>& prismaticJoints,
+        const std::vector<WheelJoint*>& wheelJoints,
+        const std::vector<PulleyJoint*>& pulleyJoints
+    )
+    {
+        if (link.distanceJoint != nullptr)
+        {
+            link.segA = link.distanceJoint->getWorldAnchorA();
+            link.segB = link.distanceJoint->getWorldAnchorB();
+        }
+        else if (link.weldJoint != nullptr)
+        {
+            link.segA = isRealJointEndpoint(link.weldJoint->getBodyA())
+                ? link.weldJoint->getBodyA()->getPosition()
+                : link.weldJoint->getWorldAnchorA();
+            link.segB = isRealJointEndpoint(link.weldJoint->getBodyB())
+                ? link.weldJoint->getBodyB()->getPosition()
+                : link.weldJoint->getWorldAnchorB();
+        }
+        else if (link.revoluteJoint != nullptr)
+        {
+            if (link.armIndex == 0U)
+            {
+                link.segA = link.revoluteJoint->getBodyA()->getPosition();
+                link.segB = link.revoluteJoint->getWorldAnchorA();
+            }
+            else
+            {
+                link.segA = link.revoluteJoint->getBodyB()->getPosition();
+                link.segB = link.revoluteJoint->getWorldAnchorB();
+            }
+        }
+        else if (link.kindId == 3U && link.sourceIndex < prismaticJoints.size())
+        {
+            const PrismaticJoint* pj = prismaticJoints[link.sourceIndex];
+            link.segA = isRealJointEndpoint(pj->getBodyA()) ? pj->getBodyA()->getPosition() : pj->getWorldAnchorA();
+            link.segB = isRealJointEndpoint(pj->getBodyB()) ? pj->getBodyB()->getPosition() : pj->getWorldAnchorB();
+        }
+        else if (link.kindId == 4U && link.sourceIndex < wheelJoints.size())
+        {
+            const WheelJoint* wj = wheelJoints[link.sourceIndex];
+            link.segA = isRealJointEndpoint(wj->getBodyA()) ? wj->getBodyA()->getPosition() : wj->getWorldAnchorA();
+            link.segB = wj->getWorldAnchorB();
+        }
+        else if (link.kindId == 5U && link.sourceIndex < pulleyJoints.size())
+        {
+            const PulleyJoint* plj = pulleyJoints[link.sourceIndex];
+            if (link.armIndex == 0U)
+            {
+                link.segA = plj->getWorldAnchorA();
+                link.segB = plj->getGroundAnchorA();
+            }
+            else
+            {
+                link.segA = plj->getWorldAnchorB();
+                link.segB = plj->getGroundAnchorB();
+            }
+        }
+    }
+
+    void prepareJointLinkContact(
+        JointLinkContact& jc,
+        const JointPhysicalLink& link
+    )
+    {
+        const Vector2 segVec = link.segB - link.segA;
+        const float segLenSq = segVec.squaredMagnitude();
+        jc.t = segLenSq > 1e-8f
+            ? std::clamp((jc.contactPoint - link.segA).dot(segVec) / segLenSq, 0.0f, 1.0f)
+            : 0.5f;
+
+        const Vector2 vC = computePointVelocity(jc.bodyC, jc.contactPoint);
+        const Vector2 vLink =
+            computePointVelocity(link.bodyA, link.segA) * (1.0f - jc.t) +
+            computePointVelocity(link.bodyB, link.segB) * jc.t;
+        const float relVn = (vC - vLink).dot(jc.normal);
+        jc.restitutionTargetVelocity =
+            (relVn < -0.5f) ? (-jc.restitution * relVn) : 0.0f;
+        jc.accumNormal = 0.0f;
+        jc.accumTangent = 0.0f;
+        jc.exceededBreakLimit = false;
+    }
+
+    void solveJointLinkContactImpulse(
+        JointLinkContact& jc,
+        const JointPhysicalLink& link,
+        float deltaTime
+    )
+    {
+        if (link.broken || jc.bodyC == nullptr)
+        {
+            return;
+        }
+
+        const float wA = 1.0f - jc.t;
+        const float wB = jc.t;
+        const Vector2 vC = computePointVelocity(jc.bodyC, jc.contactPoint);
+        const Vector2 vLink =
+            computePointVelocity(link.bodyA, link.segA) * wA +
+            computePointVelocity(link.bodyB, link.segB) * wB;
+        const Vector2 relV = vC - vLink;
+
+        const float invMassN =
+            computePointDirectionalInvMass(jc.bodyC, jc.contactPoint, jc.normal) +
+            wA * wA * computePointDirectionalInvMass(link.bodyA, link.segA, jc.normal) +
+            wB * wB * computePointDirectionalInvMass(link.bodyB, link.segB, jc.normal);
+        if (invMassN > 1e-8f)
+        {
+            const float jDelta = (jc.restitutionTargetVelocity - relV.dot(jc.normal)) / invMassN;
+            const float oldAccum = jc.accumNormal;
+            float nextAccum = std::max(0.0f, oldAccum + jDelta);
+            if (link.maxBreakForce > 0.0f && deltaTime > 0.0f)
+            {
+                const float maxImp = link.maxBreakForce * deltaTime;
+                if (nextAccum > maxImp)
+                {
+                    nextAccum = maxImp;
+                    jc.exceededBreakLimit = true;
+                }
+            }
+            const float dJn = nextAccum - oldAccum;
+            jc.accumNormal = nextAccum;
+
+            const Vector2 impulseN = jc.normal * dJn;
+            applyImpulseAtWorldPoint(jc.bodyC, jc.contactPoint, impulseN);
+            applyImpulseAtWorldPoint(link.bodyA, link.segA, impulseN * (-wA));
+            applyImpulseAtWorldPoint(link.bodyB, link.segB, impulseN * (-wB));
+        }
+
+        const Vector2 tangent(-jc.normal.y, jc.normal.x);
+        const Vector2 vCAfter = computePointVelocity(jc.bodyC, jc.contactPoint);
+        const Vector2 vLinkAfter =
+            computePointVelocity(link.bodyA, link.segA) * wA +
+            computePointVelocity(link.bodyB, link.segB) * wB;
+        const float invMassT =
+            computePointDirectionalInvMass(jc.bodyC, jc.contactPoint, tangent) +
+            wA * wA * computePointDirectionalInvMass(link.bodyA, link.segA, tangent) +
+            wB * wB * computePointDirectionalInvMass(link.bodyB, link.segB, tangent);
+        if (invMassT > 1e-8f && jc.accumNormal > 0.0f)
+        {
+            const float jtDelta = -(vCAfter - vLinkAfter).dot(tangent) / invMassT;
+            const float maxFriction = jc.friction * jc.accumNormal;
+            const float oldT = jc.accumTangent;
+            const float nextT = std::clamp(oldT + jtDelta, -maxFriction, maxFriction);
+            const float dJt = nextT - oldT;
+            jc.accumTangent = nextT;
+
+            const Vector2 impulseT = tangent * dJt;
+            applyImpulseAtWorldPoint(jc.bodyC, jc.contactPoint, impulseT);
+            applyImpulseAtWorldPoint(link.bodyA, link.segA, impulseT * (-wA));
+            applyImpulseAtWorldPoint(link.bodyB, link.segB, impulseT * (-wB));
+        }
+    }
+
+    void recordJointLinkImpactBreakage(
+        JointPhysicalLink& link,
+        const JointLinkContact& jc
+    )
+    {
+        const float impact = jc.exceededBreakLimit
+            ? (jc.accumNormal * 1.05f + 1e-2f)
+            : jc.accumNormal;
+        if (impact <= 0.0f)
+        {
+            return;
+        }
+        if (link.distanceJoint != nullptr)
+        {
+            link.distanceJoint->addExternalImpactImpulse(impact);
+        }
+        else if (link.weldJoint != nullptr)
+        {
+            link.weldJoint->addExternalImpactImpulse(impact);
+        }
+        else if (link.revoluteJoint != nullptr)
+        {
+            link.revoluteJoint->addExternalImpactImpulse(impact);
+        }
+    }
+
     WorldAABB computeSoftBodyAABB(const SoftBody& sb)
     {
         const auto& pts = sb.getParticles();
@@ -1838,6 +2145,267 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
 
+    // Build collidable physical segments for active joints (springs, rods, weld beams,
+    // hinge arms, slider rails, suspension struts, pulley ropes) so bodies can bounce
+    // off or snap joints on impact instead of passing straight through.
+    std::vector<JointPhysicalLink> jointLinks;
+    auto pushJointLink = [&](JointPhysicalLink link)
+    {
+        if ((link.segB - link.segA).squaredMagnitude() > 0.0064f)
+        {
+            jointLinks.push_back(link);
+        }
+    };
+
+    for (std::size_t idx = 0; idx < distanceJoints.size(); ++idx)
+    {
+        DistanceJoint* dj = distanceJoints[idx];
+        if (!dj->isBroken() && dj->isCollidable())
+        {
+            const bool isSpring = dj->getFrequencyHz() > 0.0f;
+            JointPhysicalLink link;
+            link.bodyA = dj->getBodyA();
+            link.bodyB = dj->getBodyB();
+            link.filterBodyA = link.bodyA;
+            link.filterBodyB = link.bodyB;
+            link.distanceJoint = dj;
+            link.segA = dj->getWorldAnchorA();
+            link.segB = dj->getWorldAnchorB();
+            link.radius = isSpring ? 0.09f : 0.055f;
+            link.restitution = isSpring ? 0.78f : 0.25f;
+            link.friction = 0.45f;
+            link.maxBreakForce = dj->getMaxForce();
+            link.kindId = 0U;
+            link.sourceIndex = idx;
+            pushJointLink(link);
+        }
+    }
+    for (std::size_t idx = 0; idx < weldJoints.size(); ++idx)
+    {
+        WeldJoint* wj = weldJoints[idx];
+        if (!wj->isBroken())
+        {
+            JointPhysicalLink link;
+            link.bodyA = wj->getBodyA();
+            link.bodyB = wj->getBodyB();
+            link.filterBodyA = link.bodyA;
+            link.filterBodyB = link.bodyB;
+            link.weldJoint = wj;
+            link.segA = isRealJointEndpoint(link.bodyA) ? link.bodyA->getPosition() : wj->getWorldAnchorA();
+            link.segB = isRealJointEndpoint(link.bodyB) ? link.bodyB->getPosition() : wj->getWorldAnchorB();
+            link.radius = 0.06f;
+            link.restitution = (wj->getFrequencyHz() > 0.0f) ? 0.55f : 0.25f;
+            link.friction = 0.5f;
+            link.maxBreakForce = wj->getMaxForce();
+            link.kindId = 1U;
+            link.sourceIndex = idx;
+            pushJointLink(link);
+        }
+    }
+    for (std::size_t idx = 0; idx < revoluteJoints.size(); ++idx)
+    {
+        RevoluteJoint* rj = revoluteJoints[idx];
+        if (!rj->isBroken())
+        {
+            if (isRealJointEndpoint(rj->getBodyA()))
+            {
+                JointPhysicalLink armA;
+                armA.bodyA = rj->getBodyA();
+                armA.bodyB = nullptr;
+                armA.filterBodyA = rj->getBodyA();
+                armA.filterBodyB = rj->getBodyB();
+                armA.revoluteJoint = rj;
+                armA.segA = rj->getBodyA()->getPosition();
+                armA.segB = rj->getWorldAnchorA();
+                armA.radius = 0.055f;
+                armA.restitution = 0.25f;
+                armA.friction = 0.45f;
+                armA.maxBreakForce = rj->getMaxForce();
+                armA.kindId = 2U;
+                armA.sourceIndex = idx;
+                armA.armIndex = 0U;
+                pushJointLink(armA);
+            }
+            if (isRealJointEndpoint(rj->getBodyB()))
+            {
+                JointPhysicalLink armB;
+                armB.bodyA = rj->getBodyB();
+                armB.bodyB = nullptr;
+                armB.filterBodyA = rj->getBodyA();
+                armB.filterBodyB = rj->getBodyB();
+                armB.revoluteJoint = rj;
+                armB.segA = rj->getBodyB()->getPosition();
+                armB.segB = rj->getWorldAnchorB();
+                armB.radius = 0.055f;
+                armB.restitution = 0.25f;
+                armB.friction = 0.45f;
+                armB.maxBreakForce = rj->getMaxForce();
+                armB.kindId = 2U;
+                armB.sourceIndex = idx;
+                armB.armIndex = 1U;
+                pushJointLink(armB);
+            }
+        }
+    }
+    for (std::size_t idx = 0; idx < prismaticJoints.size(); ++idx)
+    {
+        PrismaticJoint* pj = prismaticJoints[idx];
+        JointPhysicalLink link;
+        link.bodyA = pj->getBodyA();
+        link.bodyB = pj->getBodyB();
+        link.filterBodyA = link.bodyA;
+        link.filterBodyB = link.bodyB;
+        link.segA = isRealJointEndpoint(link.bodyA) ? link.bodyA->getPosition() : pj->getWorldAnchorA();
+        link.segB = isRealJointEndpoint(link.bodyB) ? link.bodyB->getPosition() : pj->getWorldAnchorB();
+        link.radius = 0.055f;
+        link.restitution = 0.25f;
+        link.friction = 0.4f;
+        link.kindId = 3U;
+        link.sourceIndex = idx;
+        pushJointLink(link);
+    }
+    for (std::size_t idx = 0; idx < wheelJoints.size(); ++idx)
+    {
+        WheelJoint* wj = wheelJoints[idx];
+        JointPhysicalLink link;
+        link.bodyA = wj->getBodyA();
+        link.bodyB = wj->getBodyB();
+        link.filterBodyA = link.bodyA;
+        link.filterBodyB = link.bodyB;
+        link.segA = isRealJointEndpoint(link.bodyA) ? link.bodyA->getPosition() : wj->getWorldAnchorA();
+        link.segB = wj->getWorldAnchorB();
+        link.radius = 0.06f;
+        link.restitution = 0.55f;
+        link.friction = 0.45f;
+        link.kindId = 4U;
+        link.sourceIndex = idx;
+        pushJointLink(link);
+    }
+    for (std::size_t idx = 0; idx < pulleyJoints.size(); ++idx)
+    {
+        PulleyJoint* plj = pulleyJoints[idx];
+        JointPhysicalLink ropeA;
+        ropeA.bodyA = plj->getBodyA();
+        ropeA.bodyB = nullptr;
+        ropeA.filterBodyA = plj->getBodyA();
+        ropeA.filterBodyB = plj->getBodyB();
+        ropeA.segA = plj->getWorldAnchorA();
+        ropeA.segB = plj->getGroundAnchorA();
+        ropeA.radius = 0.045f;
+        ropeA.restitution = 0.30f;
+        ropeA.friction = 0.45f;
+        ropeA.kindId = 5U;
+        ropeA.sourceIndex = idx;
+        ropeA.armIndex = 0U;
+        pushJointLink(ropeA);
+
+        JointPhysicalLink ropeB;
+        ropeB.bodyA = plj->getBodyB();
+        ropeB.bodyB = nullptr;
+        ropeB.filterBodyA = plj->getBodyA();
+        ropeB.filterBodyB = plj->getBodyB();
+        ropeB.segA = plj->getWorldAnchorB();
+        ropeB.segB = plj->getGroundAnchorB();
+        ropeB.radius = 0.045f;
+        ropeB.restitution = 0.30f;
+        ropeB.friction = 0.45f;
+        ropeB.kindId = 5U;
+        ropeB.sourceIndex = idx;
+        ropeB.armIndex = 1U;
+        pushJointLink(ropeB);
+    }
+
+    auto canBodyCollideWithLink = [&](const RigidBody* bodyC, const JointPhysicalLink& link) -> bool
+    {
+        if (bodyC == nullptr ||
+            link.broken ||
+            bodyC->getInverseMass() <= 0.0f ||
+            bodyC->isSensor() ||
+            bodyC == link.filterBodyA ||
+            bodyC == link.filterBodyB)
+        {
+            return false;
+        }
+        if ((link.filterBodyA != nullptr && shouldIgnorePair(bodyC, link.filterBodyA)) ||
+            (link.filterBodyB != nullptr && shouldIgnorePair(bodyC, link.filterBodyB)))
+        {
+            return false;
+        }
+        if (isRealJointEndpoint(link.filterBodyA) &&
+            !shouldFiltersCollide(bodyC->getCollisionFilter(), link.filterBodyA->getCollisionFilter()))
+        {
+            return false;
+        }
+        if (isRealJointEndpoint(link.filterBodyB) &&
+            !shouldFiltersCollide(bodyC->getCollisionFilter(), link.filterBodyB->getCollisionFilter()))
+        {
+            return false;
+        }
+        return true;
+    };
+
+    std::vector<JointLinkContact> jointLinkContacts;
+    if (!jointLinks.empty())
+    {
+        std::vector<WorldAABB> linkAABBs(jointLinks.size());
+        std::vector<RigidBody> linkProxies;
+        linkProxies.reserve(jointLinks.size());
+        for (std::size_t li = 0; li < jointLinks.size(); ++li)
+        {
+            linkAABBs[li] = computeJointLinkSweptAABB(jointLinks[li], 0.0f);
+            linkProxies.push_back(makeJointLinkProxy(jointLinks[li]));
+        }
+
+        for (RigidBody* bodyC : bodies)
+        {
+            if (bodyC->getInverseMass() <= 0.0f ||
+                bodyC->isSensor() ||
+                (sleepingEnabled && !bodyC->isAwake()))
+            {
+                continue;
+            }
+            const WorldAABB bodyBox = BroadPhase::computeBodyAABB(*bodyC);
+            for (std::size_t li = 0; li < jointLinks.size(); ++li)
+            {
+                const JointPhysicalLink& link = jointLinks[li];
+                if (!canBodyCollideWithLink(bodyC, link) || !bodyBox.overlaps(linkAABBs[li]))
+                {
+                    continue;
+                }
+                const ContactManifold manifold =
+                    CollisionDetector::getCollisionManifold(linkProxies[li], *bodyC);
+                if (manifold.count <= 0)
+                {
+                    continue;
+                }
+                if (sleepingEnabled)
+                {
+                    if (link.bodyA != nullptr && link.bodyA->isDynamic() && !link.bodyA->isAwake())
+                    {
+                        link.bodyA->setAwake(true);
+                    }
+                    if (link.bodyB != nullptr && link.bodyB->isDynamic() && !link.bodyB->isAwake())
+                    {
+                        link.bodyB->setAwake(true);
+                    }
+                }
+                for (int k = 0; k < manifold.count; ++k)
+                {
+                    JointLinkContact jc;
+                    jc.bodyC = bodyC;
+                    jc.linkIndex = li;
+                    jc.normal = manifold.points[k].normal;
+                    jc.contactPoint = manifold.points[k].contactPoint;
+                    jc.penetration = manifold.points[k].penetration;
+                    jc.restitution = std::max(bodyC->getRestitution(), link.restitution);
+                    jc.friction = std::sqrt(std::max(0.0f, bodyC->getDynamicFriction() * link.friction));
+                    prepareJointLinkContact(jc, link);
+                    jointLinkContacts.push_back(jc);
+                }
+            }
+        }
+    }
+
     const float dtScale =
         (previousDeltaTime > 0.0f &&
          deltaTime > 0.0f &&
@@ -1871,7 +2439,7 @@ void PhysicsWorld::update(float deltaTime)
     // earlier contacts do not trigger spurious restitution on later contacts.
     StepStats stepStats;
     stepStats.broadPhasePairCount = candidatePairs.size();
-    stepStats.activeContactCount = contacts.size();
+    stepStats.activeContactCount = contacts.size() + jointLinkContacts.size();
     stepStats.lastTimeStep = deltaTime;
     stepStats.solverIterationsUsed = solverIterations;
 
@@ -1890,6 +2458,12 @@ void PhysicsWorld::update(float deltaTime)
             gravity,
             deltaTime
         );
+    }
+
+    for (const JointLinkContact& jc : jointLinkContacts)
+    {
+        stepStats.maxPenetration = std::max(stepStats.maxPenetration, jc.penetration);
+        totalPenetration += jc.penetration;
     }
 
     // Prepare active joints and warm start both contacts and joints.
@@ -2000,6 +2574,16 @@ void PhysicsWorld::update(float deltaTime)
         for (PulleyJoint* joint : activePulleyJoints) { joint->solveVelocity(); }
         for (WheelJoint* joint : activeWheelJoints) { joint->solveVelocity(); }
         for (GearJoint* joint : activeGearJoints) { joint->solveVelocity(); }
+
+        for (JointLinkContact& jc : jointLinkContacts)
+        {
+            solveJointLinkContactImpulse(jc, jointLinks[jc.linkIndex], deltaTime);
+        }
+    }
+
+    for (const JointLinkContact& jc : jointLinkContacts)
+    {
+        recordJointLinkImpactBreakage(jointLinks[jc.linkIndex], jc);
     }
 
     auto wakeJointPair = [](RigidBody* bodyA, RigidBody* bodyB)
@@ -2036,8 +2620,30 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
 
+    for (JointPhysicalLink& link : jointLinks)
+    {
+        if ((link.distanceJoint != nullptr && link.distanceJoint->isBroken()) ||
+            (link.revoluteJoint != nullptr && link.revoluteJoint->isBroken()) ||
+            (link.weldJoint != nullptr && link.weldJoint->isBroken()))
+        {
+            link.broken = true;
+        }
+    }
+
     lastContactDebugInfo.clear();
-    lastContactDebugInfo.reserve(contacts.size());
+    lastContactDebugInfo.reserve(contacts.size() + jointLinkContacts.size());
+    for (const JointLinkContact& jc : jointLinkContacts)
+    {
+        if (!jointLinks[jc.linkIndex].broken)
+        {
+            lastContactDebugInfo.push_back(ContactDebugInfo{
+                jc.contactPoint,
+                jc.normal,
+                jc.penetration,
+                jc.accumNormal
+            });
+        }
+    }
     for (const Contact& contact : contacts)
     {
         if (contact.collision.isColliding)
@@ -2092,6 +2698,22 @@ void PhysicsWorld::update(float deltaTime)
             std::size_t bestIdxA = kInvalidIndex;
             std::size_t bestIdxB = kInvalidIndex;
             PlaneCollider* bestPlane = nullptr;
+            std::size_t bestLinkIdx = kInvalidIndex;
+
+            std::vector<WorldAABB> linkSweptBoxes(jointLinks.size());
+            std::vector<RigidBody> linkCcdProxies;
+            linkCcdProxies.reserve(jointLinks.size());
+            for (std::size_t li = 0; li < jointLinks.size(); ++li)
+            {
+                refreshJointLinkEndpoints(
+                    jointLinks[li],
+                    prismaticJoints,
+                    wheelJoints,
+                    pulleyJoints
+                );
+                linkSweptBoxes[li] = computeJointLinkSweptAABB(jointLinks[li], deltaTime);
+                linkCcdProxies.push_back(makeJointLinkProxy(jointLinks[li]));
+            }
 
             for (std::size_t i = 0; i < bodies.size(); ++i)
             {
@@ -2209,6 +2831,46 @@ void PhysicsWorld::update(float deltaTime)
                             bestIdxA = i;
                             bestIdxB = kInvalidIndex;
                             bestPlane = plane;
+                            bestLinkIdx = kInvalidIndex;
+                        }
+                    }
+                }
+
+                for (std::size_t li = 0; li < jointLinks.size(); ++li)
+                {
+                    const JointPhysicalLink& link = jointLinks[li];
+                    if (!canBodyCollideWithLink(bodyA, link) ||
+                        !sweptBoxes[i].overlaps(linkSweptBoxes[li]))
+                    {
+                        continue;
+                    }
+
+                    const float remDt = (1.0f - tA) * deltaTime;
+                    const Vector2 dispLink =
+                        (computePointVelocity(link.bodyA, link.segA) +
+                         computePointVelocity(link.bodyB, link.segB)) *
+                        (0.5f * remDt);
+
+                    const TimeOfImpactResult toi =
+                        CollisionDetector::computeTimeOfImpact(
+                            *bodyA,
+                            bodyA->getVelocity() * remDt,
+                            bodyA->getAngularVelocity() * remDt,
+                            linkCcdProxies[li],
+                            dispLink,
+                            0.0f
+                        );
+
+                    if (toi.state == TimeOfImpactResult::State::Touching)
+                    {
+                        const float globalT = tA + toi.t * (1.0f - tA);
+                        if (globalT < bestT && globalT <= 1.0f)
+                        {
+                            bestT = globalT;
+                            bestIdxA = i;
+                            bestIdxB = kInvalidIndex;
+                            bestPlane = nullptr;
+                            bestLinkIdx = li;
                         }
                     }
                 }
@@ -2222,6 +2884,90 @@ void PhysicsWorld::update(float deltaTime)
             RigidBody* hitA = bodies[bestIdxA];
             hitA->integratePositions((bestT - bodyTime[bestIdxA]) * deltaTime);
             bodyTime[bestIdxA] = bestT;
+
+            if (bestLinkIdx != kInvalidIndex)
+            {
+                JointPhysicalLink& hitLink = jointLinks[bestLinkIdx];
+                auto advanceLinkBody = [&](RigidBody* endBody)
+                {
+                    if (endBody == nullptr || endBody->isStatic())
+                    {
+                        return;
+                    }
+                    for (std::size_t bi = 0; bi < bodies.size(); ++bi)
+                    {
+                        if (bodies[bi] == endBody)
+                        {
+                            if (endBody->isDynamic() && sleepingEnabled && !endBody->isAwake())
+                            {
+                                endBody->setAwake(true);
+                            }
+                            else if (bestT > bodyTime[bi])
+                            {
+                                endBody->integratePositions((bestT - bodyTime[bi]) * deltaTime);
+                                bodyTime[bi] = bestT;
+                            }
+                            break;
+                        }
+                    }
+                };
+                advanceLinkBody(hitLink.bodyA);
+                advanceLinkBody(hitLink.bodyB);
+                refreshJointLinkEndpoints(hitLink, prismaticJoints, wheelJoints, pulleyJoints);
+                const RigidBody hitProxy = makeJointLinkProxy(hitLink);
+                const ContactManifold linkManifold =
+                    CollisionDetector::getCollisionManifold(hitProxy, *hitA);
+                if (linkManifold.count > 0)
+                {
+                    std::vector<JointLinkContact> toiLinkContacts;
+                    toiLinkContacts.reserve(linkManifold.count);
+                    for (int k = 0; k < linkManifold.count; ++k)
+                    {
+                        JointLinkContact jc;
+                        jc.bodyC = hitA;
+                        jc.linkIndex = bestLinkIdx;
+                        jc.normal = linkManifold.points[k].normal;
+                        jc.contactPoint = linkManifold.points[k].contactPoint;
+                        jc.penetration = linkManifold.points[k].penetration;
+                        jc.restitution = std::max(hitA->getRestitution(), hitLink.restitution);
+                        jc.friction = std::sqrt(std::max(0.0f, hitA->getDynamicFriction() * hitLink.friction));
+                        prepareJointLinkContact(jc, hitLink);
+                        toiLinkContacts.push_back(jc);
+                    }
+                    for (int iter = 0; iter < solverIterations; ++iter)
+                    {
+                        for (JointLinkContact& jc : toiLinkContacts)
+                        {
+                            solveJointLinkContactImpulse(jc, hitLink, deltaTime);
+                        }
+                    }
+                    for (const JointLinkContact& jc : toiLinkContacts)
+                    {
+                        recordJointLinkImpactBreakage(hitLink, jc);
+                        lastContactDebugInfo.push_back(ContactDebugInfo{
+                            jc.contactPoint,
+                            jc.normal,
+                            jc.penetration,
+                            jc.accumNormal
+                        });
+                    }
+                    auto checkBroken = [&](auto* jPtr)
+                    {
+                        if (jPtr != nullptr && jPtr->evaluateBreakage(deltaTime))
+                        {
+                            hitLink.broken = true;
+                            wakeJointPair(jPtr->getBodyA(), jPtr->getBodyB());
+                        }
+                    };
+                    checkBroken(hitLink.distanceJoint);
+                    checkBroken(hitLink.revoluteJoint);
+                    checkBroken(hitLink.weldJoint);
+
+                    stepStats.continuousCollisionCount++;
+                    stepStats.activeContactCount += toiLinkContacts.size();
+                }
+                continue;
+            }
 
             ContactManifold manifold;
             RigidBody* hitB = nullptr;
@@ -2380,6 +3126,55 @@ void PhysicsWorld::update(float deltaTime)
         for (PulleyJoint* joint : activePulleyJoints) { joint->solvePosition(); }
         for (WheelJoint* joint : activeWheelJoints) { joint->solvePosition(); }
         for (GearJoint* joint : activeGearJoints) { joint->solvePosition(); }
+
+        for (JointLinkContact& jc : jointLinkContacts)
+        {
+            JointPhysicalLink& link = jointLinks[jc.linkIndex];
+            if (link.broken || jc.bodyC == nullptr)
+            {
+                continue;
+            }
+            refreshJointLinkEndpoints(link, prismaticJoints, wheelJoints, pulleyJoints);
+            const RigidBody linkProxy = makeJointLinkProxy(link);
+            const ContactManifold manifold =
+                CollisionDetector::getCollisionManifold(linkProxy, *jc.bodyC);
+            if (manifold.count <= 0)
+            {
+                continue;
+            }
+            const CollisionInfo& info = manifold.points[0];
+            constexpr float kLinkSlop = 0.005f;
+            if (info.penetration <= kLinkSlop)
+            {
+                continue;
+            }
+            const Vector2 segVec = link.segB - link.segA;
+            const float segLenSq = segVec.squaredMagnitude();
+            const float t = segLenSq > 1e-8f
+                ? std::clamp((info.contactPoint - link.segA).dot(segVec) / segLenSq, 0.0f, 1.0f)
+                : 0.5f;
+            const float wA = 1.0f - t;
+            const float wB = t;
+            const float invMC = jc.bodyC->getInverseMass();
+            const float invMA = (link.bodyA != nullptr && link.bodyA->isDynamic()) ? link.bodyA->getInverseMass() : 0.0f;
+            const float invMB = (link.bodyB != nullptr && link.bodyB->isDynamic()) ? link.bodyB->getInverseMass() : 0.0f;
+            const float totalInvM = invMC + wA * wA * invMA + wB * wB * invMB;
+            if (totalInvM <= 1e-8f)
+            {
+                continue;
+            }
+            const float corrMag = 0.25f * std::min(info.penetration - kLinkSlop, 0.2f) / totalInvM;
+            const Vector2 corr = info.normal * corrMag;
+            jc.bodyC->setPosition(jc.bodyC->getPosition() + corr * invMC);
+            if (invMA > 0.0f)
+            {
+                link.bodyA->setPosition(link.bodyA->getPosition() - corr * (wA * invMA));
+            }
+            if (invMB > 0.0f)
+            {
+                link.bodyB->setPosition(link.bodyB->getPosition() - corr * (wB * invMB));
+            }
+        }
     }
 
     // Store active contact impulses and prune separated contacts.

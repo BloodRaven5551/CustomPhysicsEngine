@@ -18,7 +18,9 @@ private:
     bool collideConnected;
 
     float maxForce = 0.0f;
+    float externalImpactImpulse = 0.0f;
     bool broken = false;
+    bool collidable = true;
 
     float accumulatedImpulse;
     float gamma;
@@ -64,6 +66,9 @@ public:
 
     void setMaxForce(float force);
     float getMaxForce() const;
+    void setCollidable(bool enabled);
+    bool isCollidable() const;
+    void addExternalImpactImpulse(float impulse);
     bool isBroken() const;
     void resetBroken();
     bool evaluateBreakage(float deltaTime);

@@ -105,6 +105,7 @@ DistanceJoint::DistanceJoint(
 
 void DistanceJoint::prepare(float deltaTime)
 {
+    externalImpactImpulse = 0.0f;
     if (broken)
     {
         effectiveMass = 0.0f;
@@ -334,22 +335,35 @@ void DistanceJoint::setMaxForce(float force)
 }
 
 float DistanceJoint::getMaxForce() const { return maxForce; }
+void DistanceJoint::setCollidable(bool enabled) { collidable = enabled; }
+bool DistanceJoint::isCollidable() const { return collidable; }
+void DistanceJoint::addExternalImpactImpulse(float impulse)
+{
+    if (impulse > 0.0f)
+    {
+        externalImpactImpulse += impulse;
+    }
+}
 bool DistanceJoint::isBroken() const { return broken; }
 
 void DistanceJoint::resetBroken()
 {
     broken = false;
     accumulatedImpulse = 0.0f;
+    externalImpactImpulse = 0.0f;
 }
 
 bool DistanceJoint::evaluateBreakage(float deltaTime)
 {
     if (broken || deltaTime <= 0.0f || maxForce <= 0.0f)
     {
+        externalImpactImpulse = 0.0f;
         return false;
     }
 
-    const float reactionForce = std::fabs(accumulatedImpulse) / deltaTime;
+    const float reactionForce =
+        std::max(std::fabs(accumulatedImpulse), externalImpactImpulse) / deltaTime;
+    externalImpactImpulse = 0.0f;
     if (reactionForce > maxForce)
     {
         broken = true;

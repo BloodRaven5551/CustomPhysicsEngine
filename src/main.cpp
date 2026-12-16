@@ -3234,6 +3234,7 @@ int main()
                                     true
                                 );
                                 dragJoint->setRestLength(0.0f);
+                                dragJoint->setCollidable(false);
                                 world.addDistanceJoint(dragJoint.get());
                             }
                             else

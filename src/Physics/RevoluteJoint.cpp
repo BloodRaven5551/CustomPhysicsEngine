@@ -159,6 +159,7 @@ RevoluteJoint::RevoluteJoint(
 
 void RevoluteJoint::prepare(float deltaTime)
 {
+    externalImpactImpulse = 0.0f;
     cachedDeltaTime = deltaTime;
     cachedArmA = rotateVector(localAnchorA, bodyA->getRotation());
     cachedArmB = rotateVector(localAnchorB, bodyB->getRotation());
@@ -522,6 +523,13 @@ void RevoluteJoint::setMaxTorque(float torque)
 }
 
 float RevoluteJoint::getMaxTorque() const { return maxTorque; }
+void RevoluteJoint::addExternalImpactImpulse(float impulse)
+{
+    if (impulse > 0.0f)
+    {
+        externalImpactImpulse += impulse;
+    }
+}
 bool RevoluteJoint::isBroken() const { return broken; }
 
 void RevoluteJoint::resetBroken()
@@ -531,16 +539,20 @@ void RevoluteJoint::resetBroken()
     motorImpulse = 0.0f;
     lowerImpulse = 0.0f;
     upperImpulse = 0.0f;
+    externalImpactImpulse = 0.0f;
 }
 
 bool RevoluteJoint::evaluateBreakage(float deltaTime)
 {
     if (broken || deltaTime <= 0.0f)
     {
+        externalImpactImpulse = 0.0f;
         return false;
     }
 
-    const float linearForce = accumulatedImpulse.magnitude() / deltaTime;
+    const float linearForce =
+        std::max(accumulatedImpulse.magnitude(), externalImpactImpulse) / deltaTime;
+    externalImpactImpulse = 0.0f;
     const float angularImpulseSum =
         std::fabs(motorImpulse) + std::fabs(lowerImpulse) + std::fabs(upperImpulse);
     const float angularTorque = angularImpulseSum / deltaTime;

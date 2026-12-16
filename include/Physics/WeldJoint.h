@@ -19,6 +19,7 @@ private:
 
     float maxForce = 0.0f;
     float maxTorque = 0.0f;
+    float externalImpactImpulse = 0.0f;
     bool broken = false;
 
     Vector2 accumulatedLinearImpulse;
@@ -73,6 +74,7 @@ public:
     float getMaxForce() const;
     void setMaxTorque(float torque);
     float getMaxTorque() const;
+    void addExternalImpactImpulse(float impulse);
     bool isBroken() const;
     void resetBroken();
     bool evaluateBreakage(float deltaTime);
