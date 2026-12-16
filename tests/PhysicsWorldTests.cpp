@@ -2694,6 +2694,89 @@ int main()
         }
     }
 
+    // Test 64: SoftBody <-> SoftBody collision prevents SoftRings from ghosting through each other or cloth
+    {
+        // 64a: Two stacked SoftRings collide and stay separated vertically
+        PhysicsWorld stackWorld;
+        stackWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f);
+        PlaneCollider leftStackWall(Vector2(1.0f, 0.0f), 7.05f);
+        PlaneCollider rightStackWall(Vector2(-1.0f, 0.0f), -8.95f);
+        stackWorld.addPlane(&floor);
+        stackWorld.addPlane(&leftStackWall);
+        stackWorld.addPlane(&rightStackWall);
+
+        SoftBody ringBottom = SoftBody::makeSquishyRing(
+            Vector2(8.0f, 11.0f),
+            0.85f,
+            14,
+            2.0f,
+            1.05f,
+            0.88f,
+            0.82f,
+            0.06f
+        );
+        SoftBody ringTop = SoftBody::makeSquishyRing(
+            Vector2(8.05f, 8.8f),
+            0.85f,
+            14,
+            2.0f,
+            1.05f,
+            0.88f,
+            0.82f,
+            0.06f
+        );
+        stackWorld.addSoftBody(&ringBottom);
+        stackWorld.addSoftBody(&ringTop);
+
+        for (int step = 0; step < 150; ++step)
+        {
+            stackWorld.update(1.0f / 60.0f);
+        }
+
+        const float sepY = ringBottom.getCenterOfMass().y - ringTop.getCenterOfMass().y;
+        assert(sepY > 1.10f);
+
+        // 64b: A SoftRing dropped onto a suspended ClothSheet is caught by the cloth
+        PhysicsWorld catchWorld;
+        catchWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider cFloor(Vector2(0.0f, -1.0f), -12.0f);
+        catchWorld.addPlane(&cFloor);
+
+        SoftBody cloth = SoftBody::makeClothGrid(
+            Vector2(4.0f, 4.0f),
+            4,
+            10,
+            0.52f,
+            0.38f,
+            3.6f,
+            true,
+            0.06f,
+            0.96f
+        );
+        SoftBody dropRing = SoftBody::makeSquishyRing(
+            Vector2(6.34f, 2.3f),
+            0.75f,
+            14,
+            1.8f,
+            1.05f,
+            0.88f,
+            0.82f,
+            0.06f
+        );
+        catchWorld.addSoftBody(&cloth);
+        catchWorld.addSoftBody(&dropRing);
+
+        for (int step = 0; step < 150; ++step)
+        {
+            catchWorld.update(1.0f / 60.0f);
+        }
+
+        assert(dropRing.getCenterOfMass().y < 6.5f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;
