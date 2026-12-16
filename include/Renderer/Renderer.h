@@ -123,13 +123,31 @@ public:
     ) const;
     void drawSelectionHighlight(const RigidBody& body) const;
     void drawSoftBodySelectionHighlight(const SoftBody& softBody) const;
+    enum class GizmoMode : int
+    {
+        Compact = 0,
+        Move = 1,
+        Rotate = 2,
+        Scale = 3
+    };
+
     void drawTransformGizmo(
         const Vector2& centerWorld,
         const Vector2& rotateWorld,
         const Vector2& resizeWorld,
         bool rotateActive = false,
-        bool resizeActive = false
+        bool resizeActive = false,
+        GizmoMode mode = GizmoMode::Compact,
+        float gizmoRadius = 0.85f,
+        int moveAxisActive = 0 // 0=none, 1=X, 2=Y, 3=XY
     ) const;
+
+    static void getMoveGizmoHandles(
+        const Vector2& centerWorld,
+        float axisLength,
+        Vector2& outXEndWorld,
+        Vector2& outYEndWorld
+    );
 
     static void getBodyGizmoHandles(
         const RigidBody& body,

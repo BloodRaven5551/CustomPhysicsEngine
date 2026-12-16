@@ -116,7 +116,10 @@ namespace
     {
         switch (tool)
         {
-        case WorkbenchTool::Drag: return "Drag / Select";
+        case WorkbenchTool::Drag: return "Select / Drag (W)";
+        case WorkbenchTool::Move: return "Move (G)";
+        case WorkbenchTool::Rotate: return "Rotate (R)";
+        case WorkbenchTool::Scale: return "Scale (S)";
         case WorkbenchTool::Spawn: return "Spawn";
         case WorkbenchTool::Launch: return "Launch";
         case WorkbenchTool::BuildJoint: return "Joint Builder";
@@ -1766,6 +1769,172 @@ void EditorUI::renderInspectTab(
     }
 }
 
+void EditorUI::drawToolIcon(
+    SDL_Renderer* sdl,
+    WorkbenchTool tool,
+    const SDL_Rect& btn,
+    SDL_Color col
+) const
+{
+    const int cx = btn.x + btn.w / 2;
+    const int cy = btn.y + btn.h / 2;
+    SDL_SetRenderDrawColor(sdl, col.r, col.g, col.b, col.a);
+
+    auto line = [&](int x0, int y0, int x1, int y1)
+    {
+        SDL_RenderDrawLine(sdl, cx + x0, cy + y0, cx + x1, cy + y1);
+    };
+    auto rect = [&](int x, int y, int w, int h, bool filled)
+    {
+        const SDL_Rect r{ cx + x, cy + y, w, h };
+        if (filled) SDL_RenderFillRect(sdl, &r);
+        else SDL_RenderDrawRect(sdl, &r);
+    };
+
+    switch (tool)
+    {
+    case WorkbenchTool::Drag:
+        // Crisp selection cursor arrow
+        line(-4, -7, -4, 5);
+        line(-4, -7, 4, 1);
+        line(4, 1, 0, 1);
+        line(-4, 5, -1, 2);
+        line(0, 1, 3, 6);
+        line(-1, 2, 2, 7);
+        break;
+
+    case WorkbenchTool::Move:
+        // 4-way cardinal move arrows
+        line(-7, 0, 7, 0);
+        line(0, -7, 0, 7);
+        line(-7, 0, -4, -3);
+        line(-7, 0, -4, 3);
+        line(7, 0, 4, -3);
+        line(7, 0, 4, 3);
+        line(0, -7, -3, -4);
+        line(0, -7, 3, -4);
+        line(0, 7, -3, 4);
+        line(0, 7, 3, 4);
+        break;
+
+    case WorkbenchTool::Rotate:
+    {
+        // 270-degree orbit arc + tangentially placed arrowhead
+        constexpr int kSteps = 12;
+        constexpr float kStart = 0.45f;
+        constexpr float kSpan = 4.95f;
+        for (int i = 0; i < kSteps; ++i)
+        {
+            const float a0 = kStart + (static_cast<float>(i) / kSteps) * kSpan;
+            const float a1 = kStart + (static_cast<float>(i + 1) / kSteps) * kSpan;
+            line(
+                static_cast<int>(std::round(std::cos(a0) * 6.5f)),
+                static_cast<int>(std::round(std::sin(a0) * 6.5f)),
+                static_cast<int>(std::round(std::cos(a1) * 6.5f)),
+                static_cast<int>(std::round(std::sin(a1) * 6.5f))
+            );
+        }
+        line(6, -1, 3, -4);
+        line(6, -1, 8, -4);
+        break;
+    }
+
+    case WorkbenchTool::Scale:
+        // Corner frame + diagonal expand arrow
+        rect(-7, -7, 14, 14, false);
+        rect(-5, 1, 5, 5, true);
+        line(-1, 1, 5, -5);
+        line(5, -5, 1, -5);
+        line(5, -5, 5, -1);
+        break;
+
+    case WorkbenchTool::Inspect:
+        // Horizontal mixer/property sliders
+        line(-7, -5, 7, -5);
+        rect(-4, -7, 4, 4, true);
+        line(-7, 0, 7, 0);
+        rect(2, -2, 4, 4, true);
+        line(-7, 5, 7, 5);
+        rect(-2, 3, 4, 4, true);
+        break;
+
+    case WorkbenchTool::Spawn:
+        // Box silhouette + add cross
+        rect(-6, -5, 10, 10, false);
+        line(2, -7, 8, -7);
+        line(5, -10, 5, -4);
+        break;
+
+    case WorkbenchTool::Launch:
+        // Trajectory / rocket arrow up-right
+        line(-6, 6, 5, -5);
+        line(-5, 6, 6, -5);
+        line(5, -5, 0, -5);
+        line(5, -5, 5, 0);
+        line(-7, 2, -4, 2);
+        line(-3, 7, -3, 4);
+        break;
+
+    case WorkbenchTool::BuildJoint:
+        // Two hinge endpoints connected by constraint link
+        rect(-7, -6, 5, 5, false);
+        rect(2, 1, 5, 5, false);
+        line(-3, -2, 3, 2);
+        line(-2, -3, 4, 1);
+        break;
+
+    case WorkbenchTool::Blast:
+        // Radial 8-ray burst
+        line(-7, 0, -2, 0);
+        line(2, 0, 7, 0);
+        line(0, -7, 0, -2);
+        line(0, 2, 0, 7);
+        line(-5, -5, -2, -2);
+        line(2, 2, 5, 5);
+        line(-5, 5, -2, 2);
+        line(2, -2, 5, -5);
+        rect(-1, -1, 3, 3, true);
+        break;
+
+    case WorkbenchTool::Vortex:
+        // Swirl / spiral arms
+        line(-4, -6, 4, -6);
+        line(4, -6, 7, 0);
+        line(7, 0, 3, 6);
+        line(3, 6, -4, 6);
+        line(-4, 6, -7, 1);
+        line(-7, 1, -3, -3);
+        line(-3, -3, 2, -3);
+        line(2, -3, 3, 2);
+        line(3, 2, -1, 2);
+        break;
+
+    case WorkbenchTool::Repel:
+        // Center core + diverging outward arrows
+        rect(-2, -2, 4, 4, true);
+        line(-8, 0, -4, 0);
+        line(-8, 0, -5, -3);
+        line(-8, 0, -5, 3);
+        line(8, 0, 4, 0);
+        line(8, 0, 5, -3);
+        line(8, 0, 5, 3);
+        break;
+
+    case WorkbenchTool::Measure:
+        // Precision caliper / ruler beam
+        line(-7, 5, 7, -5);
+        line(-7, 2, -7, 8);
+        line(7, -8, 7, -2);
+        line(-2, 1, -1, 3);
+        line(2, -2, 3, 0);
+        break;
+
+    default:
+        rect(-3, -3, 6, 6, false);
+        break;
+    }
+}
+
 void EditorUI::renderLeftToolDock(
     SDL_Renderer* sdl,
     EditorViewState& state,
@@ -1782,7 +1951,6 @@ void EditorUI::renderLeftToolDock(
     struct ToolSlot
     {
         WorkbenchTool tool;
-        const char* badge;
         const char* title;
         const char* desc;
         SDL_Color accent;
@@ -1794,27 +1962,30 @@ void EditorUI::renderLeftToolDock(
     const SDL_Color blenderTeal{ 48, 152, 116, 255 };
 
     const ToolSlot slots[] = {
-        { WorkbenchTool::Drag,       "SEL", "Select & Drag",     "Click to select bodies; drag dynamic objects with a mouse spring.",               blenderBlue,  -1 },
-        { WorkbenchTool::Inspect,    "INS", "Inspect Tool",      "Click any body or soft body to edit mass, friction, tilt, size, and velocity.", blenderBlue,   3 },
-        { WorkbenchTool::Spawn,      "SPN", "Spawn Shape",       "Left-click open canvas to place the shape configured in Create.",                blenderBlue,   0 },
-        { WorkbenchTool::Launch,     "LCH", "Projectile Launch", "Pull back like a slingshot and release to fire the selected shape.",             blenderAmber,  0 },
-        { WorkbenchTool::BuildJoint, "JNT", "Joint Builder",     "Connect two bodies (or pin to world) with hinges, springs, welds, or sliders.",  blenderBlue,   1 },
-        { WorkbenchTool::Blast,      "BST", "Blast Field",       "Trigger radial impulse waves at the cursor.",                                   blenderAmber,  1 },
-        { WorkbenchTool::Vortex,     "VTX", "Vortex Field",      "Swirl nearby dynamic bodies around the cursor while held.",                      blenderAmber,  1 },
-        { WorkbenchTool::Repel,      "RPL", "Repel Field",       "Push nearby bodies smoothly away from cursor while held.",                       blenderAmber,  1 },
-        { WorkbenchTool::Measure,    "MSR", "Measure / Ray",     "Measure world distance and cast precision raycast laser against surfaces.",        blenderTeal,  -1 }
+        { WorkbenchTool::Drag,       "Select & Drag (W)",   "Click to select bodies; drag dynamic objects with a mouse spring.",                 blenderBlue,  -1 },
+        { WorkbenchTool::Move,       "Move Tool (G)",       "Translate any body/soft body smoothly along X/Y axes (hold Shift to snap 0.5m).",   blenderBlue,  -1 },
+        { WorkbenchTool::Rotate,     "Rotate Tool (R)",     "Rotate any body/soft body around its center (hold Shift to snap 15 deg).",         blenderBlue,  -1 },
+        { WorkbenchTool::Scale,      "Scale Tool (S)",      "Resize shapes or soft bodies directly from center or corner handle.",               blenderBlue,  -1 },
+        { WorkbenchTool::Inspect,    "Inspect Properties",  "Click any body or soft body to open and edit all physical parameters.",            blenderBlue,   3 },
+        { WorkbenchTool::Spawn,      "Spawn Shape",         "Left-click open canvas to place the shape configured in Create.",                  blenderBlue,   0 },
+        { WorkbenchTool::Launch,     "Projectile Launch",   "Pull back like a slingshot and release to fire the selected shape.",               blenderAmber,  0 },
+        { WorkbenchTool::BuildJoint, "Joint Builder",       "Connect two bodies (or pin to world) with hinges, springs, welds, or sliders.",    blenderBlue,   1 },
+        { WorkbenchTool::Blast,      "Blast Field",         "Trigger radial impulse waves at the cursor.",                                     blenderAmber,  1 },
+        { WorkbenchTool::Vortex,     "Vortex Field",        "Swirl nearby dynamic bodies around the cursor while held.",                        blenderAmber,  1 },
+        { WorkbenchTool::Repel,      "Repel Field",         "Push nearby bodies smoothly away from cursor while held.",                         blenderAmber,  1 },
+        { WorkbenchTool::Measure,    "Measure / Raycast",   "Measure world distance and cast precision raycast laser against surfaces.",          blenderTeal,  -1 }
     };
 
-    int ty = topY + 10;
+    int ty = topY + 8;
     const int btnW = kLeftToolbarWidth - 10; // 36 px
-    const int btnH = 30;
+    const int btnH = 29;
     const int btnX = 5;
 
     for (std::size_t i = 0; i < sizeof(slots) / sizeof(slots[0]); ++i)
     {
-        if (i == 2 || i == 4 || i == 5 || i == 8)
+        if (i == 4 || i == 8)
         {
-            SDL_SetRenderDrawColor(sdl, 50, 50, 50, 255);
+            SDL_SetRenderDrawColor(sdl, 52, 52, 52, 255);
             SDL_RenderDrawLine(sdl, 8, ty + 2, kLeftToolbarWidth - 9, ty + 2);
             ty += 8;
         }
@@ -1840,9 +2011,9 @@ void EditorUI::renderLeftToolDock(
 
         SDL_SetRenderDrawColor(
             sdl,
-            active ? 220 : (hovered ? 86 : 56),
-            active ? 230 : (hovered ? 86 : 56),
-            active ? 245 : (hovered ? 86 : 56),
+            active ? 225 : (hovered ? 88 : 56),
+            active ? 232 : (hovered ? 88 : 56),
+            active ? 245 : (hovered ? 88 : 56),
             255
         );
         SDL_RenderDrawRect(sdl, &btn);
@@ -1854,12 +2025,10 @@ void EditorUI::renderLeftToolDock(
             SDL_RenderFillRect(sdl, &bar);
         }
 
-        const int tw = textRenderer.measureWidth(slot.badge, TextStyle::Small);
-        const int th = textRenderer.getLineHeight(TextStyle::Small);
         const SDL_Color col = active
             ? SDL_Color{ 255, 255, 255, 255 }
-            : (hovered ? SDL_Color{ 238, 240, 245, 255 } : SDL_Color{ 186, 190, 196, 255 });
-        textRenderer.drawText(btn.x + (btn.w - tw) / 2, btn.y + (btn.h - th) / 2, slot.badge, col, TextStyle::Small);
+            : (hovered ? SDL_Color{ 242, 244, 248, 255 } : SDL_Color{ 202, 206, 212, 255 });
+        drawToolIcon(sdl, slot.tool, btn, col);
 
         if (hovered)
         {
@@ -2022,7 +2191,7 @@ void EditorUI::renderBottomStatusBar(
     SDL_RenderDrawLine(sdl, 0, barY, windowWidth, barY);
 
     const std::string hints =
-        "LMB Drag/Act  |  RMB Spawn  |  MMB Pan  |  Wheel Zoom  |  Q/E Tilt  |  [/] Scale  |  T Tools  |  N Dock";
+        "W Select  |  G Move  |  R Rotate  |  S Scale  |  Shift Snap  |  MMB Pan  |  T Tools  |  N Dock";
     textRenderer.drawText(10, barY + 5, hints, SDL_Color{ 148, 152, 160, 255 }, TextStyle::Small);
 
     const std::string metrics =

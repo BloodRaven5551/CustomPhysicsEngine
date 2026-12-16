@@ -1266,11 +1266,14 @@ int main()
             ResizeSoft
         };
         GizmoDragMode gizmoDragMode = GizmoDragMode::None;
+        int gizmoMoveAxisLock = 0; // 0 = Free XY, 1 = X only, 2 = Y only
+        bool gizmoScaleProportional = false;
         Vector2 gizmoDragStartWorld(0.0f, 0.0f);
         Vector2 gizmoStartPos(0.0f, 0.0f);
         Vector2 gizmoPivotWorld(0.0f, 0.0f);
         Vector2 gizmoLastWorld(0.0f, 0.0f);
         float gizmoLastAngle = 0.0f;
+        float gizmoStartBodyAngle = 0.0f;
         float gizmoStartDist = 1.0f;
         float gizmoStartScale = 1.0f;
         std::unordered_map<const SoftBody*, float> softBodyAnglesDeg;
@@ -1858,8 +1861,24 @@ int main()
                             world.update(1.0f / 60.0f);
                         }
                         break;
+                    case SDLK_w:
+                        viewState.activeTool = WorkbenchTool::Drag;
+                        setToast("Select / Drag Tool (W)");
+                        break;
+                    case SDLK_g:
+                        viewState.activeTool = WorkbenchTool::Move;
+                        setToast("Move Tool (G)");
+                        break;
                     case SDLK_r:
-                        loadPreset(static_cast<ScenePreset>(viewState.activeSceneIndex));
+                        if ((event.key.keysym.mod & KMOD_SHIFT) != 0)
+                        {
+                            loadPreset(static_cast<ScenePreset>(viewState.activeSceneIndex));
+                        }
+                        else
+                        {
+                            viewState.activeTool = WorkbenchTool::Rotate;
+                            setToast("Rotate Tool (R)");
+                        }
                         break;
                     case SDLK_t:
                         if ((event.key.keysym.mod & KMOD_SHIFT) != 0)
@@ -1908,9 +1927,14 @@ int main()
                                 setToast(err);
                             }
                         }
-                        else
+                        else if ((event.key.keysym.mod & KMOD_ALT) != 0)
                         {
                             viewState.highlightSleepingBodies = !viewState.highlightSleepingBodies;
+                        }
+                        else
+                        {
+                            viewState.activeTool = WorkbenchTool::Scale;
+                            setToast("Scale Tool (S)");
                         }
                         break;
                     case SDLK_k:
@@ -2205,31 +2229,100 @@ int main()
                     }
                     else if (event.button.button == SDL_BUTTON_LEFT)
                     {
-                        // 1) Check interactive on-canvas Transform Gizmo knobs first in Drag/Inspect
+                        // 1) Check interactive on-canvas Transform Gizmo handles & dedicated Move/Rotate/Scale tools
                         bool handledGizmoClick = false;
-                        if (viewState.activeTool == WorkbenchTool::Drag ||
-                            viewState.activeTool == WorkbenchTool::Inspect)
-                        {
-                            const float knobHitRadius = 0.28f / std::max(0.4f, viewState.cameraZoom);
-                            const float knobHitSq = knobHitRadius * knobHitRadius;
+                        const float knobHitRadius = 0.28f / std::max(0.4f, viewState.cameraZoom);
+                        const float knobHitSq = knobHitRadius * knobHitRadius;
+                        const bool isTransformTool =
+                            viewState.activeTool == WorkbenchTool::Drag ||
+                            viewState.activeTool == WorkbenchTool::Inspect ||
+                            viewState.activeTool == WorkbenchTool::Move ||
+                            viewState.activeTool == WorkbenchTool::Rotate ||
+                            viewState.activeTool == WorkbenchTool::Scale;
 
+                        if (isTransformTool)
+                        {
                             if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
                             {
                                 Vector2 rotH, resH;
                                 Renderer::getBodyGizmoHandles(*selectedBody, rotH, resH);
-                                if ((worldPos - rotH).squaredMagnitude() <= knobHitSq)
+                                const Vector2 centerW = selectedBody->getPosition();
+
+                                if (viewState.activeTool == WorkbenchTool::Move)
                                 {
-                                    gizmoDragMode = GizmoDragMode::RotateRigid;
-                                    gizmoPivotWorld = selectedBody->getPosition();
-                                    handledGizmoClick = true;
+                                    const float axisLen = std::clamp((resH - centerW).magnitude() * 1.05f, 0.85f, 2.5f);
+                                    Vector2 xEndW, yEndW;
+                                    Renderer::getMoveGizmoHandles(centerW, axisLen, xEndW, yEndW);
+                                    if ((worldPos - xEndW).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::MoveRigid;
+                                        gizmoMoveAxisLock = 1;
+                                        gizmoDragStartWorld = worldPos;
+                                        gizmoStartPos = centerW;
+                                        handledGizmoClick = true;
+                                    }
+                                    else if ((worldPos - yEndW).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::MoveRigid;
+                                        gizmoMoveAxisLock = 2;
+                                        gizmoDragStartWorld = worldPos;
+                                        gizmoStartPos = centerW;
+                                        handledGizmoClick = true;
+                                    }
+                                    else if ((worldPos - centerW).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::MoveRigid;
+                                        gizmoMoveAxisLock = 0;
+                                        gizmoDragStartWorld = worldPos;
+                                        gizmoStartPos = centerW;
+                                        handledGizmoClick = true;
+                                    }
                                 }
-                                else if ((worldPos - resH).squaredMagnitude() <= knobHitSq)
+                                else if (viewState.activeTool == WorkbenchTool::Rotate)
                                 {
-                                    gizmoDragMode = GizmoDragMode::ResizeRigid;
-                                    gizmoPivotWorld = selectedBody->getPosition();
-                                    gizmoStartDist = std::max(0.15f, (worldPos - gizmoPivotWorld).magnitude());
-                                    gizmoStartScale = rigidScaleFactors.contains(selectedBody) ? rigidScaleFactors[selectedBody] : 1.0f;
-                                    handledGizmoClick = true;
+                                    const float ringR = std::max(0.65f, (rotH - centerW).magnitude());
+                                    const float cursorR = (worldPos - centerW).magnitude();
+                                    if ((worldPos - rotH).squaredMagnitude() <= knobHitSq ||
+                                        std::fabs(cursorR - ringR) <= knobHitRadius)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::RotateRigid;
+                                        gizmoPivotWorld = centerW;
+                                        gizmoLastAngle = std::atan2(worldPos.y - centerW.y, worldPos.x - centerW.x);
+                                        gizmoStartBodyAngle = selectedBody->getRotation();
+                                        handledGizmoClick = true;
+                                    }
+                                }
+                                else if (viewState.activeTool == WorkbenchTool::Scale)
+                                {
+                                    if ((worldPos - resH).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::ResizeRigid;
+                                        gizmoScaleProportional = false;
+                                        gizmoPivotWorld = centerW;
+                                        gizmoStartDist = std::max(0.15f, (worldPos - gizmoPivotWorld).magnitude());
+                                        gizmoStartScale = rigidScaleFactors.contains(selectedBody) ? rigidScaleFactors[selectedBody] : 1.0f;
+                                        handledGizmoClick = true;
+                                    }
+                                }
+                                else // Drag or Inspect compact handles
+                                {
+                                    if ((worldPos - rotH).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::RotateRigid;
+                                        gizmoPivotWorld = centerW;
+                                        gizmoLastAngle = std::atan2(worldPos.y - centerW.y, worldPos.x - centerW.x);
+                                        gizmoStartBodyAngle = selectedBody->getRotation();
+                                        handledGizmoClick = true;
+                                    }
+                                    else if ((worldPos - resH).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::ResizeRigid;
+                                        gizmoScaleProportional = false;
+                                        gizmoPivotWorld = centerW;
+                                        gizmoStartDist = std::max(0.15f, (worldPos - gizmoPivotWorld).magnitude());
+                                        gizmoStartScale = rigidScaleFactors.contains(selectedBody) ? rigidScaleFactors[selectedBody] : 1.0f;
+                                        handledGizmoClick = true;
+                                    }
                                 }
                             }
                             else if (selectedSoftBody != nullptr && !removedSoftBodies.contains(selectedSoftBody))
@@ -2237,22 +2330,140 @@ int main()
                                 const float dispAngle = (softBodyAnglesDeg.contains(selectedSoftBody) ? softBodyAnglesDeg[selectedSoftBody] : 0.0f) * kDegToRad;
                                 Vector2 rotH, resH, centerW;
                                 Renderer::getSoftBodyGizmoHandles(*selectedSoftBody, dispAngle, rotH, resH, centerW);
-                                if ((worldPos - rotH).squaredMagnitude() <= knobHitSq)
+
+                                if (viewState.activeTool == WorkbenchTool::Move)
+                                {
+                                    const float axisLen = std::clamp((resH - centerW).magnitude() * 1.05f, 0.85f, 2.5f);
+                                    Vector2 xEndW, yEndW;
+                                    Renderer::getMoveGizmoHandles(centerW, axisLen, xEndW, yEndW);
+                                    if ((worldPos - xEndW).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::MoveSoft;
+                                        gizmoMoveAxisLock = 1;
+                                        gizmoLastWorld = worldPos;
+                                        handledGizmoClick = true;
+                                    }
+                                    else if ((worldPos - yEndW).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::MoveSoft;
+                                        gizmoMoveAxisLock = 2;
+                                        gizmoLastWorld = worldPos;
+                                        handledGizmoClick = true;
+                                    }
+                                    else if ((worldPos - centerW).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::MoveSoft;
+                                        gizmoMoveAxisLock = 0;
+                                        gizmoLastWorld = worldPos;
+                                        handledGizmoClick = true;
+                                    }
+                                }
+                                else if (viewState.activeTool == WorkbenchTool::Rotate)
+                                {
+                                    const float ringR = std::max(0.65f, (rotH - centerW).magnitude());
+                                    const float cursorR = (worldPos - centerW).magnitude();
+                                    if ((worldPos - rotH).squaredMagnitude() <= knobHitSq ||
+                                        std::fabs(cursorR - ringR) <= knobHitRadius)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::RotateSoft;
+                                        gizmoPivotWorld = centerW;
+                                        gizmoLastAngle = std::atan2(worldPos.y - centerW.y, worldPos.x - centerW.x);
+                                        handledGizmoClick = true;
+                                    }
+                                }
+                                else if (viewState.activeTool == WorkbenchTool::Scale)
+                                {
+                                    if ((worldPos - resH).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::ResizeSoft;
+                                        gizmoPivotWorld = centerW;
+                                        gizmoStartDist = std::max(0.2f, (worldPos - centerW).magnitude());
+                                        gizmoStartScale = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
+                                        handledGizmoClick = true;
+                                    }
+                                }
+                                else
+                                {
+                                    if ((worldPos - rotH).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::RotateSoft;
+                                        gizmoPivotWorld = centerW;
+                                        gizmoLastAngle = std::atan2(worldPos.y - centerW.y, worldPos.x - centerW.x);
+                                        handledGizmoClick = true;
+                                    }
+                                    else if ((worldPos - resH).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::ResizeSoft;
+                                        gizmoPivotWorld = centerW;
+                                        gizmoStartDist = std::max(0.2f, (worldPos - centerW).magnitude());
+                                        gizmoStartScale = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
+                                        handledGizmoClick = true;
+                                    }
+                                }
+                            }
+                        }
+
+                        if (!handledGizmoClick &&
+                            (viewState.activeTool == WorkbenchTool::Move ||
+                             viewState.activeTool == WorkbenchTool::Rotate ||
+                             viewState.activeTool == WorkbenchTool::Scale))
+                        {
+                            if (RigidBody* hit = world.findBodyAtPoint(worldPos, true))
+                            {
+                                selectRigid(hit);
+                                if (viewState.activeTool == WorkbenchTool::Move)
+                                {
+                                    gizmoDragMode = GizmoDragMode::MoveRigid;
+                                    gizmoMoveAxisLock = 0;
+                                    gizmoDragStartWorld = worldPos;
+                                    gizmoStartPos = hit->getPosition();
+                                }
+                                else if (viewState.activeTool == WorkbenchTool::Rotate)
+                                {
+                                    gizmoDragMode = GizmoDragMode::RotateRigid;
+                                    gizmoPivotWorld = hit->getPosition();
+                                    gizmoLastAngle = std::atan2(worldPos.y - gizmoPivotWorld.y, worldPos.x - gizmoPivotWorld.x);
+                                    gizmoStartBodyAngle = hit->getRotation();
+                                }
+                                else
+                                {
+                                    gizmoDragMode = GizmoDragMode::ResizeRigid;
+                                    gizmoScaleProportional = true;
+                                    gizmoPivotWorld = hit->getPosition();
+                                    gizmoStartDist = std::max(0.20f, (worldPos - gizmoPivotWorld).magnitude());
+                                    gizmoStartScale = rigidScaleFactors.contains(hit) ? rigidScaleFactors[hit] : 1.0f;
+                                }
+                            }
+                            else if (SoftBody* sbHit = findSoftBodyAtPoint(worldPos))
+                            {
+                                selectSoft(sbHit);
+                                const Vector2 centerW = sbHit->getCenterOfMass();
+                                if (viewState.activeTool == WorkbenchTool::Move)
+                                {
+                                    gizmoDragMode = GizmoDragMode::MoveSoft;
+                                    gizmoMoveAxisLock = 0;
+                                    gizmoLastWorld = worldPos;
+                                }
+                                else if (viewState.activeTool == WorkbenchTool::Rotate)
                                 {
                                     gizmoDragMode = GizmoDragMode::RotateSoft;
                                     gizmoPivotWorld = centerW;
                                     gizmoLastAngle = std::atan2(worldPos.y - centerW.y, worldPos.x - centerW.x);
-                                    handledGizmoClick = true;
                                 }
-                                else if ((worldPos - resH).squaredMagnitude() <= knobHitSq)
+                                else
                                 {
                                     gizmoDragMode = GizmoDragMode::ResizeSoft;
                                     gizmoPivotWorld = centerW;
-                                    gizmoStartDist = std::max(0.2f, (worldPos - centerW).magnitude());
-                                    gizmoStartScale = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
-                                    handledGizmoClick = true;
+                                    gizmoStartDist = std::max(0.20f, (worldPos - centerW).magnitude());
+                                    gizmoStartScale = softBodyScales.contains(sbHit) ? softBodyScales[sbHit] : 1.0f;
                                 }
                             }
+                            else
+                            {
+                                selectedBody = nullptr;
+                                selectedSoftBody = nullptr;
+                            }
+                            handledGizmoClick = true;
                         }
 
                         if (!handledGizmoClick && viewState.activeTool == WorkbenchTool::Drag)
@@ -2554,60 +2765,79 @@ int main()
                         {
                             if (gizmoDragMode == GizmoDragMode::MoveRigid)
                             {
-                                selectedBody->setPosition(gizmoStartPos + (worldPos - gizmoDragStartWorld));
+                                Vector2 delta = worldPos - gizmoDragStartWorld;
+                                if (gizmoMoveAxisLock == 1) delta.y = 0.0f;
+                                else if (gizmoMoveAxisLock == 2) delta.x = 0.0f;
+                                Vector2 nextPos = gizmoStartPos + delta;
+                                if (snapShift)
+                                {
+                                    if (gizmoMoveAxisLock != 2) nextPos.x = std::round(nextPos.x * 2.0f) * 0.5f;
+                                    if (gizmoMoveAxisLock != 1) nextPos.y = std::round(nextPos.y * 2.0f) * 0.5f;
+                                }
+                                selectedBody->setPosition(nextPos);
                                 selectedBody->setVelocity(Vector2(0.0f, 0.0f));
                                 selectedBody->setAngularVelocity(0.0f);
                                 if (!selectedBody->isStatic()) selectedBody->setAwake(true);
                             }
                             else if (gizmoDragMode == GizmoDragMode::RotateRigid)
                             {
-                                float angle = std::atan2(worldPos.y - gizmoPivotWorld.y, worldPos.x - gizmoPivotWorld.x);
+                                const float curAngle = std::atan2(worldPos.y - gizmoPivotWorld.y, worldPos.x - gizmoPivotWorld.x);
+                                float delta = curAngle - gizmoLastAngle;
+                                if (delta > kPiConst) delta -= 2.0f * kPiConst;
+                                else if (delta < -kPiConst) delta += 2.0f * kPiConst;
+                                gizmoLastAngle = curAngle;
+                                gizmoStartBodyAngle += delta;
+
+                                float nextAngle = gizmoStartBodyAngle;
                                 if (snapShift)
                                 {
                                     constexpr float kSnapRad = 15.0f * (3.14159265358979323846f / 180.0f);
-                                    angle = std::round(angle / kSnapRad) * kSnapRad;
+                                    nextAngle = std::round(nextAngle / kSnapRad) * kSnapRad;
                                 }
-                                applyRigidRotation(*selectedBody, angle);
+                                applyRigidRotation(*selectedBody, nextAngle);
                                 selectedBody->setAngularVelocity(0.0f);
                             }
                             else if (gizmoDragMode == GizmoDragMode::ResizeRigid)
                             {
                                 const Vector2 rel = worldPos - gizmoPivotWorld;
-                                const float rot = selectedBody->getRotation();
-                                const Vector2 localX(std::cos(rot), std::sin(rot));
-                                const Vector2 localY(-std::sin(rot), std::cos(rot));
                                 const ColliderType ct = selectedBody->getColliderType();
-                                if (ct == ColliderType::OBB || ct == ColliderType::AABB)
-                                {
-                                    const float newHW = std::clamp(std::fabs(rel.dot(localX)), 0.10f, 7.0f);
-                                    const float newHH = std::clamp(std::fabs(rel.dot(localY)), 0.075f, 4.0f);
-                                    selectedBody->setOBBCollider(OBBCollider(newHW, newHH));
-                                    if (!selectedBody->isStatic()) selectedBody->setAwake(true);
-                                }
-                                else if (ct == ColliderType::Circle)
-                                {
-                                    const float r = std::clamp(rel.magnitude(), 0.15f, 4.0f);
-                                    selectedBody->setCircleCollider(CircleCollider(r));
-                                    if (!selectedBody->isStatic()) selectedBody->setAwake(true);
-                                }
-                                else if (ct == ColliderType::Polygon)
-                                {
-                                    const int sides = std::clamp(static_cast<int>(selectedBody->getPolygonCollider().getVertexCount()), 3, 8);
-                                    const float r = std::clamp(rel.magnitude(), 0.20f, 4.0f);
-                                    selectedBody->setPolygonCollider(PolygonCollider::makeRegular(sides, r));
-                                    if (!selectedBody->isStatic()) selectedBody->setAwake(true);
-                                }
-                                else if (ct == ColliderType::Capsule)
-                                {
-                                    const float r = std::clamp(std::fabs(rel.dot(localX)), 0.10f, 2.0f);
-                                    const float hl = std::clamp(std::fabs(rel.dot(localY)) - r, 0.05f, 3.0f);
-                                    selectedBody->setCapsuleCollider(CapsuleCollider(r, hl));
-                                    if (!selectedBody->isStatic()) selectedBody->setAwake(true);
-                                }
-                                else
+                                if (gizmoScaleProportional || ct == ColliderType::Compound || ct == ColliderType::Chain)
                                 {
                                     const float dist = std::max(0.15f, rel.magnitude());
                                     applyRigidScaleFactor(*selectedBody, gizmoStartScale * (dist / gizmoStartDist));
+                                }
+                                else
+                                {
+                                    const float rot = selectedBody->getRotation();
+                                    const Vector2 localX(std::cos(rot), std::sin(rot));
+                                    const Vector2 localY(-std::sin(rot), std::cos(rot));
+                                    if (ct == ColliderType::OBB || ct == ColliderType::AABB)
+                                    {
+                                        const float newHW = std::clamp(std::fabs(rel.dot(localX)), 0.10f, 7.0f);
+                                        const float newHH = std::clamp(std::fabs(rel.dot(localY)), 0.075f, 4.0f);
+                                        selectedBody->setOBBCollider(OBBCollider(newHW, newHH));
+                                        if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+                                    }
+                                    else if (ct == ColliderType::Circle)
+                                    {
+                                        const float r = std::clamp(rel.magnitude(), 0.15f, 4.0f);
+                                        selectedBody->setCircleCollider(CircleCollider(r));
+                                        if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+                                    }
+                                    else if (ct == ColliderType::Polygon)
+                                    {
+                                        const int sides = std::clamp(static_cast<int>(selectedBody->getPolygonCollider().getVertexCount()), 3, 8);
+                                        const float r = std::clamp(rel.magnitude(), 0.20f, 4.0f);
+                                        selectedBody->setPolygonCollider(PolygonCollider::makeRegular(sides, r));
+                                        if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+                                    }
+                                    else if (ct == ColliderType::Capsule)
+                                    {
+                                        const float r = std::clamp(std::fabs(rel.dot(localX)), 0.10f, 2.0f);
+                                        const float hl = std::clamp(std::fabs(rel.dot(localY)) - r, 0.05f, 3.0f);
+                                        selectedBody->setCapsuleCollider(CapsuleCollider(r, hl));
+                                        if (!selectedBody->isStatic()) selectedBody->setAwake(true);
+                                    }
                                 }
                             }
                         }
@@ -2615,7 +2845,10 @@ int main()
                         {
                             if (gizmoDragMode == GizmoDragMode::MoveSoft)
                             {
-                                selectedSoftBody->translate(worldPos - gizmoLastWorld);
+                                Vector2 delta = worldPos - gizmoLastWorld;
+                                if (gizmoMoveAxisLock == 1) delta.y = 0.0f;
+                                else if (gizmoMoveAxisLock == 2) delta.x = 0.0f;
+                                selectedSoftBody->translate(delta);
                                 gizmoLastWorld = worldPos;
                             }
                             else if (gizmoDragMode == GizmoDragMode::RotateSoft)
@@ -2678,6 +2911,8 @@ int main()
                          event.button.button == SDL_BUTTON_LEFT)
                 {
                     gizmoDragMode = GizmoDragMode::None;
+                    gizmoMoveAxisLock = 0;
+                    gizmoScaleProportional = false;
                     releaseDrag();
                     isFieldActive = false;
                     if (isAimingLaunch)
@@ -2948,17 +3183,29 @@ int main()
 
             renderer.drawContactGizmos(world.getLastContactDebugInfo());
 
+            Renderer::GizmoMode activeGizmoMode = Renderer::GizmoMode::Compact;
+            if (viewState.activeTool == WorkbenchTool::Move) activeGizmoMode = Renderer::GizmoMode::Move;
+            else if (viewState.activeTool == WorkbenchTool::Rotate) activeGizmoMode = Renderer::GizmoMode::Rotate;
+            else if (viewState.activeTool == WorkbenchTool::Scale) activeGizmoMode = Renderer::GizmoMode::Scale;
+
             if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
             {
                 renderer.drawSelectionHighlight(*selectedBody);
                 Vector2 rotH, resH;
                 Renderer::getBodyGizmoHandles(*selectedBody, rotH, resH);
+                const float moveAxisLen = std::clamp((resH - selectedBody->getPosition()).magnitude() * 1.05f, 0.85f, 2.5f);
+                const int activeAxis = (gizmoDragMode == GizmoDragMode::MoveRigid)
+                    ? (gizmoMoveAxisLock == 0 ? 3 : gizmoMoveAxisLock)
+                    : 0;
                 renderer.drawTransformGizmo(
                     selectedBody->getPosition(),
                     rotH,
                     resH,
                     gizmoDragMode == GizmoDragMode::RotateRigid,
-                    gizmoDragMode == GizmoDragMode::ResizeRigid
+                    gizmoDragMode == GizmoDragMode::ResizeRigid,
+                    activeGizmoMode,
+                    moveAxisLen,
+                    activeAxis
                 );
             }
             else if (selectedSoftBody != nullptr && !removedSoftBodies.contains(selectedSoftBody))
@@ -2969,12 +3216,19 @@ int main()
                     kDegToRad;
                 Vector2 rotH, resH, centerW;
                 Renderer::getSoftBodyGizmoHandles(*selectedSoftBody, dispAngle, rotH, resH, centerW);
+                const float moveAxisLen = std::clamp((resH - centerW).magnitude() * 1.05f, 0.85f, 2.5f);
+                const int activeAxis = (gizmoDragMode == GizmoDragMode::MoveSoft)
+                    ? (gizmoMoveAxisLock == 0 ? 3 : gizmoMoveAxisLock)
+                    : 0;
                 renderer.drawTransformGizmo(
                     centerW,
                     rotH,
                     resH,
                     gizmoDragMode == GizmoDragMode::RotateSoft,
-                    gizmoDragMode == GizmoDragMode::ResizeSoft
+                    gizmoDragMode == GizmoDragMode::ResizeSoft,
+                    activeGizmoMode,
+                    moveAxisLen,
+                    activeAxis
                 );
             }
 

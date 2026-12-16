@@ -52,7 +52,10 @@ enum class WorkbenchTool : int
     Vortex = 5,
     Repel = 6,
     BuildJoint = 7,
-    Inspect = 8
+    Inspect = 8,
+    Move = 9,
+    Rotate = 10,
+    Scale = 11
 };
 
 enum class JointBuildType : int
@@ -403,6 +406,13 @@ private:
         int topY,
         int height
     );
+
+    void drawToolIcon(
+        SDL_Renderer* sdl,
+        WorkbenchTool tool,
+        const SDL_Rect& btn,
+        SDL_Color col
+    ) const;
 
     void renderRightOutlinerPreview(
         SDL_Renderer* sdl,

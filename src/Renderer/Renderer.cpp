@@ -1385,15 +1385,131 @@ void Renderer::getSoftBodyGizmoHandles(
     outResizeWorld = outCenterWorld + localX * halfW + localY * halfH;
 }
 
+void Renderer::getMoveGizmoHandles(
+    const Vector2& centerWorld,
+    float axisLength,
+    Vector2& outXEndWorld,
+    Vector2& outYEndWorld
+)
+{
+    const float len = std::max(0.65f, axisLength);
+    outXEndWorld = centerWorld + Vector2(len, 0.0f);
+    outYEndWorld = centerWorld + Vector2(0.0f, -len); // up in screen-oriented physics world (Y+ down, so -Y is visual Up)
+}
+
 void Renderer::drawTransformGizmo(
     const Vector2& centerWorld,
     const Vector2& rotateWorld,
     const Vector2& resizeWorld,
     bool rotateActive,
-    bool resizeActive
+    bool resizeActive,
+    GizmoMode mode,
+    float gizmoRadius,
+    int moveAxisActive
 ) const
 {
     const Vector2 sCenter = worldToScreen(centerWorld);
+
+    if (mode == GizmoMode::Move)
+    {
+        Vector2 xEndW, yEndW;
+        getMoveGizmoHandles(centerWorld, gizmoRadius, xEndW, yEndW);
+        const Vector2 sX = worldToScreen(xEndW);
+        const Vector2 sY = worldToScreen(yEndW);
+
+        // X Axis (Blender Crimson Red)
+        const SDL_Color xCol = (moveAxisActive == 1)
+            ? SDL_Color{ 255, 225, 110, 255 }
+            : SDL_Color{ 230, 72, 72, 240 };
+        SDL_SetRenderDrawColor(sdlRenderer, xCol.r, xCol.g, xCol.b, xCol.a);
+        SDL_RenderDrawLine(sdlRenderer, static_cast<int>(sCenter.x), static_cast<int>(sCenter.y), static_cast<int>(sX.x), static_cast<int>(sX.y));
+        SDL_RenderDrawLine(sdlRenderer, static_cast<int>(sCenter.x), static_cast<int>(sCenter.y) + 1, static_cast<int>(sX.x), static_cast<int>(sX.y) + 1);
+        const SDL_Rect xHead{ static_cast<int>(sX.x) - 5, static_cast<int>(sX.y) - 5, 10, 10 };
+        SDL_RenderFillRect(sdlRenderer, &xHead);
+
+        // Y Axis (Blender Lime Green)
+        const SDL_Color yCol = (moveAxisActive == 2)
+            ? SDL_Color{ 255, 225, 110, 255 }
+            : SDL_Color{ 98, 212, 82, 240 };
+        SDL_SetRenderDrawColor(sdlRenderer, yCol.r, yCol.g, yCol.b, yCol.a);
+        SDL_RenderDrawLine(sdlRenderer, static_cast<int>(sCenter.x), static_cast<int>(sCenter.y), static_cast<int>(sY.x), static_cast<int>(sY.y));
+        SDL_RenderDrawLine(sdlRenderer, static_cast<int>(sCenter.x) + 1, static_cast<int>(sCenter.y), static_cast<int>(sY.x) + 1, static_cast<int>(sY.y));
+        const SDL_Rect yHead{ static_cast<int>(sY.x) - 5, static_cast<int>(sY.y) - 5, 10, 10 };
+        SDL_RenderFillRect(sdlRenderer, &yHead);
+
+        // Center free-move square/ring
+        const SDL_Rect centerBox{ static_cast<int>(sCenter.x) - 6, static_cast<int>(sCenter.y) - 6, 12, 12 };
+        SDL_SetRenderDrawColor(
+            sdlRenderer,
+            (moveAxisActive == 3) ? 255 : 228,
+            (moveAxisActive == 3) ? 220 : 232,
+            (moveAxisActive == 3) ? 90 : 240,
+            230
+        );
+        SDL_RenderDrawRect(sdlRenderer, &centerBox);
+        return;
+    }
+
+    if (mode == GizmoMode::Rotate)
+    {
+        const float r = std::max(0.65f, (rotateWorld - centerWorld).magnitude());
+        constexpr int kSegs = 40;
+        constexpr float kTwoPi = 6.28318530718f;
+        SDL_SetRenderDrawColor(
+            sdlRenderer,
+            rotateActive ? 255 : 88,
+            rotateActive ? 220 : 185,
+            rotateActive ? 80 : 248,
+            225
+        );
+        for (int i = 0; i < kSegs; ++i)
+        {
+            const float a0 = (static_cast<float>(i) / static_cast<float>(kSegs)) * kTwoPi;
+            const float a1 = (static_cast<float>(i + 1) / static_cast<float>(kSegs)) * kTwoPi;
+            const Vector2 p0 = worldToScreen(centerWorld + Vector2(std::cos(a0), std::sin(a0)) * r);
+            const Vector2 p1 = worldToScreen(centerWorld + Vector2(std::cos(a1), std::sin(a1)) * r);
+            SDL_RenderDrawLine(sdlRenderer, static_cast<int>(p0.x), static_cast<int>(p0.y), static_cast<int>(p1.x), static_cast<int>(p1.y));
+        }
+
+        const Vector2 sRot = worldToScreen(rotateWorld);
+        SDL_RenderDrawLine(sdlRenderer, static_cast<int>(sCenter.x), static_cast<int>(sCenter.y), static_cast<int>(sRot.x), static_cast<int>(sRot.y));
+        drawFilledCircle(
+            rotateWorld,
+            0.14f,
+            rotateActive ? SDL_Color{ 255, 220, 80, 255 } : SDL_Color{ 88, 185, 248, 255 }
+        );
+        drawFilledCircle(rotateWorld, 0.055f, SDL_Color{ 22, 24, 28, 255 });
+        return;
+    }
+
+    if (mode == GizmoMode::Scale)
+    {
+        const Vector2 sRes = worldToScreen(resizeWorld);
+        const int halfPx = std::max(18, static_cast<int>(std::fabs(sRes.x - sCenter.x)));
+        const int halfPy = std::max(18, static_cast<int>(std::fabs(sRes.y - sCenter.y)));
+        const SDL_Rect frame{
+            static_cast<int>(sCenter.x) - halfPx,
+            static_cast<int>(sCenter.y) - halfPy,
+            halfPx * 2,
+            halfPy * 2
+        };
+        SDL_SetRenderDrawColor(
+            sdlRenderer,
+            resizeActive ? 255 : 64,
+            resizeActive ? 220 : 205,
+            resizeActive ? 80 : 148,
+            195
+        );
+        SDL_RenderDrawRect(sdlRenderer, &frame);
+        SDL_RenderDrawLine(sdlRenderer, static_cast<int>(sCenter.x), static_cast<int>(sCenter.y), static_cast<int>(sRes.x), static_cast<int>(sRes.y));
+
+        const SDL_Rect corner{ static_cast<int>(sRes.x) - 7, static_cast<int>(sRes.y) - 7, 14, 14 };
+        SDL_RenderFillRect(sdlRenderer, &corner);
+        SDL_SetRenderDrawColor(sdlRenderer, 20, 22, 26, 255);
+        SDL_RenderDrawRect(sdlRenderer, &corner);
+        return;
+    }
+
     const Vector2 sRot = worldToScreen(rotateWorld);
     const Vector2 sRes = worldToScreen(resizeWorld);
 
