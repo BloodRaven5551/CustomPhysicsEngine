@@ -4814,9 +4814,82 @@ int main()
                 {
                     if (!removedBodies.contains(&(*it)))
                     {
-                        selectedBody = &(*it);
+                        selectRigid(&(*it));
                         break;
                     }
+                }
+            }
+            if (actions.selectNextBody)
+            {
+                const auto& worldBodies = world.getBodies();
+                std::vector<RigidBody*> activeList;
+                activeList.reserve(worldBodies.size());
+                int curPos = -1;
+                for (RigidBody* b : worldBodies)
+                {
+                    if (b != nullptr && b != &studioGroundAnchor && !removedBodies.contains(b))
+                    {
+                        if (b == selectedBody) curPos = static_cast<int>(activeList.size());
+                        activeList.push_back(b);
+                    }
+                }
+                if (!activeList.empty())
+                {
+                    const int nextPos = (curPos + 1) % static_cast<int>(activeList.size());
+                    selectRigid(activeList[static_cast<std::size_t>(nextPos)]);
+                }
+            }
+            if (actions.deselectAll)
+            {
+                selectedBody = nullptr;
+                selectedSoftBody = nullptr;
+            }
+            if (actions.quickSpawnShape >= 0 && actions.quickSpawnShape <= 5)
+            {
+                recordUndoSnapshot();
+                viewState.spawn.shape = static_cast<SpawnPresetShape>(actions.quickSpawnShape);
+                selectRigid(spawnConfiguredBody(
+                    world,
+                    bodies,
+                    viewState.spawn,
+                    viewState.cameraCenterWorld
+                ));
+                setToast("Added shape to viewport");
+            }
+            if (std::fabs(actions.nudgeSelectedRotateDeg) > 1e-4f)
+            {
+                if (selectedBody != nullptr)
+                {
+                    recordUndoSnapshot();
+                    applyRigidRotation(*selectedBody, selectedBody->getRotation() + actions.nudgeSelectedRotateDeg * kDegToRad);
+                }
+                else if (selectedSoftBody != nullptr)
+                {
+                    recordUndoSnapshot();
+                    selectedSoftBody->rotateAround(selectedSoftBody->getCenterOfMass(), actions.nudgeSelectedRotateDeg * kDegToRad);
+                    softBodyAnglesDeg[selectedSoftBody] = wrapDegrees(
+                        (softBodyAnglesDeg.contains(selectedSoftBody) ? softBodyAnglesDeg[selectedSoftBody] : 0.0f) +
+                        actions.nudgeSelectedRotateDeg
+                    );
+                }
+            }
+            if (std::fabs(actions.nudgeSelectedScaleFactor - 1.0f) > 1e-4f)
+            {
+                const float factor = actions.nudgeSelectedScaleFactor;
+                if (selectedBody != nullptr)
+                {
+                    recordUndoSnapshot();
+                    const float cur = rigidScaleFactors.contains(selectedBody) ? rigidScaleFactors[selectedBody] : 1.0f;
+                    applyRigidScaleFactor(*selectedBody, cur * factor);
+                }
+                else if (selectedSoftBody != nullptr)
+                {
+                    recordUndoSnapshot();
+                    const float cur = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
+                    const float next = std::clamp(cur * factor, 0.35f, 2.50f);
+                    const float ratio = next / std::max(0.05f, cur);
+                    selectedSoftBody->scaleAround(selectedSoftBody->getCenterOfMass(), ratio);
+                    softBodyScales[selectedSoftBody] = next;
                 }
             }
             if (actions.toggleSelectedSleep && selectedBody != nullptr)
@@ -4905,6 +4978,25 @@ int main()
                 recordUndoSnapshot();
                 deleteSoftBody(selectedSoftBody);
                 setToast("Deleted soft body");
+            }
+            if (actions.deleteSelectedAny)
+            {
+                if (selectedBody != nullptr)
+                {
+                    recordUndoSnapshot();
+                    deleteBody(selectedBody);
+                    setToast("Deleted body");
+                }
+                else if (selectedSoftBody != nullptr)
+                {
+                    recordUndoSnapshot();
+                    deleteSoftBody(selectedSoftBody);
+                    setToast("Deleted soft body");
+                }
+            }
+            if (actions.quitApplication)
+            {
+                running = false;
             }
             if (actions.outlinerSelectHandle != 0)
             {

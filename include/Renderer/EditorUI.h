@@ -280,6 +280,13 @@ struct EditorActions
     bool softTransformChanged = false;
     bool softScaleChanged = false;
     bool deleteSelectedSoftBody = false;
+    bool deleteSelectedAny = false;
+    bool selectNextBody = false;
+    bool deselectAll = false;
+    int quickSpawnShape = -1;
+    float nudgeSelectedRotateDeg = 0.0f;
+    float nudgeSelectedScaleFactor = 1.0f;
+    bool quitApplication = false;
 
     OutlinerItemKind outlinerSelectKind = OutlinerItemKind::RigidBody;
     std::uintptr_t outlinerSelectHandle = 0;
@@ -292,10 +299,11 @@ class EditorUI
 {
 public:
     static constexpr int kDefaultWindowWidth = 1400;
-    static constexpr int kDefaultWindowHeight = 900;
-    static constexpr int kTopBarHeight = 36;
+    static constexpr int kDefaultWindowHeight = 910;
+    static constexpr int kMenuBarHeight = 26;
+    static constexpr int kTopBarHeight = 34;
     static constexpr int kTabBarHeight = 26;
-    static constexpr int kTopChromeHeight = kTopBarHeight + kTabBarHeight;
+    static constexpr int kTopChromeHeight = kMenuBarHeight + kTopBarHeight + kTabBarHeight;
     static constexpr int kLeftToolbarWidth = 46;
     static constexpr int kSidePanelWidth = 308;
     static constexpr int kBottomBarHeight = 24;
@@ -329,6 +337,13 @@ private:
     SDL_Rect outlinerListRect{ 0, 0, 0, 0 };
     int outlinerScrollPx = 0;
     int outlinerContentHeight = 0;
+
+    int openMenuIndex = -1;
+    int openMenuAnchorX = 0;
+    SDL_Rect openMenuDropRect{ 0, 0, 0, 0 };
+    bool showHelpOverlay = false;
+    int helpOverlayPage = 0;
+    SDL_Rect helpModalRect{ 0, 0, 0, 0 };
 
     PendingTooltip activeTooltip;
 
@@ -474,6 +489,25 @@ private:
         SDL_Color col
     ) const;
 
+    void renderTopMenuBar(
+        SDL_Renderer* sdl,
+        EditorViewState& state,
+        EditorActions& actions,
+        bool isFullscreen
+    );
+
+    void renderActiveMenuDropdown(
+        SDL_Renderer* sdl,
+        EditorViewState& state,
+        EditorActions& actions,
+        bool hasSelection
+    );
+
+    void renderHelpOverlayModal(
+        SDL_Renderer* sdl,
+        EditorActions& actions
+    );
+
     void renderWorkspaceTabBar(
         SDL_Renderer* sdl,
         const EditorViewState& state,
@@ -534,6 +568,7 @@ public:
     bool isPointerOverUI(int x, int y) const;
     bool isPointerCaptured() const;
     bool isSliderActive() const { return activeSliderId != 0; }
+    bool hasBlockingOverlay() const { return openMenuIndex >= 0 || showHelpOverlay; }
 
     EditorActions render(
         SDL_Renderer* sdl,

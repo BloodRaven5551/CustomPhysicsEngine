@@ -197,6 +197,17 @@ void EditorUI::handleEvent(const SDL_Event& event)
         const int maxScroll = std::max(0, outlinerContentHeight - outlinerListRect.h);
         outlinerScrollPx = std::clamp(outlinerScrollPx - event.wheel.y * 22, 0, maxScroll);
     }
+    else if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)
+    {
+        if (showHelpOverlay)
+        {
+            showHelpOverlay = false;
+        }
+        else if (openMenuIndex >= 0)
+        {
+            openMenuIndex = -1;
+        }
+    }
 }
 
 void EditorUI::endFrame()
@@ -207,6 +218,10 @@ void EditorUI::endFrame()
 
 bool EditorUI::isPointerOverUI(int x, int y) const
 {
+    if (showHelpOverlay || openMenuIndex >= 0)
+    {
+        return true;
+    }
     if (y < kTopChromeHeight || y >= windowHeight - kBottomBarHeight)
     {
         return true;
@@ -1240,7 +1255,7 @@ void EditorUI::renderWorldTab(
     {
         actions.solverConfigChanged = true;
     }
-    sy += 24;
+    sy += 21;
     if (drawSwitchRow(
             sdl,
             sx,
@@ -1254,7 +1269,7 @@ void EditorUI::renderWorldTab(
     {
         actions.solverConfigChanged = true;
     }
-    sy += 24;
+    sy += 21;
     if (drawSwitchRow(
             sdl,
             sx,
@@ -1268,20 +1283,20 @@ void EditorUI::renderWorldTab(
     {
         actions.solverConfigChanged = true;
     }
-    sy += 24;
+    sy += 21;
     if (drawSwitchRow(sdl, sx, sy, sw, "Arena Floor & Walls", state.arenaBoundsEnabled))
     {
         actions.boundsChanged = true;
     }
-    sy += 26;
+    sy += 24;
 
     // 3. Overlays
     drawSectionLabel(sdl, sx, sy, sw, "DEBUG OVERLAYS");
-    sy += 23;
+    sy += 22;
     drawSwitchRow(sdl, sx, sy, sw, "1m Engineering Grid", state.showGrid);
-    sy += 24;
+    sy += 21;
     drawSwitchRow(sdl, sx, sy, sw, "Contact Points & Normals", state.drawContacts);
-    sy += 24;
+    sy += 21;
     drawSwitchRow(
         sdl,
         sx,
@@ -1292,9 +1307,9 @@ void EditorUI::renderWorldTab(
         "Broad-Phase AABBs",
         "Shows coarse Axis-Aligned Bounding Boxes used first to quickly rule out distant objects before exact collision checks."
     );
-    sy += 24;
+    sy += 21;
     drawSwitchRow(sdl, sx, sy, sw, "Velocity Vectors", state.drawVelocityVectors);
-    sy += 24;
+    sy += 21;
     drawSwitchRow(
         sdl,
         sx,
@@ -1306,7 +1321,7 @@ void EditorUI::renderWorldTab(
         "Casts a continuous laser beam from top-center to your mouse, showing exact hit point and surface normal.",
         SDL_Color{ 225, 85, 85, 255 }
     );
-    sy += 24;
+    sy += 23;
 
     // 4. Fluids & Camera Navigation
     drawSectionLabel(
@@ -2086,6 +2101,534 @@ void EditorUI::renderLeftToolDock(
     }
 }
 
+void EditorUI::renderTopMenuBar(
+    SDL_Renderer* sdl,
+    EditorViewState& state,
+    EditorActions& actions,
+    bool isFullscreen
+)
+{
+    const SDL_Rect bar{ 0, 0, windowWidth, kMenuBarHeight };
+    SDL_SetRenderDrawColor(sdl, 20, 20, 20, 255);
+    SDL_RenderFillRect(sdl, &bar);
+    SDL_SetRenderDrawColor(sdl, 44, 44, 44, 255);
+    SDL_RenderDrawLine(sdl, 0, kMenuBarHeight - 1, windowWidth, kMenuBarHeight - 1);
+
+    int x = 10;
+    textRenderer.drawText(x, 5, "Physics Studio", SDL_Color{ 228, 232, 238, 255 }, TextStyle::Header);
+    x += textRenderer.measureWidth("Physics Studio", TextStyle::Header) + 14;
+
+    SDL_SetRenderDrawColor(sdl, 50, 50, 50, 255);
+    SDL_RenderDrawLine(sdl, x - 6, 5, x - 6, kMenuBarHeight - 5);
+
+    const char* menus[] = { "File", "Edit", "View", "Select", "Add", "Object", "Help" };
+    for (int i = 0; i < 7; ++i)
+    {
+        const int lw = textRenderer.measureWidth(menus[i], TextStyle::Body);
+        const int itemW = lw + 16;
+        const SDL_Rect itemRect{ x, 2, itemW, kMenuBarHeight - 4 };
+        const bool isOpen = (openMenuIndex == i);
+        const bool hovered = isInside(itemRect, mouseX, mouseY);
+
+        if (isOpen)
+        {
+            SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+            SDL_RenderFillRect(sdl, &itemRect);
+        }
+        else if (hovered)
+        {
+            SDL_SetRenderDrawColor(sdl, 52, 52, 52, 255);
+            SDL_RenderFillRect(sdl, &itemRect);
+        }
+
+        textRenderer.drawText(
+            x + 8,
+            5,
+            menus[i],
+            isOpen ? SDL_Color{ 255, 255, 255, 255 } : (hovered ? SDL_Color{ 238, 240, 246, 255 } : SDL_Color{ 196, 200, 208, 255 }),
+            TextStyle::Body
+        );
+
+        if (hovered && openMenuIndex >= 0 && openMenuIndex != i)
+        {
+            openMenuIndex = i;
+            openMenuAnchorX = x;
+        }
+        if (hovered && mouseJustPressed && activeSliderId == 0)
+        {
+            openMenuIndex = isOpen ? -1 : i;
+            openMenuAnchorX = x;
+            showHelpOverlay = false;
+        }
+
+        x += itemW + 2;
+    }
+
+    // Right side of Menu Bar: [T] Tools, [N] Dock, Fullscreen, [?] Help Manual
+    const SDL_Color blue{ 71, 114, 179, 255 };
+    int rx = windowWidth - 8;
+
+    const int nW = 24;
+    rx -= nW;
+    if (drawPillButton(sdl, SDL_Rect{ rx, 3, nW, 20 }, "N", !state.sidebarCollapsed, blue, true))
+    {
+        state.sidebarCollapsed = !state.sidebarCollapsed;
+        sidebarCollapsed = state.sidebarCollapsed;
+    }
+    rx -= 4;
+
+    const int tW = 24;
+    rx -= tW;
+    if (drawPillButton(sdl, SDL_Rect{ rx, 3, tW, 20 }, "T", !state.leftToolbarCollapsed, blue, true))
+    {
+        state.leftToolbarCollapsed = !state.leftToolbarCollapsed;
+        leftToolbarCollapsed = state.leftToolbarCollapsed;
+    }
+    rx -= 6;
+
+    const int fullW = 72;
+    rx -= fullW;
+    if (drawPillButton(sdl, SDL_Rect{ rx, 3, fullW, 20 }, isFullscreen ? "Window" : "Full (F11)", isFullscreen, blue, true))
+    {
+        actions.toggleFullscreen = true;
+    }
+    rx -= 6;
+
+    const int helpBtnW = 54;
+    rx -= helpBtnW;
+    if (drawPillButton(sdl, SDL_Rect{ rx, 3, helpBtnW, 20 }, "Manual", showHelpOverlay, blue, true))
+    {
+        showHelpOverlay = !showHelpOverlay;
+        openMenuIndex = -1;
+    }
+}
+
+void EditorUI::renderActiveMenuDropdown(
+    SDL_Renderer* sdl,
+    EditorViewState& state,
+    EditorActions& actions,
+    bool hasSelection
+)
+{
+    openMenuDropRect = SDL_Rect{ 0, 0, 0, 0 };
+    if (openMenuIndex < 0)
+    {
+        return;
+    }
+
+    struct DropEntry
+    {
+        bool separator = false;
+        std::string label;
+        std::string shortcut;
+        bool checked = false;
+        bool checkable = false;
+        bool enabled = true;
+        int id = 0;
+    };
+
+    std::vector<DropEntry> entries;
+    switch (openMenuIndex)
+    {
+    case 0: // File
+        entries = {
+            { false, "New Blank Tab",    "Ctrl+N",       false, false, true, 101 },
+            { false, "Open Scene...",    "Ctrl+O",       false, false, true, 102 },
+            { true },
+            { false, "Save Scene",       "Ctrl+S",       false, false, true, 103 },
+            { false, "Save Scene As...", "Ctrl+Shift+S", false, false, true, 104 },
+            { true },
+            { false, "Capture Snapshot", "F9",           false, false, true, 105 },
+            { false, "Rewind Snapshot",  "F10",          false, false, state.hasSnapshot, 106 },
+            { false, "Reset Preset",     "Shift+R",      false, false, true, 107 },
+            { false, "Clear Arena",      "",             false, false, true, 108 },
+            { true },
+            { false, "Quit Studio",      "Alt+F4",       false, false, true, 109 }
+        };
+        break;
+    case 1: // Edit
+        entries = {
+            { false, "Undo",             "Ctrl+Z",       false, false, state.canUndo, 201 },
+            { false, "Redo",             "Ctrl+Y",       false, false, state.canRedo, 202 },
+            { true },
+            { false, "Copy Selected",    "Ctrl+C",       false, false, hasSelection, 203 },
+            { false, "Paste",            "Ctrl+V",       false, false, state.hasClipboard, 204 },
+            { false, "Duplicate",        "Shift+D",      false, false, hasSelection, 205 },
+            { false, "Delete Selected",  "Del / X",      false, false, hasSelection, 206 },
+            { true },
+            { false, state.paused ? "Resume Simulation" : "Pause Simulation", "Space", false, false, true, 207 },
+            { false, "Step One Frame",   "Right",        false, false, state.paused, 208 }
+        };
+        break;
+    case 2: // View
+        entries = {
+            { false, "Left Tool Dock",          "T",     !state.leftToolbarCollapsed, true, true, 301 },
+            { false, "Right Outliner & Props",  "N",     !state.sidebarCollapsed,     true, true, 302 },
+            { false, "Expand Scene Outliner",   "",      state.outlinerExpanded,      true, true, 303 },
+            { true },
+            { false, "Engineering Grid",        "",      state.showGrid,              true, true, 304 },
+            { false, "Contact Points & Normals","K",     state.drawContacts,          true, true, 305 },
+            { false, "Broad-Phase AABBs",       "B",     state.drawBroadPhaseAABBs,   true, true, 306 },
+            { false, "Velocity Vectors",        "V",     state.drawVelocityVectors,   true, true, 307 },
+            { false, "Center-of-Mass Markers",  "C",     state.drawCenterMarkers,     true, true, 308 },
+            { false, "Sleeping Body Highlight", "Alt+S", state.highlightSleepingBodies, true, true, 309 },
+            { false, "Cursor Raycast Laser",    "L",     state.raycastLaserEnabled,   true, true, 310 },
+            { true },
+            { false, "Reset Camera View",       "Home",  false, false, true, 311 },
+            { false, "Toggle Fullscreen",       "F11",   false, false, true, 312 }
+        };
+        break;
+    case 3: // Select
+        entries = {
+            { false, "Select Latest Body", "",    false, false, true, 401 },
+            { false, "Select Next Body",   "",    false, false, true, 402 },
+            { false, "Deselect All",       "",    false, false, hasSelection, 403 },
+            { true },
+            { false, "Wake All Bodies",    "",    false, false, true, 404 },
+            { true },
+            { false, "Tool: Select/Drag",  "W",   state.activeTool == WorkbenchTool::Drag,   true, true, 405 },
+            { false, "Tool: Move",         "G",   state.activeTool == WorkbenchTool::Move,   true, true, 406 },
+            { false, "Tool: Rotate",       "R",   state.activeTool == WorkbenchTool::Rotate, true, true, 407 },
+            { false, "Tool: Scale",        "S",   state.activeTool == WorkbenchTool::Scale,  true, true, 408 }
+        };
+        break;
+    case 4: // Add
+        entries = {
+            { false, "Circle",               "1", false, false, true, 501 },
+            { false, "Box (OBB)",            "2", false, false, true, 502 },
+            { false, "Regular Polygon",      "3", false, false, true, 503 },
+            { false, "Capsule",              "4", false, false, true, 504 },
+            { false, "Compound L-Shape",     "5", false, false, true, 505 },
+            { false, "Static Platform",      "",  false, false, true, 506 },
+            { true },
+            { false, "Place Soft Ring",      "",  false, false, true, 507 },
+            { false, "Place Cloth Sheet",    "",  false, false, true, 508 },
+            { false, "Place Hanging Rope",   "",  false, false, true, 509 },
+            { false, "Place Crate Tower",    "",  false, false, true, 510 },
+            { false, "Place Terrain Bowl",   "",  false, false, true, 511 },
+            { false, "Place Conveyor Belt",  "",  false, false, true, 512 },
+            { false, "Place 1-Way Platform", "",  false, false, true, 513 },
+            { true },
+            { false, "Add Water Pool",       "",  false, false, true, 514 },
+            { false, "Add Wind Tunnel",      "",  false, false, true, 515 }
+        };
+        break;
+    case 5: // Object
+        entries = {
+            { false, "Zero Velocity",         "",      false, false, hasSelection, 601 },
+            { false, "Impulse Up (+10 m/s)",  "",      false, false, hasSelection, 602 },
+            { false, "Toggle Wake / Sleep",   "",      false, false, hasSelection, 603 },
+            { true },
+            { false, "Rotate -15 deg",        "Shift+Q", false, false, hasSelection, 604 },
+            { false, "Rotate +15 deg",        "Shift+E", false, false, hasSelection, 605 },
+            { false, "Scale Down (0.9x)",     "[",     false, false, hasSelection, 606 },
+            { false, "Scale Up (1.1x)",       "]",     false, false, hasSelection, 607 },
+            { true },
+            { false, "Toggle Rocket Thruster","",      false, false, hasSelection, 608 },
+            { false, "Toggle 1-Way Platform", "",      false, false, hasSelection, 609 },
+            { false, "Delete Object",         "Del",   false, false, hasSelection, 610 }
+        };
+        break;
+    case 6: // Help
+    default:
+        entries = {
+            { false, "Shortcuts & Controls",  "",     false, false, true, 701 },
+            { false, "Physics Engine Guide",  "",     false, false, true, 702 },
+            { true },
+            { false, "Reset Default Camera",  "Home", false, false, true, 703 }
+        };
+        break;
+    }
+
+    constexpr int kDropW = 246;
+    constexpr int kRowH = 22;
+    constexpr int kSepH = 7;
+    int totalH = 8;
+    for (const DropEntry& e : entries)
+    {
+        totalH += e.separator ? kSepH : kRowH;
+    }
+
+    const int dropX = std::clamp(openMenuAnchorX, 4, std::max(4, windowWidth - kDropW - 4));
+    const int dropY = kMenuBarHeight;
+    openMenuDropRect = SDL_Rect{ dropX, dropY, kDropW, totalH };
+
+    const SDL_Rect shadow{ dropX + 3, dropY + 4, kDropW, totalH };
+    SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(sdl, 0, 0, 0, 140);
+    SDL_RenderFillRect(sdl, &shadow);
+
+    SDL_SetRenderDrawColor(sdl, 32, 32, 32, 250);
+    SDL_RenderFillRect(sdl, &openMenuDropRect);
+    SDL_SetRenderDrawColor(sdl, 70, 70, 70, 255);
+    SDL_RenderDrawRect(sdl, &openMenuDropRect);
+
+    int cy = dropY + 4;
+    for (const DropEntry& e : entries)
+    {
+        if (e.separator)
+        {
+            SDL_SetRenderDrawColor(sdl, 54, 54, 54, 255);
+            SDL_RenderDrawLine(sdl, dropX + 8, cy + 3, dropX + kDropW - 8, cy + 3);
+            cy += kSepH;
+            continue;
+        }
+
+        const SDL_Rect rowRect{ dropX + 3, cy, kDropW - 6, kRowH };
+        const bool hovered = e.enabled && isInside(rowRect, mouseX, mouseY);
+        if (hovered)
+        {
+            SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+            SDL_RenderFillRect(sdl, &rowRect);
+        }
+
+        if (e.checkable)
+        {
+            textRenderer.drawText(
+                dropX + 10,
+                cy + 4,
+                e.checked ? "[x]" : "[ ]",
+                hovered ? SDL_Color{ 255, 255, 255, 255 } : SDL_Color{ 148, 178, 224, 255 },
+                TextStyle::Small
+            );
+        }
+
+        const SDL_Color lblCol = !e.enabled
+            ? SDL_Color{ 102, 106, 112, 255 }
+            : (hovered ? SDL_Color{ 255, 255, 255, 255 } : SDL_Color{ 218, 222, 228, 255 });
+        textRenderer.drawText(dropX + (e.checkable ? 30 : 12), cy + 4, e.label, lblCol, TextStyle::Small);
+
+        if (!e.shortcut.empty())
+        {
+            const int sw = textRenderer.measureWidth(e.shortcut, TextStyle::Small);
+            textRenderer.drawText(
+                dropX + kDropW - sw - 10,
+                cy + 4,
+                e.shortcut,
+                hovered ? SDL_Color{ 225, 235, 252, 255 } : SDL_Color{ 138, 142, 150, 255 },
+                TextStyle::Small
+            );
+        }
+
+        if (hovered && mouseJustPressed && activeSliderId == 0)
+        {
+            switch (e.id)
+            {
+            case 101: actions.newBlankWorkspaceTab = true; break;
+            case 102: actions.loadSceneFile = true; break;
+            case 103: actions.saveSceneFile = true; break;
+            case 104: actions.saveSceneAsFile = true; break;
+            case 105: actions.captureSnapshot = true; break;
+            case 106: actions.restoreSnapshot = true; break;
+            case 107: actions.resetScene = true; break;
+            case 108: actions.clearScene = true; break;
+            case 109: actions.quitApplication = true; break;
+            case 201: actions.undo = true; break;
+            case 202: actions.redo = true; break;
+            case 203: actions.copySelected = true; break;
+            case 204: actions.pasteClipboard = true; break;
+            case 205: actions.duplicateSelectedBody = true; break;
+            case 206: actions.deleteSelectedAny = true; break;
+            case 207: actions.togglePause = true; break;
+            case 208: actions.stepFrame = true; break;
+            case 301: state.leftToolbarCollapsed = !state.leftToolbarCollapsed; leftToolbarCollapsed = state.leftToolbarCollapsed; break;
+            case 302: state.sidebarCollapsed = !state.sidebarCollapsed; sidebarCollapsed = state.sidebarCollapsed; break;
+            case 303: state.outlinerExpanded = !state.outlinerExpanded; break;
+            case 304: state.showGrid = !state.showGrid; break;
+            case 305: state.drawContacts = !state.drawContacts; break;
+            case 306: state.drawBroadPhaseAABBs = !state.drawBroadPhaseAABBs; break;
+            case 307: state.drawVelocityVectors = !state.drawVelocityVectors; break;
+            case 308: state.drawCenterMarkers = !state.drawCenterMarkers; break;
+            case 309: state.highlightSleepingBodies = !state.highlightSleepingBodies; break;
+            case 310: state.raycastLaserEnabled = !state.raycastLaserEnabled; break;
+            case 311: actions.resetCamera = true; break;
+            case 312: actions.toggleFullscreen = true; break;
+            case 401: actions.selectLatestBody = true; break;
+            case 402: actions.selectNextBody = true; break;
+            case 403: actions.deselectAll = true; break;
+            case 404: actions.wakeAllBodies = true; break;
+            case 405: state.activeTool = WorkbenchTool::Drag; break;
+            case 406: state.activeTool = WorkbenchTool::Move; break;
+            case 407: state.activeTool = WorkbenchTool::Rotate; break;
+            case 408: state.activeTool = WorkbenchTool::Scale; break;
+            case 501: actions.quickSpawnShape = 0; break;
+            case 502: actions.quickSpawnShape = 1; break;
+            case 503: actions.quickSpawnShape = 2; break;
+            case 504: actions.quickSpawnShape = 3; break;
+            case 505: actions.quickSpawnShape = 4; break;
+            case 506: actions.quickSpawnShape = 5; break;
+            case 507: state.pendingPrefab = PrefabPlacementType::SoftRing; break;
+            case 508: state.pendingPrefab = PrefabPlacementType::ClothSheet; break;
+            case 509: state.pendingPrefab = PrefabPlacementType::Rope; break;
+            case 510: state.pendingPrefab = PrefabPlacementType::CrateTower; break;
+            case 511: state.pendingPrefab = PrefabPlacementType::TerrainBowl; break;
+            case 512: state.pendingPrefab = PrefabPlacementType::ConveyorBelt; break;
+            case 513: state.pendingPrefab = PrefabPlacementType::OneWayPlatform; break;
+            case 514: actions.spawnWaterPool = true; break;
+            case 515: actions.spawnWindTunnel = true; break;
+            case 601: actions.zeroSelectedVelocity = true; break;
+            case 602: actions.nudgeSelectedUp = true; break;
+            case 603: actions.toggleSelectedSleep = true; break;
+            case 604: actions.nudgeSelectedRotateDeg = -15.0f; break;
+            case 605: actions.nudgeSelectedRotateDeg = 15.0f; break;
+            case 606: actions.nudgeSelectedScaleFactor = 0.90f; break;
+            case 607: actions.nudgeSelectedScaleFactor = 1.10f; break;
+            case 608: actions.toggleSelectedThruster = true; break;
+            case 609: actions.toggleSelectedOneWay = true; break;
+            case 610: actions.deleteSelectedAny = true; break;
+            case 701: showHelpOverlay = true; helpOverlayPage = 0; break;
+            case 702: showHelpOverlay = true; helpOverlayPage = 1; break;
+            case 703: actions.resetCamera = true; break;
+            default: break;
+            }
+            openMenuIndex = -1;
+            return;
+        }
+
+        cy += kRowH;
+    }
+
+    // Dismiss dropdown if clicking anywhere outside the menu bar & dropdown card
+    if (mouseJustPressed && mouseY >= kMenuBarHeight && !isInside(openMenuDropRect, mouseX, mouseY))
+    {
+        openMenuIndex = -1;
+    }
+}
+
+void EditorUI::renderHelpOverlayModal(
+    SDL_Renderer* sdl,
+    EditorActions&
+)
+{
+    helpModalRect = SDL_Rect{ 0, 0, 0, 0 };
+    if (!showHelpOverlay)
+    {
+        return;
+    }
+
+    SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
+    const SDL_Rect backdrop{ 0, 0, windowWidth, windowHeight };
+    SDL_SetRenderDrawColor(sdl, 8, 8, 10, 165);
+    SDL_RenderFillRect(sdl, &backdrop);
+
+    const int modalW = std::min(660, windowWidth - 40);
+    const int modalH = std::min(510, windowHeight - 40);
+    const int mx = (windowWidth - modalW) / 2;
+    const int my = (windowHeight - modalH) / 2;
+    helpModalRect = SDL_Rect{ mx, my, modalW, modalH };
+
+    SDL_SetRenderDrawColor(sdl, 32, 32, 32, 255);
+    SDL_RenderFillRect(sdl, &helpModalRect);
+    SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+    SDL_RenderDrawRect(sdl, &helpModalRect);
+
+    const SDL_Rect hdr{ mx, my, modalW, 34 };
+    SDL_SetRenderDrawColor(sdl, 24, 24, 24, 255);
+    SDL_RenderFillRect(sdl, &hdr);
+    textRenderer.drawText(mx + 14, my + 9, "Physics Studio — User Manual & Shortcuts", SDL_Color{ 236, 240, 246, 255 }, TextStyle::Header);
+
+    const SDL_Color blue{ 71, 114, 179, 255 };
+    if (drawPillButton(sdl, SDL_Rect{ mx + modalW - 82, my + 5, 70, 24 }, "Close (Esc)", false, SDL_Color{ 192, 68, 68, 255 }, true))
+    {
+        showHelpOverlay = false;
+        return;
+    }
+
+    const int tabY = my + 42;
+    const int tabW = (modalW - 34) / 2;
+    if (drawTabButton(sdl, SDL_Rect{ mx + 14, tabY, tabW, 28 }, "Controls & Shortcuts", helpOverlayPage == 0)) helpOverlayPage = 0;
+    if (drawTabButton(sdl, SDL_Rect{ mx + 20 + tabW, tabY, tabW, 28 }, "Physics Engine Guide", helpOverlayPage == 1)) helpOverlayPage = 1;
+
+    int y = tabY + 40;
+    const int lx = mx + 20;
+    const int col2X = mx + modalW / 2 + 10;
+
+    if (helpOverlayPage == 0)
+    {
+        auto drawRow = [&](int x, int rowY, const char* key, const char* desc)
+        {
+            textRenderer.drawText(x, rowY, key, SDL_Color{ 125, 185, 250, 255 }, TextStyle::Mono);
+            textRenderer.drawText(x + 118, rowY, desc, SDL_Color{ 208, 212, 218, 255 }, TextStyle::Small);
+        };
+
+        drawSectionLabel(sdl, lx, y, modalW / 2 - 26, "TOOLS & TRANSFORM");
+        drawSectionLabel(sdl, col2X, y, modalW / 2 - 30, "FILES & EDITING");
+        y += 26;
+
+        drawRow(lx, y, "W", "Select & Mouse Spring Drag");
+        drawRow(col2X, y, "Ctrl + N", "New Blank Workspace Tab");
+        y += 22;
+        drawRow(lx, y, "G", "Move Tool (X / Y Axis Lock)");
+        drawRow(col2X, y, "Ctrl + O", "Open Scene File (.json)");
+        y += 22;
+        drawRow(lx, y, "R", "Rotate Tool (Ring / Angle)");
+        drawRow(col2X, y, "Ctrl + S", "Save Scene (.json)");
+        y += 22;
+        drawRow(lx, y, "S", "Scale / Resize Tool");
+        drawRow(col2X, y, "Ctrl+Shift+S", "Save Scene As...");
+        y += 22;
+        drawRow(lx, y, "Shift + Drag", "Snap Move (0.5m) / Rot (15d)");
+        drawRow(col2X, y, "Ctrl + Z / Y", "Undo / Redo (Per Tab)");
+        y += 22;
+        drawRow(lx, y, "Q / E", "Tilt Selected (-/+5d, Shift=15d)");
+        drawRow(col2X, y, "Ctrl + C / V", "Copy / Paste at Cursor");
+        y += 22;
+        drawRow(lx, y, "[ / ]", "Scale Selected 0.9x / 1.1x");
+        drawRow(col2X, y, "Shift + D", "Duplicate Selected");
+        y += 22;
+        drawRow(lx, y, "RMB Canvas", "Quick-Spawn Configured Shape");
+        drawRow(col2X, y, "Del / X", "Delete Selected Object");
+        y += 32;
+
+        drawSectionLabel(sdl, lx, y, modalW / 2 - 26, "CAMERA & PLAYBACK");
+        drawSectionLabel(sdl, col2X, y, modalW / 2 - 30, "VIEWPORT & OVERLAYS");
+        y += 26;
+
+        drawRow(lx, y, "MMB / Alt+Drag", "Pan Camera");
+        drawRow(col2X, y, "T / N", "Toggle Left / Right Docks");
+        y += 22;
+        drawRow(lx, y, "Mouse Wheel", "Zoom at Cursor (Scroll Outliner)");
+        drawRow(col2X, y, "K / B / V / C", "Contacts / AABBs / Vel / COM");
+        y += 22;
+        drawRow(lx, y, "Home", "Reset Camera View");
+        drawRow(col2X, y, "Shift + T", "Toggle CCD Swept Detection");
+        y += 22;
+        drawRow(lx, y, "Space / Right", "Play-Pause / Step Frame");
+        drawRow(col2X, y, "F9 / F10", "Capture / Rewind Snapshot");
+        y += 22;
+        drawRow(lx, y, "Shift + R", "Reset Current Preset");
+        drawRow(col2X, y, "F11", "Toggle Fullscreen");
+    }
+    else
+    {
+        auto drawConcept = [&](const char* title, const char* body)
+        {
+            textRenderer.drawText(lx, y, title, SDL_Color{ 140, 188, 248, 255 }, TextStyle::Header);
+            y += 20;
+            textRenderer.drawText(lx + 8, y, body, SDL_Color{ 204, 208, 214, 255 }, TextStyle::Small);
+            y += 28;
+        };
+
+        drawConcept("Sequential Impulse & Warm Starting",
+                    "Iteratively resolves velocity & position constraints each 1/60s step, caching impulses across frames for stable stacks.");
+        drawConcept("Continuous Collision Detection (CCD)",
+                    "Computes swept Time-of-Impact for fast bullets and bodies so projectiles never tunnel through thin walls.");
+        drawConcept("Body Sleeping & Island Stability",
+                    "Stationary dynamic bodies enter zero-CPU sleep below velocity thresholds and wake automatically on impulse or hit.");
+        drawConcept("Soft Bodies (PBD Cloth, Rope & Squishy Rings)",
+                    "Verlet particle-distance constraints plus signed-area pressure preservation with full rigid-body & edge capsule collisions.");
+        drawConcept("Joint Constraints & Motors",
+                    "Distance springs, hinged Revolute pins, Welds, Prismatic sliders, Pulleys, Gears, and Wheel suspension drives.");
+        drawConcept("Buoyancy, Conveyor & One-Way PreSolve Hooks",
+                    "Fluid volumes apply Archimedes buoyancy and drag; PreSolve callbacks power conveyor belts and jump-through platforms.");
+    }
+
+    if (mouseJustPressed && !isInside(helpModalRect, mouseX, mouseY))
+    {
+        showHelpOverlay = false;
+    }
+}
+
 void EditorUI::renderWorkspaceTabBar(
     SDL_Renderer* sdl,
     const EditorViewState& state,
@@ -2589,27 +3132,23 @@ EditorActions EditorUI::render(
     const SDL_Color amber{ 217, 130, 43, 255 };
 
     // ---------------------------------------------------------------------
-    // 1. TOP HEADER BAR (y = 0 .. kTopBarHeight)
+    // 1. TOP MENU BAR (y = 0 .. kMenuBarHeight)
     // ---------------------------------------------------------------------
-    const SDL_Rect topBar{ 0, 0, windowWidth, kTopBarHeight };
-    SDL_SetRenderDrawColor(sdl, 24, 24, 24, 255);
+    renderTopMenuBar(sdl, state, actions, isFullscreen);
+
+    // ---------------------------------------------------------------------
+    // 1A. SECONDARY TRANSPORT & PRESET BAR (y = kMenuBarHeight .. kMenuBarHeight + kTopBarHeight)
+    // ---------------------------------------------------------------------
+    const int barTopY = kMenuBarHeight;
+    const SDL_Rect topBar{ 0, barTopY, windowWidth, kTopBarHeight };
+    SDL_SetRenderDrawColor(sdl, 26, 26, 26, 255);
     SDL_RenderFillRect(sdl, &topBar);
     SDL_SetRenderDrawColor(sdl, 48, 48, 48, 255);
-    SDL_RenderDrawLine(sdl, 0, kTopBarHeight - 1, windowWidth, kTopBarHeight - 1);
+    SDL_RenderDrawLine(sdl, 0, barTopY + kTopBarHeight - 1, windowWidth, barTopY + kTopBarHeight - 1);
 
     int x = 8;
-    const int topY = 5;
+    const int topY = barTopY + 4;
     const int topH = 26;
-
-    if (drawPillButton(sdl, SDL_Rect{ x, topY, 26, topH }, "T", !state.leftToolbarCollapsed, blue, true))
-    {
-        state.leftToolbarCollapsed = !state.leftToolbarCollapsed;
-        leftToolbarCollapsed = state.leftToolbarCollapsed;
-    }
-    x += 34;
-
-    textRenderer.drawText(x, 10, "Physics Studio", SDL_Color{ 232, 234, 238, 255 }, TextStyle::Header);
-    x += textRenderer.measureWidth("Physics Studio", TextStyle::Header) + 14;
 
     struct SceneItem
     {
@@ -2637,7 +3176,7 @@ EditorActions EditorUI::render(
 
     x += 8;
     SDL_SetRenderDrawColor(sdl, 54, 54, 54, 255);
-    SDL_RenderDrawLine(sdl, x, 8, x, kTopBarHeight - 8);
+    SDL_RenderDrawLine(sdl, x, barTopY + 6, x, barTopY + kTopBarHeight - 6);
     x += 10;
 
     if (drawPillButton(sdl, SDL_Rect{ x, topY, 56, topH }, state.paused ? "Play" : "Pause", true, state.paused ? green : amber, true))
@@ -2672,7 +3211,7 @@ EditorActions EditorUI::render(
     x += 54;
 
     SDL_SetRenderDrawColor(sdl, 54, 54, 54, 255);
-    SDL_RenderDrawLine(sdl, x, 8, x, kTopBarHeight - 8);
+    SDL_RenderDrawLine(sdl, x, barTopY + 6, x, barTopY + kTopBarHeight - 6);
     x += 10;
 
     if (drawPillButton(sdl, SDL_Rect{ x, topY, 44, topH }, "Grid", state.showGrid, blue, true))
@@ -2702,24 +3241,12 @@ EditorActions EditorUI::render(
     );
     x += 22;
 
-    // Right side of Top Bar: [N] Dock toggle + Fullscreen + Snap/Save/Load/Rec group
-    const int fullBtnW = 74;
-    const int dockBtnW = 28;
+    // Scene Snapshot / Rewind + JSON Save / Open / Record toolbar group on right
     const int rightEdge = windowWidth - 8;
-    const int dockBtnX = rightEdge - dockBtnW;
-    const int fullBtnX = dockBtnX - 6 - fullBtnW;
-
-    if (drawPillButton(sdl, SDL_Rect{ dockBtnX, topY, dockBtnW, topH }, "N", !state.sidebarCollapsed, blue, true))
-    {
-        state.sidebarCollapsed = !state.sidebarCollapsed;
-        sidebarCollapsed = state.sidebarCollapsed;
-    }
-
-    // Scene Snapshot / Rewind + JSON Save / Load toolbar group (drawn if top bar fits)
-    if (x + 228 < fullBtnX)
+    if (x + 240 < rightEdge)
     {
         SDL_SetRenderDrawColor(sdl, 54, 54, 54, 255);
-        SDL_RenderDrawLine(sdl, x, 8, x, kTopBarHeight - 8);
+        SDL_RenderDrawLine(sdl, x, barTopY + 6, x, barTopY + kTopBarHeight - 6);
         x += 10;
 
         if (drawPillButton(sdl, SDL_Rect{ x, topY, 44, topH }, "Snap", false, blue, true))
@@ -2743,7 +3270,7 @@ EditorActions EditorUI::render(
         }
         x += 48;
 
-        if (x + 48 < fullBtnX)
+        if (x + 48 < rightEdge)
         {
             if (drawPillButton(
                     sdl,
@@ -2756,22 +3283,13 @@ EditorActions EditorUI::render(
             {
                 actions.toggleRecord = true;
             }
-            x += 46;
-        }
-    }
-
-    if (fullBtnX > x + 6)
-    {
-        if (drawPillButton(sdl, SDL_Rect{ fullBtnX, topY, fullBtnW, topH }, isFullscreen ? "Window" : "Full (F11)", isFullscreen, blue, true))
-        {
-            actions.toggleFullscreen = true;
         }
     }
 
     // ---------------------------------------------------------------------
-    // 1B. MULTI-SCENE WORKSPACE TAB BAR (y = kTopBarHeight .. kTopChromeHeight)
+    // 1B. MULTI-SCENE WORKSPACE TAB BAR (y = kMenuBarHeight + kTopBarHeight .. kTopChromeHeight)
     // ---------------------------------------------------------------------
-    renderWorkspaceTabBar(sdl, state, actions, kTopBarHeight);
+    renderWorkspaceTabBar(sdl, state, actions, kMenuBarHeight + kTopBarHeight);
 
     const int workspaceHeight = windowHeight - kTopChromeHeight - kBottomBarHeight;
 
@@ -2961,9 +3479,11 @@ EditorActions EditorUI::render(
     }
 
     // ---------------------------------------------------------------------
-    // 5. BOTTOM STATUS & KEYMAP BAR + FLOATING TOOLTIPS
+    // 5. BOTTOM STATUS & KEYMAP BAR + DROPDOWN MENUS + HELP MODAL + TOOLTIPS
     // ---------------------------------------------------------------------
     renderBottomStatusBar(sdl, state, stats, linearKE, angularKE, bodyCount, softBodyCount, fps);
+    renderActiveMenuDropdown(sdl, state, actions, selectedBody != nullptr || selectedSoftBody != nullptr);
+    renderHelpOverlayModal(sdl, actions);
     renderTooltipOverlay(sdl);
 
     return actions;
