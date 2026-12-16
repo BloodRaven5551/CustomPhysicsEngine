@@ -2496,6 +2496,73 @@ int main()
         assert(morphedHit.hit && morphedHit.body == &ball);
     }
 
+    // Test 61: Small 1x heavy ball in stretched edge gap and single 25 kg ball stay supported on cloth
+    {
+        // 61a: Small 12.8 kg ball dropped into midpoint gap beside a large 12.8 kg ball
+        PhysicsWorld gapWorld;
+        gapWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f);
+        gapWorld.addPlane(&floor);
+
+        SoftBody cloth = SoftBody::makeClothGrid(
+            Vector2(4.0f, 3.0f),
+            4,
+            10,
+            0.52f,
+            0.38f,
+            3.6f,
+            true,
+            0.06f,
+            0.96f
+        );
+        gapWorld.addSoftBody(&cloth);
+
+        RigidBody bigBall(12.8f, Vector2(5.10f, 2.0f), 0.75f, 0.1f);
+        RigidBody smallBall(12.8f, Vector2(6.34f, 2.3f), 0.22f, 0.1f);
+        gapWorld.addBody(&bigBall);
+        gapWorld.addBody(&smallBall);
+
+        for (int step = 0; step < 240; ++step)
+        {
+            gapWorld.update(1.0f / 60.0f);
+        }
+
+        // Neither the stretched edge gap nor the 12.8 kg weight may let smallBall drop to floor y = 12.0
+        assert(bigBall.getPosition().y < 7.5f);
+        assert(smallBall.getPosition().y < 7.5f);
+
+        // 61b: Single concentrated 25 kg ball dropped onto cloth edge midpoint
+        PhysicsWorld heavySingleWorld;
+        heavySingleWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor2(Vector2(0.0f, -1.0f), -12.0f);
+        heavySingleWorld.addPlane(&floor2);
+
+        SoftBody cloth2 = SoftBody::makeClothGrid(
+            Vector2(4.0f, 3.0f),
+            4,
+            10,
+            0.52f,
+            0.38f,
+            3.6f,
+            true,
+            0.06f,
+            0.96f
+        );
+        heavySingleWorld.addSoftBody(&cloth2);
+
+        RigidBody heavySingle(25.0f, Vector2(6.34f, 2.2f), 0.35f, 0.1f);
+        heavySingleWorld.addBody(&heavySingle);
+
+        for (int step = 0; step < 240; ++step)
+        {
+            heavySingleWorld.update(1.0f / 60.0f);
+        }
+
+        assert(heavySingle.getPosition().y < 7.5f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

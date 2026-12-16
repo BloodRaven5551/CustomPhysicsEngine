@@ -3194,7 +3194,7 @@ namespace
                 const Vector2 segMid = (wa + wb) * 0.5f;
                 const Vector2 segVec = wb - wa;
                 const float segHalfLen = 0.5f * segVec.magnitude();
-                const float segAngle = std::atan2(segVec.y, segVec.x);
+                const float segAngle = std::atan2(-segVec.x, segVec.y);
 
                 const CapsuleCollider segProxyCap(std::max(edgeR, 0.005f), segHalfLen);
                 const RigidBody segBody(0.0f, segMid, segProxyCap, segAngle);

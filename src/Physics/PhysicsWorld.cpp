@@ -2299,8 +2299,8 @@ void PhysicsWorld::update(float deltaTime)
                         const float effSheetInv = std::min(
                             segInvMass,
                             std::max(
-                                rigidBody->getInverseMass() * 2.5f,
-                                1.0f / std::max(sbTotalMass * 0.5f, 0.3f)
+                                rigidBody->getInverseMass() * 2.0f,
+                                1.0f / std::max(sbTotalMass * 0.85f, 0.35f)
                             )
                         );
                         const float totalInvBody = effSheetInv + effInvMassB;
@@ -2377,22 +2377,27 @@ void PhysicsWorld::update(float deltaTime)
                         }
                     }
 
-                    const float safePen = std::min(info.penetration, 0.18f);
-                    if (pA.inverseMass > 0.0f)
+                    const float safePen = std::min(info.penetration, 0.25f);
+                    const float rigidSepFrac = (rigidBody->getInverseMass() > 0.0f)
+                        ? std::clamp(rigidBody->getInverseMass() / totalInv, 0.28f, 0.85f)
+                        : 0.0f;
+                    const float softSepFrac = 1.0f - rigidSepFrac;
+                    const float wSum = wA + wB;
+                    if (wSum > 0.0f)
                     {
-                        pA.position -= info.normal * (safePen * (wA / totalInv));
+                        if (pA.inverseMass > 0.0f)
+                        {
+                            pA.position -= info.normal * (safePen * softSepFrac * (wA / wSum));
+                        }
+                        if (pB != nullptr && pB->inverseMass > 0.0f)
+                        {
+                            pB->position -= info.normal * (safePen * softSepFrac * (wB / wSum));
+                        }
                     }
-                    if (pB != nullptr && pB->inverseMass > 0.0f)
+                    if (rigidSepFrac > 0.0f)
                     {
-                        pB->position -= info.normal * (safePen * (wB / totalInv));
-                    }
-                    if (rigidBody->getInverseMass() > 0.0f)
-                    {
-                        // Keep a firm positional floor so heavy bodies cannot tunnel through cloth.
-                        const float pushB =
-                            safePen *
-                            std::max(rigidBody->getInverseMass() / totalInv, 0.18f) *
-                            0.68f;
+                        // Keep a balanced non-tunneling floor so small or 25+ kg bodies stay on top of cloth edges.
+                        const float pushB = safePen * rigidSepFrac;
                         rigidBody->setPosition(
                             rigidBody->getPosition() + info.normal * pushB
                         );
@@ -2524,7 +2529,9 @@ void PhysicsWorld::update(float deltaTime)
 
                     const float segLen = std::sqrt(segLenSq);
                     const Vector2 segMid = (pA.position + pB.position) * 0.5f;
-                    const float segAngle = std::atan2(segVec.y, segVec.x);
+                    // CapsuleCollider::getAxis(rot) is (-sin(rot), cos(rot)), so aligning along segVec
+                    // requires atan2(-segVec.x, segVec.y) rather than atan2(segVec.y, segVec.x).
+                    const float segAngle = std::atan2(-segVec.x, segVec.y);
                     const float segMass =
                         (pA.inverseMass > 0.0f && pB.inverseMass > 0.0f)
                             ? (pA.mass + pB.mass)
