@@ -4187,6 +4187,252 @@ int main()
             }
             wasSliderDragging = sliderActiveNow;
 
+            std::vector<OutlinerEntry> outlinerItems;
+            {
+                const auto& worldBodies = world.getBodies();
+                const auto& worldSoft = world.getSoftBodies();
+                const auto& worldDist = world.getDistanceJoints();
+                const auto& worldRev = world.getRevoluteJoints();
+                const auto& worldWeld = world.getWeldJoints();
+                const auto& worldPris = world.getPrismaticJoints();
+                const auto& worldPulley = world.getPulleyJoints();
+                const auto& worldGear = world.getGearJoints();
+                const auto& worldWheel = world.getWheelJoints();
+                const auto& worldFluids = world.getFluidVolumes();
+
+                const std::size_t totalJoints =
+                    worldDist.size() + worldRev.size() + worldWeld.size() +
+                    worldPris.size() + worldPulley.size() + worldGear.size() + worldWheel.size();
+
+                outlinerItems.push_back(OutlinerEntry{
+                    OutlinerItemKind::CollectionHeader,
+                    0,
+                    0,
+                    "RigidBodies",
+                    std::to_string(activeBodyCount),
+                    false,
+                    true,
+                    false,
+                    false
+                });
+                if (viewState.outlinerShowRigid)
+                {
+                    int idx = 1;
+                    for (RigidBody* b : worldBodies)
+                    {
+                        if (b == nullptr || b == &studioGroundAnchor || removedBodies.contains(b))
+                        {
+                            continue;
+                        }
+                        const char* cname = "Body";
+                        switch (b->getColliderType())
+                        {
+                        case ColliderType::Circle: cname = "Circle"; break;
+                        case ColliderType::AABB: cname = "StaticBox"; break;
+                        case ColliderType::OBB: cname = "Box"; break;
+                        case ColliderType::Polygon: cname = "Polygon"; break;
+                        case ColliderType::Capsule: cname = "Capsule"; break;
+                        case ColliderType::Compound: cname = "Compound"; break;
+                        case ColliderType::Chain: cname = "Chain"; break;
+                        }
+                        std::string lbl = std::string(cname) + " #" + std::to_string(idx++);
+                        if (conveyorSpeeds.contains(b)) lbl += " (Conv)";
+                        else if (oneWayPlatforms.contains(b)) lbl += " (1Way)";
+
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::RigidBody,
+                            0,
+                            reinterpret_cast<std::uintptr_t>(b),
+                            lbl,
+                            b->isDynamic() ? (b->isAwake() ? "Dyn" : "Zzz") : (b->isKinematic() ? "Kin" : "Stat"),
+                            selectedBody == b,
+                            b->isAwake(),
+                            b->isDynamic(),
+                            true
+                        });
+                    }
+                }
+
+                outlinerItems.push_back(OutlinerEntry{
+                    OutlinerItemKind::CollectionHeader,
+                    1,
+                    0,
+                    "SoftBodies",
+                    std::to_string(worldSoft.size()),
+                    false,
+                    true,
+                    false,
+                    false
+                });
+                if (viewState.outlinerShowSoft)
+                {
+                    int idx = 1;
+                    for (SoftBody* sb : worldSoft)
+                    {
+                        if (sb == nullptr || removedSoftBodies.contains(sb))
+                        {
+                            continue;
+                        }
+                        const std::string lbl = std::string(sb->isClosedShape() ? "SoftRing #" : "SoftCloth #") + std::to_string(idx++);
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::SoftBody,
+                            1,
+                            reinterpret_cast<std::uintptr_t>(sb),
+                            lbl,
+                            std::to_string(sb->getParticles().size()) + "p",
+                            selectedSoftBody == sb,
+                            true,
+                            false,
+                            true
+                        });
+                    }
+                }
+
+                outlinerItems.push_back(OutlinerEntry{
+                    OutlinerItemKind::CollectionHeader,
+                    2,
+                    0,
+                    "Joints",
+                    std::to_string(totalJoints),
+                    false,
+                    true,
+                    false,
+                    false
+                });
+                if (viewState.outlinerShowJoints)
+                {
+                    int jIdx = 1;
+                    for (DistanceJoint* dj : worldDist)
+                    {
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::Joint,
+                            2,
+                            reinterpret_cast<std::uintptr_t>(dj),
+                            "Distance #" + std::to_string(jIdx++),
+                            dj->getFrequencyHz() > 0.0f ? "Spring" : "Rod",
+                            false,
+                            true,
+                            false,
+                            true
+                        });
+                    }
+                    for (RevoluteJoint* rj : worldRev)
+                    {
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::Joint,
+                            2,
+                            reinterpret_cast<std::uintptr_t>(rj),
+                            "Hinge #" + std::to_string(jIdx++),
+                            rj->isMotorEnabled() ? "Motor" : "Pin",
+                            false,
+                            true,
+                            false,
+                            false
+                        });
+                    }
+                    for (WeldJoint* wj : worldWeld)
+                    {
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::Joint,
+                            2,
+                            reinterpret_cast<std::uintptr_t>(wj),
+                            "Weld #" + std::to_string(jIdx++),
+                            "Rigid",
+                            false,
+                            true,
+                            false,
+                            false
+                        });
+                    }
+                    for (PrismaticJoint* pj : worldPris)
+                    {
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::Joint,
+                            2,
+                            reinterpret_cast<std::uintptr_t>(pj),
+                            "Slider #" + std::to_string(jIdx++),
+                            pj->isMotorEnabled() ? "Motor" : "Axis",
+                            false,
+                            true,
+                            false,
+                            false
+                        });
+                    }
+                    for (PulleyJoint* puj : worldPulley)
+                    {
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::Joint,
+                            2,
+                            reinterpret_cast<std::uintptr_t>(puj),
+                            "Pulley #" + std::to_string(jIdx++),
+                            "Rope",
+                            false,
+                            true,
+                            false,
+                            false
+                        });
+                    }
+                    for (GearJoint* gj : worldGear)
+                    {
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::Joint,
+                            2,
+                            reinterpret_cast<std::uintptr_t>(gj),
+                            "Gear #" + std::to_string(jIdx++),
+                            "Ratio",
+                            false,
+                            true,
+                            false,
+                            false
+                        });
+                    }
+                    for (WheelJoint* whj : worldWheel)
+                    {
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::Joint,
+                            2,
+                            reinterpret_cast<std::uintptr_t>(whj),
+                            "Wheel #" + std::to_string(jIdx++),
+                            whj->isMotorEnabled() ? "Drive" : "Susp",
+                            false,
+                            true,
+                            false,
+                            false
+                        });
+                    }
+                }
+
+                outlinerItems.push_back(OutlinerEntry{
+                    OutlinerItemKind::CollectionHeader,
+                    3,
+                    0,
+                    "Fluid Zones",
+                    std::to_string(worldFluids.size()),
+                    false,
+                    true,
+                    false,
+                    false
+                });
+                if (viewState.outlinerShowFluids)
+                {
+                    int fIdx = 1;
+                    for (PhysicsWorld::FluidVolume* fv : worldFluids)
+                    {
+                        outlinerItems.push_back(OutlinerEntry{
+                            OutlinerItemKind::Fluid,
+                            3,
+                            reinterpret_cast<std::uintptr_t>(fv),
+                            std::string(fv->enableBuoyancy ? "Water Pool #" : "Wind Zone #") + std::to_string(fIdx++),
+                            std::to_string(static_cast<int>(std::round(fv->density))) + "d",
+                            false,
+                            true,
+                            false,
+                            true
+                        });
+                    }
+                }
+            }
+
             const EditorActions actions = editorUI.render(
                 renderer.getSDLRenderer(),
                 renderer.getWindowWidth(),
@@ -4201,8 +4447,9 @@ int main()
                 linearKE,
                 angularKE,
                 recorder.getTelemetry(),
+                outlinerItems,
                 activeBodyCount,
-                softBodies.size(),
+                world.getSoftBodies().size(),
                 smoothedFps
             );
 
@@ -4658,6 +4905,137 @@ int main()
                 recordUndoSnapshot();
                 deleteSoftBody(selectedSoftBody);
                 setToast("Deleted soft body");
+            }
+            if (actions.outlinerSelectHandle != 0)
+            {
+                if (actions.outlinerSelectKind == OutlinerItemKind::RigidBody)
+                {
+                    for (RigidBody* b : world.getBodies())
+                    {
+                        if (reinterpret_cast<std::uintptr_t>(b) == actions.outlinerSelectHandle &&
+                            !removedBodies.contains(b))
+                        {
+                            selectRigid(b);
+                            break;
+                        }
+                    }
+                }
+                else if (actions.outlinerSelectKind == OutlinerItemKind::SoftBody)
+                {
+                    for (SoftBody* sb : world.getSoftBodies())
+                    {
+                        if (reinterpret_cast<std::uintptr_t>(sb) == actions.outlinerSelectHandle &&
+                            !removedSoftBodies.contains(sb))
+                        {
+                            selectSoft(sb);
+                            break;
+                        }
+                    }
+                }
+                else if (actions.outlinerSelectKind == OutlinerItemKind::Joint)
+                {
+                    auto selectJointEndpoint = [&](RigidBody* a, RigidBody* b)
+                    {
+                        RigidBody* target = (b != nullptr && b != &studioGroundAnchor && !removedBodies.contains(b))
+                            ? b
+                            : ((a != nullptr && a != &studioGroundAnchor && !removedBodies.contains(a)) ? a : nullptr);
+                        if (target != nullptr)
+                        {
+                            selectRigid(target);
+                        }
+                    };
+                    for (DistanceJoint* dj : world.getDistanceJoints())
+                        if (reinterpret_cast<std::uintptr_t>(dj) == actions.outlinerSelectHandle)
+                            selectJointEndpoint(dj->getBodyA(), dj->getBodyB());
+                    for (RevoluteJoint* rj : world.getRevoluteJoints())
+                        if (reinterpret_cast<std::uintptr_t>(rj) == actions.outlinerSelectHandle)
+                            selectJointEndpoint(rj->getBodyA(), rj->getBodyB());
+                    for (WeldJoint* wj : world.getWeldJoints())
+                        if (reinterpret_cast<std::uintptr_t>(wj) == actions.outlinerSelectHandle)
+                            selectJointEndpoint(wj->getBodyA(), wj->getBodyB());
+                    for (PrismaticJoint* pj : world.getPrismaticJoints())
+                        if (reinterpret_cast<std::uintptr_t>(pj) == actions.outlinerSelectHandle)
+                            selectJointEndpoint(pj->getBodyA(), pj->getBodyB());
+                    for (PulleyJoint* puj : world.getPulleyJoints())
+                        if (reinterpret_cast<std::uintptr_t>(puj) == actions.outlinerSelectHandle)
+                            selectJointEndpoint(puj->getBodyA(), puj->getBodyB());
+                    for (GearJoint* gj : world.getGearJoints())
+                        if (reinterpret_cast<std::uintptr_t>(gj) == actions.outlinerSelectHandle)
+                            selectJointEndpoint(gj->getBodyA(), gj->getBodyB());
+                    for (WheelJoint* whj : world.getWheelJoints())
+                        if (reinterpret_cast<std::uintptr_t>(whj) == actions.outlinerSelectHandle)
+                            selectJointEndpoint(whj->getBodyA(), whj->getBodyB());
+                }
+            }
+            if (actions.outlinerToggleWakeHandle != 0)
+            {
+                for (RigidBody* b : world.getBodies())
+                {
+                    if (reinterpret_cast<std::uintptr_t>(b) == actions.outlinerToggleWakeHandle &&
+                        b->isDynamic() &&
+                        !removedBodies.contains(b))
+                    {
+                        b->setAwake(!b->isAwake());
+                        break;
+                    }
+                }
+            }
+            if (actions.outlinerDeleteHandle != 0)
+            {
+                if (actions.outlinerDeleteKind == OutlinerItemKind::RigidBody)
+                {
+                    for (RigidBody* b : world.getBodies())
+                    {
+                        if (reinterpret_cast<std::uintptr_t>(b) == actions.outlinerDeleteHandle &&
+                            !removedBodies.contains(b))
+                        {
+                            recordUndoSnapshot();
+                            deleteBody(b);
+                            setToast("Deleted body");
+                            break;
+                        }
+                    }
+                }
+                else if (actions.outlinerDeleteKind == OutlinerItemKind::SoftBody)
+                {
+                    for (SoftBody* sb : world.getSoftBodies())
+                    {
+                        if (reinterpret_cast<std::uintptr_t>(sb) == actions.outlinerDeleteHandle &&
+                            !removedSoftBodies.contains(sb))
+                        {
+                            recordUndoSnapshot();
+                            deleteSoftBody(sb);
+                            setToast("Deleted soft body");
+                            break;
+                        }
+                    }
+                }
+                else if (actions.outlinerDeleteKind == OutlinerItemKind::Joint)
+                {
+                    for (DistanceJoint* dj : world.getDistanceJoints())
+                    {
+                        if (reinterpret_cast<std::uintptr_t>(dj) == actions.outlinerDeleteHandle)
+                        {
+                            recordUndoSnapshot();
+                            world.removeDistanceJoint(dj);
+                            setToast("Removed Distance Joint");
+                            break;
+                        }
+                    }
+                }
+                else if (actions.outlinerDeleteKind == OutlinerItemKind::Fluid)
+                {
+                    for (PhysicsWorld::FluidVolume* fv : world.getFluidVolumes())
+                    {
+                        if (reinterpret_cast<std::uintptr_t>(fv) == actions.outlinerDeleteHandle)
+                        {
+                            recordUndoSnapshot();
+                            world.removeFluidVolume(fv);
+                            setToast("Removed Fluid Zone");
+                            break;
+                        }
+                    }
+                }
             }
             if (actions.toggleRecord)
             {

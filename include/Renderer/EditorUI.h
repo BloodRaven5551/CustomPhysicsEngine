@@ -116,6 +116,28 @@ struct WorkspaceTabInfo
     bool dirty = false;
 };
 
+enum class OutlinerItemKind : int
+{
+    CollectionHeader = 0,
+    RigidBody = 1,
+    SoftBody = 2,
+    Joint = 3,
+    Fluid = 4
+};
+
+struct OutlinerEntry
+{
+    OutlinerItemKind kind = OutlinerItemKind::RigidBody;
+    int collectionId = 0; // 0=Rigid, 1=Soft, 2=Joints, 3=Fluids (when CollectionHeader)
+    std::uintptr_t handle = 0;
+    std::string label;
+    std::string tag;
+    bool selected = false;
+    bool awake = true;
+    bool canSleepToggle = false;
+    bool canDelete = false;
+};
+
 struct EditorViewState
 {
     int activeSceneIndex = 0; // 0 = Blank Canvas, 1..6 = Presets F1..F6
@@ -131,6 +153,11 @@ struct EditorViewState
     bool leftToolbarCollapsed = false;
     bool sidebarCollapsed = false;
     bool advancedSpawnOpen = false;
+    bool outlinerExpanded = false;
+    bool outlinerShowRigid = true;
+    bool outlinerShowSoft = true;
+    bool outlinerShowJoints = true;
+    bool outlinerShowFluids = true;
 
     bool paused = false;
     float timeScale = 1.0f;
@@ -253,20 +280,27 @@ struct EditorActions
     bool softTransformChanged = false;
     bool softScaleChanged = false;
     bool deleteSelectedSoftBody = false;
+
+    OutlinerItemKind outlinerSelectKind = OutlinerItemKind::RigidBody;
+    std::uintptr_t outlinerSelectHandle = 0;
+    std::uintptr_t outlinerToggleWakeHandle = 0;
+    OutlinerItemKind outlinerDeleteKind = OutlinerItemKind::RigidBody;
+    std::uintptr_t outlinerDeleteHandle = 0;
 };
 
 class EditorUI
 {
 public:
     static constexpr int kDefaultWindowWidth = 1400;
-    static constexpr int kDefaultWindowHeight = 860;
+    static constexpr int kDefaultWindowHeight = 900;
     static constexpr int kTopBarHeight = 36;
     static constexpr int kTabBarHeight = 26;
     static constexpr int kTopChromeHeight = kTopBarHeight + kTabBarHeight;
     static constexpr int kLeftToolbarWidth = 46;
     static constexpr int kSidePanelWidth = 308;
     static constexpr int kBottomBarHeight = 24;
-    static constexpr int kOutlinerHeight = 96;
+    static constexpr int kOutlinerHeight = 148;
+    static constexpr int kOutlinerExpandedHeight = 244;
 
 private:
     struct PendingTooltip
@@ -292,6 +326,9 @@ private:
     bool mouseJustReleased = false;
     int activeSliderId = 0;
     SDL_Rect replayBarRect{ 0, 0, 0, 0 };
+    SDL_Rect outlinerListRect{ 0, 0, 0, 0 };
+    int outlinerScrollPx = 0;
+    int outlinerContentHeight = 0;
 
     PendingTooltip activeTooltip;
 
@@ -444,18 +481,18 @@ private:
         int topY
     ) const;
 
-    void renderRightOutlinerPreview(
+    void renderSceneOutliner(
         SDL_Renderer* sdl,
+        EditorViewState& state,
+        EditorActions& actions,
+        const std::vector<OutlinerEntry>& outlinerItems,
         int x,
         int y,
         int w,
         int h,
         std::size_t bodyCount,
-        std::size_t softBodyCount,
-        const PhysicsWorld::StepStats& stats,
-        RigidBody* selectedBody,
-        SoftBody* selectedSoftBody
-    ) const;
+        std::size_t softBodyCount
+    );
 
     void renderViewportHudOverlay(
         SDL_Renderer* sdl,
@@ -512,6 +549,7 @@ public:
         float linearKE,
         float angularKE,
         const std::vector<TelemetrySample>& telemetry,
+        const std::vector<OutlinerEntry>& outlinerItems,
         std::size_t bodyCount,
         std::size_t softBodyCount,
         float fps

@@ -189,6 +189,14 @@ void EditorUI::handleEvent(const SDL_Event& event)
         mouseJustReleased = true;
         activeSliderId = 0;
     }
+    else if (event.type == SDL_MOUSEWHEEL &&
+             !sidebarCollapsed &&
+             outlinerListRect.h > 0 &&
+             isInside(outlinerListRect, mouseX, mouseY))
+    {
+        const int maxScroll = std::max(0, outlinerContentHeight - outlinerListRect.h);
+        outlinerScrollPx = std::clamp(outlinerScrollPx - event.wheel.y * 22, 0, maxScroll);
+    }
 }
 
 void EditorUI::endFrame()
@@ -2212,80 +2220,236 @@ void EditorUI::renderWorkspaceTabBar(
     }
 }
 
-void EditorUI::renderRightOutlinerPreview(
+void EditorUI::renderSceneOutliner(
     SDL_Renderer* sdl,
+    EditorViewState& state,
+    EditorActions& actions,
+    const std::vector<OutlinerEntry>& outlinerItems,
     int x,
     int y,
     int w,
     int h,
     std::size_t bodyCount,
-    std::size_t softBodyCount,
-    const PhysicsWorld::StepStats& stats,
-    RigidBody* selectedBody,
-    SoftBody* selectedSoftBody
-) const
+    std::size_t softBodyCount
+)
 {
     const SDL_Rect area{ x, y, w, h };
     SDL_SetRenderDrawColor(sdl, 28, 28, 28, 255);
     SDL_RenderFillRect(sdl, &area);
 
-    // Header strip
-    const SDL_Rect hdr{ x, y, w, 24 };
+    // Header strip (24 px)
+    const int kHdrH = 24;
+    const SDL_Rect hdr{ x, y, w, kHdrH };
     SDL_SetRenderDrawColor(sdl, 38, 38, 38, 255);
     SDL_RenderFillRect(sdl, &hdr);
     SDL_SetRenderDrawColor(sdl, 52, 52, 52, 255);
-    SDL_RenderDrawLine(sdl, x, y + 23, x + w, y + 23);
+    SDL_RenderDrawLine(sdl, x, y + kHdrH - 1, x + w, y + kHdrH - 1);
 
-    textRenderer.drawText(x + 12, y + 4, "Scene Collection", SDL_Color{ 225, 228, 234, 255 }, TextStyle::Header);
+    textRenderer.drawText(x + 10, y + 4, "Scene Collection", SDL_Color{ 225, 228, 234, 255 }, TextStyle::Header);
+
+    const SDL_Rect expandBtn{ x + w - 24, y + 3, 18, 18 };
+    const SDL_Color blenderBlue{ 71, 114, 179, 255 };
+    if (drawPillButton(sdl, expandBtn, state.outlinerExpanded ? "^" : "v", state.outlinerExpanded, blenderBlue, true))
+    {
+        state.outlinerExpanded = !state.outlinerExpanded;
+    }
+    if (isInside(expandBtn, mouseX, mouseY))
+    {
+        queueTooltip(expandBtn.x - 180, y + 24, "Resize Outliner", "Expand or compact the Scene Collection tree.");
+    }
+
     const std::string countTag = std::to_string(bodyCount + softBodyCount) + " objs";
     const int cw = textRenderer.measureWidth(countTag, TextStyle::Small);
-    textRenderer.drawText(x + w - cw - 12, y + 6, countTag, SDL_Color{ 148, 152, 160, 255 }, TextStyle::Small);
+    textRenderer.drawText(expandBtn.x - cw - 8, y + 6, countTag, SDL_Color{ 148, 152, 160, 255 }, TextStyle::Small);
 
-    // Structured summary rows (interactive full object list in Step 5)
-    int ry = y + 30;
-    auto drawSummaryRow = [&](SDL_Color swatch, const std::string& label, const std::string& rightTag, bool selected)
+    // Scrollable list viewport
+    constexpr int kRowH = 20;
+    outlinerListRect = SDL_Rect{ x, y + kHdrH, w, std::max(0, h - kHdrH) };
+    outlinerContentHeight = static_cast<int>(outlinerItems.size()) * kRowH;
+    const int maxScroll = std::max(0, outlinerContentHeight - outlinerListRect.h);
+    outlinerScrollPx = std::clamp(outlinerScrollPx, 0, maxScroll);
+
+    const bool listHovered = isInside(outlinerListRect, mouseX, mouseY);
+    SDL_RenderSetClipRect(sdl, &outlinerListRect);
+
+    const int listW = (maxScroll > 0) ? (w - 8) : w;
+    int ry = outlinerListRect.y - outlinerScrollPx;
+
+    for (std::size_t idx = 0; idx < outlinerItems.size(); ++idx)
     {
-        const SDL_Rect row{ x + 8, ry, w - 16, 19 };
-        if (selected)
+        const OutlinerEntry& item = outlinerItems[idx];
+        const SDL_Rect rowRect{ x + 2, ry, listW - 4, kRowH - 1 };
+
+        if (ry + kRowH < outlinerListRect.y || ry > outlinerListRect.y + outlinerListRect.h)
         {
-            SDL_SetRenderDrawColor(sdl, 48, 72, 108, 175);
-            SDL_RenderFillRect(sdl, &row);
+            ry += kRowH;
+            continue;
         }
+
+        const bool rowHover = listHovered && isInside(rowRect, mouseX, mouseY);
+
+        if (item.kind == OutlinerItemKind::CollectionHeader)
+        {
+            SDL_SetRenderDrawColor(sdl, rowHover ? 44 : 34, rowHover ? 44 : 34, rowHover ? 44 : 34, 255);
+            SDL_RenderFillRect(sdl, &rowRect);
+
+            bool expanded = true;
+            if (item.collectionId == 0) expanded = state.outlinerShowRigid;
+            else if (item.collectionId == 1) expanded = state.outlinerShowSoft;
+            else if (item.collectionId == 2) expanded = state.outlinerShowJoints;
+            else if (item.collectionId == 3) expanded = state.outlinerShowFluids;
+
+            textRenderer.drawText(x + 8, ry + 2, expanded ? "v" : ">", SDL_Color{ 158, 164, 174, 255 }, TextStyle::Small);
+            textRenderer.drawText(x + 22, ry + 2, item.label, SDL_Color{ 205, 210, 218, 255 }, TextStyle::Small);
+
+            const int tw = textRenderer.measureWidth(item.tag, TextStyle::Small);
+            textRenderer.drawText(x + listW - tw - 10, ry + 2, item.tag, SDL_Color{ 138, 142, 150, 255 }, TextStyle::Small);
+
+            if (rowHover && mouseJustPressed && activeSliderId == 0)
+            {
+                if (item.collectionId == 0) state.outlinerShowRigid = !state.outlinerShowRigid;
+                else if (item.collectionId == 1) state.outlinerShowSoft = !state.outlinerShowSoft;
+                else if (item.collectionId == 2) state.outlinerShowJoints = !state.outlinerShowJoints;
+                else if (item.collectionId == 3) state.outlinerShowFluids = !state.outlinerShowFluids;
+            }
+            ry += kRowH;
+            continue;
+        }
+
+        if (item.selected)
+        {
+            SDL_SetRenderDrawColor(sdl, 55, 86, 134, 235);
+            SDL_RenderFillRect(sdl, &rowRect);
+        }
+        else if (rowHover)
+        {
+            SDL_SetRenderDrawColor(sdl, 45, 45, 45, 255);
+            SDL_RenderFillRect(sdl, &rowRect);
+        }
+
+        // Swatch color per object category
+        SDL_Color swatch{ 71, 114, 179, 255 };
+        if (item.kind == OutlinerItemKind::SoftBody) swatch = SDL_Color{ 48, 152, 116, 255 };
+        else if (item.kind == OutlinerItemKind::Joint) swatch = SDL_Color{ 217, 130, 43, 255 };
+        else if (item.kind == OutlinerItemKind::Fluid) swatch = SDL_Color{ 70, 175, 235, 255 };
+        else if (!item.awake) swatch = SDL_Color{ 118, 126, 140, 255 };
+
         const SDL_Rect dot{ x + 14, ry + 5, 8, 8 };
         SDL_SetRenderDrawColor(sdl, swatch.r, swatch.g, swatch.b, 255);
         SDL_RenderFillRect(sdl, &dot);
-        textRenderer.drawText(x + 28, ry + 2, label, SDL_Color{ 205, 208, 214, 255 }, TextStyle::Small);
-        const int rw = textRenderer.measureWidth(rightTag, TextStyle::Small);
-        textRenderer.drawText(x + w - rw - 14, ry + 2, rightTag, SDL_Color{ 152, 156, 164, 255 }, TextStyle::Small);
-        ry += 20;
-    };
 
-    const std::string selRigidTag = (selectedBody != nullptr)
-        ? ("Selected: " + getColliderName(selectedBody->getColliderType()))
-        : (std::to_string(stats.sleepingBodyCount) + " sleeping");
-    drawSummaryRow(
-        SDL_Color{ 71, 114, 179, 255 },
-        "RigidBodies (" + std::to_string(bodyCount) + ")",
-        selRigidTag,
-        selectedBody != nullptr
-    );
+        // Action micro-buttons on the right: [Wake/Sleep] and [Delete]
+        int rightCursor = x + listW - 6;
+        bool overMicroBtn = false;
 
-    const std::string selSoftTag = (selectedSoftBody != nullptr)
-        ? "Selected"
-        : (std::to_string(stats.activeContactCount) + " contacts");
-    drawSummaryRow(
-        SDL_Color{ 48, 152, 116, 255 },
-        "SoftBodies (" + std::to_string(softBodyCount) + ")",
-        selSoftTag,
-        selectedSoftBody != nullptr
-    );
+        if (item.canDelete)
+        {
+            const SDL_Rect delRect{ rightCursor - 16, ry + 2, 16, 15 };
+            const bool overDel = rowHover && isInside(delRect, mouseX, mouseY);
+            if (overDel)
+            {
+                overMicroBtn = true;
+                SDL_SetRenderDrawColor(sdl, 190, 62, 62, 230);
+                SDL_RenderFillRect(sdl, &delRect);
+            }
+            textRenderer.drawText(
+                delRect.x + 5,
+                delRect.y + 1,
+                "x",
+                overDel ? SDL_Color{ 255, 255, 255, 255 } : SDL_Color{ 148, 152, 160, 255 },
+                TextStyle::Small
+            );
+            if (overDel && mouseJustPressed && activeSliderId == 0)
+            {
+                actions.outlinerDeleteKind = item.kind;
+                actions.outlinerDeleteHandle = item.handle;
+            }
+            rightCursor -= 18;
+        }
 
-    drawSummaryRow(
-        SDL_Color{ 217, 130, 43, 255 },
-        "Solver & Contacts",
-        std::to_string(stats.broadPhasePairCount) + " broad pairs",
-        false
-    );
+        if (item.canSleepToggle)
+        {
+            const SDL_Rect wakeRect{ rightCursor - 16, ry + 2, 16, 15 };
+            const bool overWake = rowHover && isInside(wakeRect, mouseX, mouseY);
+            if (overWake)
+            {
+                overMicroBtn = true;
+                SDL_SetRenderDrawColor(sdl, 71, 114, 179, 230);
+                SDL_RenderFillRect(sdl, &wakeRect);
+            }
+            textRenderer.drawText(
+                wakeRect.x + 4,
+                wakeRect.y + 1,
+                item.awake ? "*" : "z",
+                overWake
+                    ? SDL_Color{ 255, 255, 255, 255 }
+                    : (item.awake ? SDL_Color{ 145, 210, 165, 255 } : SDL_Color{ 145, 165, 200, 255 }),
+                TextStyle::Small
+            );
+            if (overWake && mouseJustPressed && activeSliderId == 0)
+            {
+                actions.outlinerToggleWakeHandle = item.handle;
+            }
+            rightCursor -= 18;
+        }
+
+        const int tagW = item.tag.empty() ? 0 : textRenderer.measureWidth(item.tag, TextStyle::Small);
+        if (!item.tag.empty())
+        {
+            textRenderer.drawText(
+                rightCursor - tagW - 4,
+                ry + 2,
+                item.tag,
+                item.selected ? SDL_Color{ 210, 224, 248, 255 } : SDL_Color{ 138, 144, 152, 255 },
+                TextStyle::Small
+            );
+            rightCursor -= (tagW + 8);
+        }
+
+        std::string lbl = item.label;
+        const int maxLblW = std::max(28, rightCursor - (x + 27));
+        while (lbl.size() > 3 && textRenderer.measureWidth(lbl, TextStyle::Small) > maxLblW)
+        {
+            lbl.pop_back();
+        }
+        textRenderer.drawText(
+            x + 26,
+            ry + 2,
+            lbl,
+            item.selected ? SDL_Color{ 250, 252, 255, 255 } : SDL_Color{ 204, 208, 214, 255 },
+            TextStyle::Small
+        );
+
+        if (rowHover && !overMicroBtn && mouseJustPressed && activeSliderId == 0)
+        {
+            actions.outlinerSelectKind = item.kind;
+            actions.outlinerSelectHandle = item.handle;
+        }
+
+        ry += kRowH;
+    }
+
+    // Scrollbar thumb when list overflows
+    if (maxScroll > 0 && outlinerListRect.h > 12)
+    {
+        const int trackX = x + w - 5;
+        const int trackY = outlinerListRect.y + 2;
+        const int trackH = outlinerListRect.h - 4;
+        const float ratio = static_cast<float>(outlinerListRect.h) / static_cast<float>(outlinerContentHeight);
+        const int thumbH = std::max(14, static_cast<int>(ratio * static_cast<float>(trackH)));
+        const float scrollNorm = static_cast<float>(outlinerScrollPx) / static_cast<float>(maxScroll);
+        const int thumbY = trackY + static_cast<int>(scrollNorm * static_cast<float>(trackH - thumbH));
+
+        SDL_SetRenderDrawColor(sdl, 38, 38, 38, 255);
+        const SDL_Rect sTrack{ trackX, trackY, 3, trackH };
+        SDL_RenderFillRect(sdl, &sTrack);
+
+        SDL_SetRenderDrawColor(sdl, 108, 114, 124, 255);
+        const SDL_Rect sThumb{ trackX, thumbY, 3, thumbH };
+        SDL_RenderFillRect(sdl, &sThumb);
+    }
+
+    SDL_RenderSetClipRect(sdl, nullptr);
 }
 
 void EditorUI::renderViewportHudOverlay(
@@ -2379,6 +2543,7 @@ EditorActions EditorUI::render(
     float linearKE,
     float angularKE,
     const std::vector<TelemetrySample>& telemetry,
+    const std::vector<OutlinerEntry>& outlinerItems,
     std::size_t bodyCount,
     std::size_t softBodyCount,
     float fps
@@ -2390,6 +2555,7 @@ EditorActions EditorUI::render(
     sidebarCollapsed = state.sidebarCollapsed;
     activeTooltip = PendingTooltip{};
     replayBarRect = SDL_Rect{ 0, 0, 0, 0 };
+    outlinerListRect = SDL_Rect{ 0, 0, 0, 0 };
 
     EditorActions actions;
     const SDL_Color blue{ 71, 114, 179, 255 };
@@ -2608,21 +2774,22 @@ EditorActions EditorUI::render(
         SDL_SetRenderDrawColor(sdl, 50, 50, 50, 255);
         SDL_RenderDrawLine(sdl, dockX, kTopChromeHeight, dockX, kTopChromeHeight + workspaceHeight);
 
-        renderRightOutlinerPreview(
+        const int outlinerH = state.outlinerExpanded ? kOutlinerExpandedHeight : kOutlinerHeight;
+        renderSceneOutliner(
             sdl,
+            state,
+            actions,
+            outlinerItems,
             dockX + 1,
             kTopChromeHeight,
             kSidePanelWidth - 1,
-            kOutlinerHeight,
+            outlinerH,
             bodyCount,
-            softBodyCount,
-            stats,
-            selectedBody,
-            selectedSoftBody
+            softBodyCount
         );
 
         // Panel splitter bar
-        const int splitY = kTopChromeHeight + kOutlinerHeight;
+        const int splitY = kTopChromeHeight + outlinerH;
         const SDL_Rect splitter{ dockX + 1, splitY, kSidePanelWidth - 1, 4 };
         SDL_SetRenderDrawColor(sdl, 22, 22, 22, 255);
         SDL_RenderFillRect(sdl, &splitter);
