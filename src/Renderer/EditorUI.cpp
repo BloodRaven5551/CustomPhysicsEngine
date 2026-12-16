@@ -514,15 +514,20 @@ bool EditorUI::drawSlider(
     const std::string& helpBody
 )
 {
-    const SDL_Rect hitRect{ x, y + 14, w, 16 };
-    const bool hovered = enabled && isInside(hitRect, mouseX, mouseY);
+    constexpr int kBarH = 22;
+    const SDL_Rect barRect{ x, y, w, kBarH };
+    const int lw = textRenderer.measureWidth(label, TextStyle::Small);
+    const SDL_Rect helpExclude{ x + 6 + lw + 3, y + 3, 17, 17 };
+    const bool overHelp = !helpTitle.empty() && isInside(helpExclude, mouseX, mouseY);
+    const bool hovered = enabled && isInside(barRect, mouseX, mouseY) && !overHelp;
     if (enabled && hovered && mouseJustPressed)
     {
         activeSliderId = widgetId;
     }
 
+    const bool active = enabled && (activeSliderId == widgetId);
     bool changed = false;
-    if (enabled && activeSliderId == widgetId && mouseDown)
+    if (active && mouseDown)
     {
         const float rawT = static_cast<float>(mouseX - x) / static_cast<float>(std::max(1, w));
         const float clampedT = std::clamp(rawT, 0.0f, 1.0f);
@@ -534,60 +539,81 @@ bool EditorUI::drawSlider(
         }
     }
 
-    const SDL_Color lblCol = enabled
-        ? SDL_Color{ 196, 200, 208, 255 }
-        : SDL_Color{ 104, 108, 114, 255 };
-    const SDL_Color valCol = enabled
-        ? SDL_Color{ 238, 240, 245, 255 }
-        : SDL_Color{ 104, 108, 114, 255 };
+    // Houdini / Blender recessed value-bar container
+    SDL_SetRenderDrawColor(
+        sdl,
+        enabled ? (hovered || active ? 46 : 38) : 30,
+        enabled ? (hovered || active ? 46 : 38) : 30,
+        enabled ? (hovered || active ? 46 : 38) : 30,
+        255
+    );
+    SDL_RenderFillRect(sdl, &barRect);
 
-    textRenderer.drawText(x, y, label, lblCol, TextStyle::Small);
+    // Proportional horizontal fill inside the bar
+    const float denom = std::max(1e-5f, maxVal - minVal);
+    const float t = std::clamp((value - minVal) / denom, 0.0f, 1.0f);
+    const int innerW = std::max(0, w - 2);
+    const int fillW = static_cast<int>(std::round(t * static_cast<float>(innerW)));
+    if (fillW > 0)
+    {
+        const SDL_Rect fillRect{ x + 1, y + 1, fillW, kBarH - 2 };
+        if (enabled)
+        {
+            SDL_SetRenderDrawColor(
+                sdl,
+                active ? 86 : (hovered ? 78 : 66),
+                active ? 136 : (hovered ? 124 : 106),
+                active ? 210 : (hovered ? 192 : 166),
+                255
+            );
+        }
+        else
+        {
+            SDL_SetRenderDrawColor(sdl, 52, 52, 54, 255);
+        }
+        SDL_RenderFillRect(sdl, &fillRect);
+    }
+
+    // Crisp leading-edge bar hairline when enabled
+    if (enabled)
+    {
+        const int edgeX = std::clamp(x + 1 + fillW, x + 1, x + w - 2);
+        SDL_SetRenderDrawColor(
+            sdl,
+            (active || hovered) ? 185 : 130,
+            (active || hovered) ? 215 : 172,
+            (active || hovered) ? 255 : 228,
+            255
+        );
+        SDL_RenderDrawLine(sdl, edgeX, y + 2, edgeX, y + kBarH - 3);
+    }
+
+    SDL_SetRenderDrawColor(
+        sdl,
+        active ? 105 : (hovered ? 84 : 58),
+        active ? 148 : (hovered ? 86 : 58),
+        active ? 215 : (hovered ? 92 : 58),
+        255
+    );
+    SDL_RenderDrawRect(sdl, &barRect);
+
+    const SDL_Color lblCol = enabled
+        ? SDL_Color{ 226, 228, 234, 255 }
+        : SDL_Color{ 112, 116, 122, 255 };
+    const SDL_Color valCol = enabled
+        ? SDL_Color{ 244, 246, 250, 255 }
+        : SDL_Color{ 112, 116, 122, 255 };
+
+    const int textY = y + (kBarH - textRenderer.getLineHeight(TextStyle::Small)) / 2;
+    textRenderer.drawText(x + 6, textY, label, lblCol, TextStyle::Small);
     if (!helpTitle.empty())
     {
-        const int lw = textRenderer.measureWidth(label, TextStyle::Small);
-        drawHelpBadge(sdl, x + lw + 5, y, helpTitle, helpBody);
+        drawHelpBadge(sdl, x + 6 + lw + 4, y + 3, helpTitle, helpBody);
     }
 
     const std::string valStr = fmtFloat(value, precision) + suffix;
     const int valW = textRenderer.measureWidth(valStr, TextStyle::Mono);
-    textRenderer.drawText(x + w - valW, y, valStr, valCol, TextStyle::Mono);
-
-    // Slim charcoal track + Blender blue fill
-    const int trackY = y + 20;
-    const SDL_Rect track{ x, trackY, w, 4 };
-    SDL_SetRenderDrawColor(sdl, 54, 54, 54, 255);
-    SDL_RenderFillRect(sdl, &track);
-
-    const float denom = std::max(1e-5f, maxVal - minVal);
-    const float t = std::clamp((value - minVal) / denom, 0.0f, 1.0f);
-    const int fillW = static_cast<int>(std::round(t * static_cast<float>(w)));
-    if (fillW > 0)
-    {
-        const SDL_Rect fill{ x, trackY, fillW, 4 };
-        SDL_SetRenderDrawColor(
-            sdl,
-            enabled ? 71 : 72,
-            enabled ? 114 : 74,
-            enabled ? 179 : 78,
-            255
-        );
-        SDL_RenderFillRect(sdl, &fill);
-    }
-
-    if (enabled)
-    {
-        const int thumbX = std::clamp(x + fillW - 4, x, x + w - 8);
-        const bool active = (activeSliderId == widgetId);
-        const SDL_Rect thumb{ thumbX, trackY - 3, 8, 10 };
-        SDL_SetRenderDrawColor(
-            sdl,
-            (active || hovered) ? 255 : 225,
-            (active || hovered) ? 255 : 228,
-            234,
-            255
-        );
-        SDL_RenderFillRect(sdl, &thumb);
-    }
+    textRenderer.drawText(x + w - valW - 6, textY, valStr, valCol, TextStyle::Mono);
 
     return changed;
 }
@@ -659,19 +685,19 @@ void EditorUI::renderCreateTab(
     // 1. Tool Mode + Contextual Step-by-Step Guide
     drawSectionLabel(sdl, sx, sy, sw, "INTERACTION MODE");
     sy += 23;
-    if (drawPillButton(sdl, SDL_Rect{ sx, sy, quarterW, 26 }, "Drag", state.activeTool == WorkbenchTool::Drag, SDL_Color{ 46, 124, 246, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, quarterW, 26 }, "Drag", state.activeTool == WorkbenchTool::Drag, SDL_Color{ 71, 114, 179, 255 }, true))
     {
         state.activeTool = WorkbenchTool::Drag;
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + quarterW + 4, sy, quarterW, 26 }, "Spawn", state.activeTool == WorkbenchTool::Spawn, SDL_Color{ 46, 124, 246, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx + quarterW + 4, sy, quarterW, 26 }, "Spawn", state.activeTool == WorkbenchTool::Spawn, SDL_Color{ 71, 114, 179, 255 }, true))
     {
         state.activeTool = WorkbenchTool::Spawn;
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 2, sy, quarterW, 26 }, "Launch", state.activeTool == WorkbenchTool::Launch, SDL_Color{ 218, 138, 32, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 2, sy, quarterW, 26 }, "Launch", state.activeTool == WorkbenchTool::Launch, SDL_Color{ 217, 130, 43, 255 }, true))
     {
         state.activeTool = WorkbenchTool::Launch;
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 3, sy, quarterW, 26 }, "Measure", state.activeTool == WorkbenchTool::Measure, SDL_Color{ 24, 165, 148, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx + (quarterW + 4) * 3, sy, quarterW, 26 }, "Measure", state.activeTool == WorkbenchTool::Measure, SDL_Color{ 48, 152, 116, 255 }, true))
     {
         state.activeTool = WorkbenchTool::Measure;
     }
@@ -679,7 +705,7 @@ void EditorUI::renderCreateTab(
 
     if (state.activeTool == WorkbenchTool::Launch)
     {
-        drawGuideBox(sdl, sx, sy, sw, "1. Hold left click in arena  2. Pull back to aim.", "3. Release to fire body with trajectory arc.", SDL_Color{ 218, 138, 32, 255 });
+        drawGuideBox(sdl, sx, sy, sw, "1. Hold left click in arena  2. Pull back to aim.", "3. Release to fire body with trajectory arc.", SDL_Color{ 217, 130, 43, 255 });
     }
     else if (state.activeTool == WorkbenchTool::Spawn)
     {
@@ -687,7 +713,7 @@ void EditorUI::renderCreateTab(
     }
     else if (state.activeTool == WorkbenchTool::Measure)
     {
-        drawGuideBox(sdl, sx, sy, sw, "1. Click & drag between any two points.", "2. Read distance & surface raycast hit.", SDL_Color{ 24, 165, 148, 255 });
+        drawGuideBox(sdl, sx, sy, sw, "1. Click & drag between any two points.", "2. Read distance & surface raycast hit.", SDL_Color{ 48, 152, 116, 255 });
     }
     else
     {
@@ -698,28 +724,28 @@ void EditorUI::renderCreateTab(
     // 2. Shape Picker
     drawSectionLabel(sdl, sx, sy, sw, "SHAPE");
     sy += 23;
-    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 25 }, "Circle", state.spawn.shape == SpawnPresetShape::Circle, SDL_Color{ 46, 124, 246, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 25 }, "Circle", state.spawn.shape == SpawnPresetShape::Circle, SDL_Color{ 71, 114, 179, 255 }, true))
     {
         state.spawn.shape = SpawnPresetShape::Circle;
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 25 }, "Box", state.spawn.shape == SpawnPresetShape::BoxOBB, SDL_Color{ 46, 124, 246, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 25 }, "Box", state.spawn.shape == SpawnPresetShape::BoxOBB, SDL_Color{ 71, 114, 179, 255 }, true))
     {
         state.spawn.shape = SpawnPresetShape::BoxOBB;
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 25 }, "N-Gon", state.spawn.shape == SpawnPresetShape::Polygon, SDL_Color{ 46, 124, 246, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 25 }, "N-Gon", state.spawn.shape == SpawnPresetShape::Polygon, SDL_Color{ 71, 114, 179, 255 }, true))
     {
         state.spawn.shape = SpawnPresetShape::Polygon;
     }
     sy += 29;
-    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 25 }, "Capsule", state.spawn.shape == SpawnPresetShape::Capsule, SDL_Color{ 46, 124, 246, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 25 }, "Capsule", state.spawn.shape == SpawnPresetShape::Capsule, SDL_Color{ 71, 114, 179, 255 }, true))
     {
         state.spawn.shape = SpawnPresetShape::Capsule;
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 25 }, "L-Shape", state.spawn.shape == SpawnPresetShape::CompoundL, SDL_Color{ 46, 124, 246, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 25 }, "L-Shape", state.spawn.shape == SpawnPresetShape::CompoundL, SDL_Color{ 71, 114, 179, 255 }, true))
     {
         state.spawn.shape = SpawnPresetShape::CompoundL;
     }
-    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 25 }, "Platform", state.spawn.shape == SpawnPresetShape::Platform, SDL_Color{ 46, 124, 246, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 25 }, "Platform", state.spawn.shape == SpawnPresetShape::Platform, SDL_Color{ 71, 114, 179, 255 }, true))
     {
         state.spawn.shape = SpawnPresetShape::Platform;
     }
@@ -751,7 +777,7 @@ void EditorUI::renderCreateTab(
     sy += 28;
 
     drawSlider(sdl, 101, sx, sy, sw, "Mass", state.spawn.mass, 0.2f, 25.0f, " kg", 1, state.spawn.bodyType == BodyType::Dynamic);
-    sy += 34;
+    sy += 26;
     drawSlider(
         sdl,
         102,
@@ -768,7 +794,7 @@ void EditorUI::renderCreateTab(
         "Restitution (Bounce)",
         "Controls how bouncy collisions are: 0.0 = dead thud (clay), 1.0 = full elastic rebound (superball)."
     );
-    sy += 34;
+    sy += 26;
     drawSlider(
         sdl,
         103,
@@ -785,10 +811,10 @@ void EditorUI::renderCreateTab(
         "Surface Friction",
         "Resists sliding between touching objects: 0.0 = frictionless ice, 1.0 = high-grip rubber."
     );
-    sy += 34;
+    sy += 26;
     drawSlider(sdl, 104, sx, sy, halfW, "Size Scale", state.spawn.scale, 0.4f, 2.2f, "x", 2, true);
     drawSlider(sdl, 107, sx + halfW + 6, sy, halfW, "Angle", state.spawn.angleDeg, -180.0f, 180.0f, " deg", 0, true);
-    sy += 34;
+    sy += 26;
 
     if (state.spawn.shape == SpawnPresetShape::Polygon)
     {
@@ -797,16 +823,16 @@ void EditorUI::renderCreateTab(
         {
             state.spawn.polygonSides = std::clamp(static_cast<int>(std::round(sidesF)), 3, 8);
         }
-        sy += 34;
+        sy += 26;
     }
 
     // Collapsible Advanced Options (keeps UI minimal unless needed)
     const std::string advLabel = state.advancedSpawnOpen ? "- Advanced Options" : "+ Advanced Options";
-    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 23 }, advLabel, state.advancedSpawnOpen, SDL_Color{ 46, 56, 74, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 23 }, advLabel, state.advancedSpawnOpen, SDL_Color{ 71, 114, 179, 255 }, true))
     {
         state.advancedSpawnOpen = !state.advancedSpawnOpen;
     }
-    sy += 28;
+    sy += 27;
 
     if (state.advancedSpawnOpen)
     {
@@ -819,7 +845,7 @@ void EditorUI::renderCreateTab(
             state.spawn.isBullet,
             "Bullet CCD Flag",
             "Performs continuous swept collision checks so super-fast projectiles never tunnel through thin walls.",
-            SDL_Color{ 225, 85, 85, 255 }
+            SDL_Color{ 196, 68, 72, 255 }
         );
         sy += 24;
         drawSwitchRow(
@@ -831,11 +857,11 @@ void EditorUI::renderCreateTab(
             state.spawn.isSensor,
             "Trigger Sensor",
             "Detects overlaps without physically blocking or bouncing bodies (useful for updrafts and trigger zones).",
-            SDL_Color{ 24, 165, 148, 255 }
+            SDL_Color{ 48, 152, 116, 255 }
         );
-        sy += 26;
+        sy += 25;
         drawSlider(sdl, 106, sx, sy, sw, "Initial Spin", state.spawn.initialSpin, -15.0f, 15.0f, " r/s", 1, state.spawn.bodyType != BodyType::Static);
-        sy += 34;
+        sy += 27;
     }
 
     // 4. Quick Prefabs (click button, then click anywhere on canvas to place!)
@@ -961,7 +987,7 @@ void EditorUI::renderJointsTab(
         sy += 52;
 
         drawSlider(sdl, 210, sx, sy, sw, "Effect Strength", state.forceField.strength, 10.0f, 250.0f, "", 0, true);
-        sy += 36;
+        sy += 26;
         drawSlider(sdl, 211, sx, sy, sw, "Radius", state.forceField.radius, 1.5f, 12.0f, " m", 1, true);
         return;
     }
@@ -1068,9 +1094,9 @@ void EditorUI::renderJointsTab(
         "Spring Frequency (Hz)",
         "Oscillation stiffness in cycles/sec. 0.0 Hz acts as a rigid non-stretching rod; 2-6 Hz acts like a bouncy spring."
     );
-    sy += 34;
+    sy += 26;
     drawSlider(sdl, 221, sx, sy, sw, "Motor Speed", state.jointBuild.motorSpeed, -15.0f, 15.0f, " r/s", 1, state.jointBuild.enableMotor);
-    sy += 34;
+    sy += 26;
     drawSlider(
         sdl,
         222,
@@ -1127,12 +1153,12 @@ void EditorUI::renderWorldTab(
     {
         actions.gravityChanged = true;
     }
-    sy += 34;
+    sy += 26;
     if (drawSlider(sdl, 302, sx, sy, sw, "Gravity Y", state.gravity.y, -25.0f, 30.0f, " m/s2", 2, true))
     {
         actions.gravityChanged = true;
     }
-    sy += 31;
+    sy += 28;
 
     // 2. Solver
     drawSectionLabel(sdl, sx, sy, sw, "SOLVER & SIMULATION");
@@ -1153,7 +1179,7 @@ void EditorUI::renderWorldTab(
         "Time Scale (Slow-Mo)",
         "Controls simulation speed without losing physics accuracy. Use 0.25x to study fast impacts in slow motion."
     );
-    sy += 34;
+    sy += 26;
 
     float velItersF = static_cast<float>(state.solverIterations);
     if (drawSlider(
@@ -1176,7 +1202,7 @@ void EditorUI::renderWorldTab(
         state.solverIterations = std::clamp(static_cast<int>(std::round(velItersF)), 1, 30);
         actions.solverConfigChanged = true;
     }
-    sy += 34;
+    sy += 26;
 
     float posItersF = static_cast<float>(state.positionIterations);
     if (drawSlider(
@@ -1199,7 +1225,7 @@ void EditorUI::renderWorldTab(
         state.positionIterations = std::clamp(static_cast<int>(std::round(posItersF)), 1, 12);
         actions.solverConfigChanged = true;
     }
-    sy += 30;
+    sy += 26;
 
     if (drawSwitchRow(
             sdl,
@@ -1306,9 +1332,9 @@ void EditorUI::renderWorldTab(
     {
         actions.clearFluids = true;
     }
-    sy += 30;
+    sy += 28;
     drawSlider(sdl, 320, sx, sy, sw, "Camera Zoom", state.cameraZoom, 0.25f, 4.0f, "x", 2, true);
-    sy += 34;
+    sy += 26;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Reset Camera View (Home)", false, blue, true))
     {
         actions.resetCamera = true;
@@ -1406,7 +1432,7 @@ void EditorUI::renderInspectTab(
             {
                 actions.selectedTransformChanged = true;
             }
-            sy += 28;
+            sy += 25;
             if (drawSlider(sdl, 412, sx, sy, halfW, "Pos X", state.selectedPosX, -20.0f, 40.0f, " m", 2, true))
             {
                 actions.selectedTransformChanged = true;
@@ -1415,7 +1441,7 @@ void EditorUI::renderInspectTab(
             {
                 actions.selectedTransformChanged = true;
             }
-            sy += 28;
+            sy += 25;
 
             // Shape-specific Resize controls
             if (ctype == ColliderType::OBB || ctype == ColliderType::AABB)
@@ -1428,7 +1454,7 @@ void EditorUI::renderInspectTab(
                 {
                     actions.selectedSizeChanged = true;
                 }
-                sy += 28;
+                sy += 25;
             }
             else if (ctype == ColliderType::Polygon)
             {
@@ -1442,7 +1468,7 @@ void EditorUI::renderInspectTab(
                 {
                     actions.selectedSizeChanged = true;
                 }
-                sy += 28;
+                sy += 25;
             }
             else if (ctype == ColliderType::Capsule)
             {
@@ -1454,7 +1480,7 @@ void EditorUI::renderInspectTab(
                 {
                     actions.selectedSizeChanged = true;
                 }
-                sy += 28;
+                sy += 25;
             }
             else if (ctype == ColliderType::Compound || ctype == ColliderType::Chain)
             {
@@ -1462,7 +1488,7 @@ void EditorUI::renderInspectTab(
                 {
                     actions.selectedScaleChanged = true;
                 }
-                sy += 28;
+                sy += 25;
             }
             else
             {
@@ -1470,7 +1496,7 @@ void EditorUI::renderInspectTab(
                 {
                     actions.selectedSizeChanged = true;
                 }
-                sy += 28;
+                sy += 25;
             }
 
             if (drawSlider(sdl, 410, sx, sy, halfW, "Mass", state.selectedMass, 0.20f, 25.0f, " kg", 1, isDynamic))
@@ -1486,14 +1512,14 @@ void EditorUI::renderInspectTab(
                 selectedBody->getMaterial().setStaticFriction(stat);
                 selectedBody->getMaterial().setDynamicFriction(dyn);
             }
-            sy += 28;
+            sy += 25;
 
             float rest = selectedBody->getRestitution();
             if (drawSlider(sdl, 404, sx, sy, sw, "Bounce", rest, 0.0f, 1.0f, "", 2, true))
             {
                 selectedBody->setRestitution(rest);
             }
-            sy += 28;
+            sy += 25;
 
             float vx = vel.x;
             float vy = vel.y;
@@ -1508,13 +1534,13 @@ void EditorUI::renderInspectTab(
                 selectedBody->setVelocity(Vector2(vx, vy));
                 selectedBody->setAwake(true);
             }
-            sy += 28;
+            sy += 25;
             if (drawSlider(sdl, 403, sx, sy, sw, "Angular Velocity", w, -20.0f, 20.0f, " r/s", 1, canMove))
             {
                 selectedBody->setAngularVelocity(w);
                 selectedBody->setAwake(true);
             }
-            sy += 28;
+            sy += 25;
 
             bool isBullet = selectedBody->isBullet();
             if (drawSwitchRow(sdl, sx, sy, sw, "Bullet CCD Mode", isBullet, "Bullet CCD Mode", "Forces continuous swept impact tests for this specific body.", SDL_Color{ 225, 85, 85, 255 }))
@@ -1542,7 +1568,7 @@ void EditorUI::renderInspectTab(
                 }
                 sy += 22;
                 drawSlider(sdl, 406, sx, sy, sw, "Thrust Force", state.selectedThrusterForce, 5.0f, 120.0f, " N", 0, thrusterActive);
-                sy += 28;
+                sy += 26;
             }
             else
             {
@@ -1556,7 +1582,7 @@ void EditorUI::renderInspectTab(
                         oneWay,
                         "One-Way PreSolve Filter",
                         "Bodies jump cleanly upward through this platform and land solidly on its top surface.",
-                        SDL_Color{ 52, 211, 153, 255 }
+                        SDL_Color{ 48, 152, 116, 255 }
                     ))
                 {
                     state.selectedOneWayPlatform = oneWay;
@@ -1582,7 +1608,7 @@ void EditorUI::renderInspectTab(
                 {
                     actions.conveyorSpeedChanged = true;
                 }
-                sy += 28;
+                sy += 26;
             }
 
             if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 21 }, "Zero Velocity", false, blue, true))
@@ -1623,7 +1649,7 @@ void EditorUI::renderInspectTab(
             {
                 actions.softTransformChanged = true;
             }
-            sy += 30;
+            sy += 26;
             if (drawSlider(sdl, 420, sx, sy, halfW, "Pos X", state.softPosX, -20.0f, 40.0f, " m", 2, true))
             {
                 actions.softTransformChanged = true;
@@ -1632,12 +1658,12 @@ void EditorUI::renderInspectTab(
             {
                 actions.softTransformChanged = true;
             }
-            sy += 30;
+            sy += 26;
             if (drawSlider(sdl, 423, sx, sy, sw, "Scale Size", state.softScale, 0.35f, 2.50f, "x", 2, true))
             {
                 actions.softScaleChanged = true;
             }
-            sy += 30;
+            sy += 26;
 
             float sFric = selectedSoftBody->getFriction();
             if (drawSlider(sdl, 424, sx, sy, halfW, "Friction", sFric, 0.0f, 1.0f, "", 2, true))
@@ -1649,14 +1675,14 @@ void EditorUI::renderInspectTab(
             {
                 selectedSoftBody->setRestitution(sRest);
             }
-            sy += 30;
+            sy += 26;
 
             float sDamp = selectedSoftBody->getDamping();
             if (drawSlider(sdl, 426, sx, sy, sw, "Damping", sDamp, 0.90f, 1.00f, "", 3, true))
             {
                 selectedSoftBody->setDamping(sDamp);
             }
-            sy += 30;
+            sy += 26;
 
             if (selectedSoftBody->isClosedShape())
             {
@@ -1664,7 +1690,7 @@ void EditorUI::renderInspectTab(
                 {
                     selectedSoftBody->setPressure(state.softPressure);
                 }
-                sy += 30;
+                sy += 26;
             }
 
             if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 23 }, "Delete Soft Body", false, SDL_Color{ 225, 85, 85, 255 }, true))
