@@ -1,119 +1,80 @@
-# Custom Physics Engine — Roadmap
+<div align="center">
 
-This document tracks the full engineering roadmap of `CustomPhysicsEngine` & `Physics Studio` from first principles.
+# Development Roadmap
 
----
+**Engineering milestones for `CustomPhysicsEngine` &amp; `Physics Studio` — tracking Phases 1–15, Production Evolution Stages 0–7, and Phase 16 (3D).**
 
-## Phase 1 — Project Setup and Foundation
-- [x] Initialize C++20 project with CMake + Ninja + MSYS2 UCRT64 GCC toolchain.
-- [x] Integrate SDL2, project layout (`include/`, `src/`, `tests/`, `docs/`), and Git/GitHub workflow.
+[Back to README](../README.md) · [Architecture](architecture.md) · [Physics & Math](physics-concepts.md) · [Styled HTML Docs](html/roadmap.html)
 
-## Phase 2 — Mathematical Foundation
-- [x] Implement `Vector2` class (arithmetic, compound operators, dot, 2D scalar cross, magnitude, zero-safe normalization, distance) and `Vector2Tests`.
-
-## Phase 3 — Rigid Body Dynamics
-- [x] Implement `RigidBody` mass/inverse mass, force/torque accumulation, semi-implicit Euler integration, static zero-inverse-mass support, and `RigidBodyTests`.
-
-## Phase 4 — Physics World
-- [x] Implement `PhysicsWorld` registry, gravity, multi-plane boundaries, fixed timestep + time accumulator, and `PhysicsWorldTests`.
-
-## Phase 5 — Collision Detection
-- [x] Implement `CircleCollider`, `PlaneCollider`, circle-circle & circle-plane collision detection, and `CollisionTests`.
-
-## Phase 6 — Collision Resolution
-- [x] Implement `CollisionResolver`, relative velocity, impulse response, static bodies, and positional correction.
-
-## Phase 7 — Restitution
-- [x] Configurable validated restitution $[0, 1]$, `min(e_A, e_B)` mixing, and SDL2 bounce visualization.
-
-## Phase 8 — Material Properties and Friction
-- [x] Implement `Material` class, invariant checks, static/dynamic Coulomb friction for circle-circle and circle-plane pairs.
-
-## Phase 9 — Rotational Rigid Body Physics
-- [x] Angular kinematics, solid-disk inertia, point forces, rotational collision impulses, friction-induced spin, and `RotationalPhysicsTests`.
-
-## Phase 10 — Bounded Simulation and Static Boundaries
-- [x] Multi-wall planes, bounded simulation panels, and regression verification.
-
-## Phase 11 — Damping, Rolling Resistance and Resting Contact
-- [x] Exponential linear/angular damping, rolling resistance with zero-reversal cap, and material comparison scenes.
-
-## Phase 12 — Persistent Sequential Impulse Solver & CCD
-- [x] Implement `Contact`, `contactCache`, and `ContactSolver` Sequential Impulses (`warmStart` with `dtScale`, Coulomb friction cone clamping on accumulated normal impulse, `prepareContact` restitution threshold `-0.5 m/s`).
-- [x] 2-point tangent-ordered `ContactManifold` clipping & iterative positional correction (`positionIterations = 4`).
-- [x] Implement 1D Sweep-and-Prune `BroadPhase` (`BroadPhase::findCandidatePairs`).
-- [x] Create `ContactSolverTests` and 100-body broad-phase benchmarks.
-- [x] Implement Conservative-Advancement Continuous Collision Detection (`computeDistance`, `computeTimeOfImpact`, `RigidBody::setBullet`, swept TOI substepping, and geometric `featureId` warm starting).
-
-## Phase 13 — Multi-Shape Colliders & Composite Shapes
-- [x] Implement `AABBCollider`, `OBBCollider`, `PolygonCollider` (winding normalization, centroid recentering, `makeRegular`), `CapsuleCollider`, and composite `CompoundCollider` with parallel-axis inertia.
-- [x] Unified SAT + Sutherland-Hodgman clipping + capsule segment-segment + circle Voronoi narrow phase across all shape combinations.
-
-## Phase 13B — Diagnostics & Island Sleeping
-- [x] Expand `PhysicsDiagnostics` (linear/rotational KE, gravitational PE, total mechanical energy, momentum) + `PhysicsDiagnosticsTests`.
-- [x] Track `PhysicsWorld::StepStats` per-step telemetry (`broadPhasePairCount`, contacts, warm-starts, penetration, CCD TOI events, sensors, sleeping count).
-- [x] Implement rest hysteresis timers, Union-Find island sleeping (`sleepingEnabled`), and multi-hop contact/joint wake propagation.
-
-## Phase 14 — Engine Architecture, Rendering & Interactive Workbench
-- [x] Decouple RAII `Renderer` + `RenderOptions` debug overlays (`AABBs`, velocity vectors, CoM markers, contact gizmos, sleeping tint).
-- [x] Interactive cursor drag-picking (`DistanceJoint` tether), presets switcher (`Blank`, `F1`–`F5`), live CCD toggle (`T`), and projectile firing (`F`).
-
-## Phase 15 — Bilateral Constraints, Spatial Queries, Filtering & Soft Bodies
-- [x] Split velocity/position integration (`integrateVelocities` → velocity solve → `integratePositions` → position solve).
-- [x] Implement all 7 bilateral joints (`DistanceJoint`, `RevoluteJoint`, `WeldJoint`, `PrismaticJoint`, `PulleyJoint`, `GearJoint`, `WheelJoint`) with limits, motors, and `JointTests`.
-- [x] Implement `raycast`, `raycastAll`, `queryAABB`, `queryPoint`, `queryShape`, `CollisionFilter` (`categoryBits`/`maskBits`/`groupIndex`), and `setSensor` trigger events.
-- [x] Implement Verlet / PBD `SoftBody` (ropes, cloth grids, area-preserving squishy rings with two-way rigid coupling).
+</div>
 
 ---
 
-## Production Evolution Milestones (Completed)
+## Progress Summary
 
-### Stage 0 — Standalone Studio UI & Distribution Packaging
-- [x] Built cardless 4-tab `EditorUI` workbench (`Create`, `Joints`, `World`, `Inspect`), custom `BitmapFont`/`TextRenderer`, hover `?` educational tooltips, resizable/fullscreen window (`F11`), `Launch` arc preview, `Measure` ruler, and `Blast`/`Vortex`/`Repel` tools.
-- [x] Added standalone single-file Release EXE packager ([`scripts/package_release.ps1`](../scripts/package_release.ps1)) with static C/C++ runtime + SDL2 linking and `-ToDesktop` deployment.
-
-### Stage 1 — Dynamic/Kinematic/Static Bodies, Events & Breakable Joints
-- [x] Added `BodyType::Static / Kinematic / Dynamic` with reversible `dynamicMass` preservation and `applyForceAtPoint` / `applyLocalForceAtLocalPoint` / `applyImpulseAtPoint` / `getWorldPoint` / `getWorldVector` / `getVelocityAtWorldPoint`.
-- [x] Implemented `CollisionEvent` `Begin` / `Stay` / `End` tracking across awake and sleeping islands + `setCollisionCallback`.
-- [x] Implemented threshold breakage (`setMaxForce`, `setMaxTorque`, `evaluateBreakage`) on `DistanceJoint`, `RevoluteJoint`, and `WeldJoint`.
-
-### Stage 2A — Smooth Chain Terrain & 2×2 Active-Set Block LCP Solver
-- [x] Implemented `ChainCollider` (open terrain, `makeArc`, closed loops) with Voronoi ghost-vertex normal clamping and tangent-span 2-point manifolds.
-- [x] Implemented `ContactSolver::solveNormalImpulsePair` ($2\times 2$ Delassus active-set block LCP solver) preventing asymmetric wobble in multi-body stacks.
-
-### Stage 2B — Dynamic AABB Tree BVH & `PreSolve` Contact Modifiers
-- [x] Implemented index-based `DynamicAABBTree` (fat AABBs, velocity lead, SAH perimeter insertion, AVL balancing, iterative AABB queries, and fraction-clipped slab raycasts) integrated into `PhysicsWorld`.
-- [x] Added `PhysicsWorld::setPreSolveCallback` (`ContactModification`), per-contact `frictionOverride`, `restitutionOverride`, and `tangentSpeed` (enabling one-way platforms and conveyor belts).
-
-### Stage 3 — Fluid Buoyancy/Wind, Thrusters, Explosions & Pan/Zoom Camera
-- [x] Implemented `PhysicsWorld::FluidVolume` with analytical circle + Sutherland–Hodgman polygon buoyancy clipping, Archimedes righting torque, ambient flow streams, and stability-clamped drag.
-- [x] Implemented local-frame `PhysicsWorld::BodyThruster` propulsion/gimbals and BVH-accelerated `PhysicsWorld::applyExplosion`.
-- [x] Added cursor-anchored mouse wheel zoom (`0.25x`–`4.0x`), infinite middle/`Alt`+Left-drag pan, `Home` reset, `FluidVolume` / `BodyThruster` rendering, and Preset `F6` (`Buoyancy, Wind & Thrusters`).
-
-### Stage 4 — JSON Scene Persistence, Snapshot/Rewind & Studio Conveyor/1-Way Tools
-- [x] Implemented dependency-free JSON `SceneSerializer` (`serializeToJson`, `deserializeFromJson`, `saveToFile`, `loadFromFile`) covering all 8 colliders, 7 joints, soft bodies, fluids, thrusters, and `SceneSurfaceTag`s.
-- [x] Wired top-bar `Snap` (`F9`), `Rewind` (`F10`), `Save` (`Ctrl+S`), `Load` (`Ctrl+L`), `+ Conveyor` / `+ 1-Way` prefabs, and live `Inspect` switches.
-
-### Stage 5 — Live Mechanical Energy Oscilloscope & Replay Timeline Scrubber
-- [x] Implemented `SimulationRecorder` with rolling 180-sample kinetic/potential/total mechanical energy telemetry and a 600-frame transform/velocity replay buffer.
-- [x] Added live `KE` & `Total E` oscilloscope inside the `Inspect` tab and a floating bottom-canvas Replay Transport Bar (`Rec`/`Stop` `F8`, `Play`/`Pause`, drag scrubber slider, `Exit`).
+| Track | Scope | Status |
+|---|---|---|
+| **Phases 1–15** | Core C++20 2D math, 8 colliders, BVH, 2×2 LCP solver, CCD, 7 joints, queries, soft bodies | **Completed** |
+| **Stages 0–5** | Standalone packaging, kinematic/static bodies, events, Chain/BVH/`PreSolve`, fluids/rockets, JSON &amp; replay | **Completed** |
+| **Stage 6** | 4-Zone Dark Studio Workbench UI modernization (menus, tabs, gizmos, outliner, undo/redo, snap, manual) | **Completed** |
+| **Stage 7** | Soft-body edge-capsule &amp; ring stabilization, two-sided chain fix, collidable joint links &amp; snap recoil | **Completed** |
+| **Phase 16** | 3D Math (`Vector3`, Quaternions), 3D Inertia, GJK/EPA &amp; 3D Viewport | **Planned** |
 
 ---
 
-## Next Up: Stabilization & 3D Expansion
+## Core 2D Engine Milestones (Phases 1–15)
 
-### Phase 15G — Bug Fixes, UX Polish & Engine Refinements (Active)
-- [ ] Address user-reported simulation bugs, Studio UX friction points, and solver/edge-case improvements from video & hands-on testing.
-- [ ] Rebuild and re-publish updated standalone Release `.exe` via `scripts/package_release.ps1 -ToDesktop`.
+<details>
+<summary><strong>Phases 1–11 — Math, Rigid Bodies, Collisions, Restitution, Friction &amp; Damping</strong> (Completed)</summary>
 
-### Phase 16 — Future 3D Expansion
-- [ ] Study 3D rigid-body math (`Vector3`, `Matrix3x3`, unit Quaternions $\dot{q} = \frac{1}{2}\omega q$).
-- [ ] Implement 3D inertia tensors $I_{\text{world}}^{-1} = R I_{\text{local}}^{-1} R^T$ and gyroscopic torque stability.
-- [ ] Implement 3D broad-phase BVH and 3D GJK / EPA + face clipping manifolds.
-- [ ] Architect a clean 3D simulation & OpenGL/SDL3/SDL2-3D viewport module.
+- [x] **Phase 1:** C++20 CMake + Ninja + MSYS2 UCRT64 project setup and SDL2 integration.
+- [x] **Phase 2:** `Vector2` math foundation (arithmetic, dot/cross, magnitude, safe normalization) + `Vector2Tests`.
+- [x] **Phase 3:** `RigidBody` mass/inertia, force/torque integration, semi-implicit Euler + `RigidBodyTests`.
+- [x] **Phase 4:** `PhysicsWorld` fixed-timestep accumulator loop, gravity, planes + `PhysicsWorldTests`.
+- [x] **Phase 5–7:** `CircleCollider`, `PlaneCollider`, impulse resolution, and validated `[0, 1]` restitution.
+- [x] **Phase 8:** `Material` class with static/dynamic Coulomb friction invariants + `MaterialTests`.
+- [x] **Phase 9–11:** Rotational impulses, solid-disk inertia, bounded arenas, exponential damping, rolling resistance + `RotationalPhysicsTests`.
+
+</details>
+
+- [x] **Phase 12 — Persistent Sequential Impulse Solver &amp; CCD:** `Contact`, `contactCache` (`featureId` warm starting), 2-point clipped manifolds, 1D Sweep-and-Prune `BroadPhase`, Conservative Advancement TOI CCD (`setBullet`), and `ContactSolverTests`.
+- [x] **Phase 13 — Multi-Shape Colliders &amp; Composite Shapes:** `AABBCollider`, `OBBCollider`, `PolygonCollider` (`N-Gon`), `CapsuleCollider`, composite `CompoundCollider` with parallel-axis inertia, and unified SAT / capsule / Voronoi narrow phase.
+- [x] **Phase 13B — Diagnostics &amp; Island Sleeping:** `PhysicsDiagnostics` energy/momentum verification, `StepStats` telemetry, rest hysteresis, Union-Find island sleeping, and multi-hop wake propagation.
+- [x] **Phase 14 — Decoupled Rendering &amp; Interactive Sandbox:** RAII SDL2 `Renderer`, debug overlays (BVH, velocities, CoM, contacts, sleep tint), cursor drag tether, and preset scenes.
+- [x] **Phase 15 — Bilateral Constraints, Spatial Queries, Filtering &amp; Soft Bodies:** All 7 joints (`Distance`, `Revolute`, `Weld`, `Prismatic`, `Pulley`, `Gear`, `Wheel`) + `JointTests`; BVH `raycast`, `raycastAll`, `queryAABB`, `queryPoint`, `queryShape`; `CollisionFilter` &amp; `setSensor` events; Verlet/PBD `SoftBody`.
 
 ---
 
-## Current Verification Status
+## Production Evolution Milestones (Stages 0–7)
 
-All **9/9 CTest suites** pass (`Vector2Tests`, `RigidBodyTests`, `PhysicsWorldTests`, `CollisionTests`, `MaterialTests`, `RotationalPhysicsTests`, `ContactSolverTests`, `PhysicsDiagnosticsTests`, `JointTests`).
+- [x] **Stage 0 — Standalone Distribution Packager:** GUI-only Release build + single-file EXE &amp; ZIP packager ([`scripts/package_release.ps1`](../scripts/package_release.ps1)) with `-ToDesktop` deployment.
+- [x] **Stage 1 — Body Types, Collision Events &amp; Joint Breakage:** `Static` / `Kinematic` / `Dynamic` switching preserving `dynamicMass`, `CollisionEvent` `Begin`/`Stay`/`End` lifecycles, and `maxForce`/`maxTorque` breakage thresholds.
+- [x] **Stage 2A — Chain Terrain &amp; 2×2 Block LCP Solver:** `ChainCollider` with Voronoi ghost-vertex smoothing (`makeArc`, closed loops) and `ContactSolver::solveNormalImpulsePair` active-set $2\times 2$ Delassus solver.
+- [x] **Stage 2B — Dynamic AABB Tree BVH &amp; `PreSolve` Hooks:** SAH-balanced AVL `DynamicAABBTree` (`0.1 m` fat margin, `4×` velocity lead, slab raycasts) and `PreSolveCallback` (`tangentSpeed` conveyors, one-way filtering, overrides).
+- [x] **Stage 3 — Fluids, Buoyancy, Thrusters &amp; Camera Navigation:** `FluidVolume` Archimedes buoyancy &amp; drag, `BodyThruster` gimbaled rockets, BVH `applyExplosion`, cursor-anchored zoom, and infinite world pan.
+- [x] **Stage 4 — JSON Persistence &amp; Snapshot/Rewind:** Dependency-free `SceneSerializer` round-trip JSON I/O across all 8 colliders, 7 joints, soft bodies, fluids, thrusters, and surface tags.
+- [x] **Stage 5 — Telemetry Oscilloscope &amp; Replay Scrubber:** `SimulationRecorder` (180 energy samples + 600 replay frames), live `KE`/`E` plot, and replay transport bar.
+- [x] **Stage 6 — Modern 4-Zone Studio Workbench UI:**
+  - [x] 4-zone dark workstation chrome with collapsible docks and 12 vector toolbar icons (`Drag`, `Move G`, `Rotate R`, `Scale S`, `Inspect`, `Spawn`, `Launch`, `BuildJoint`, `Measure`, `Blast`, `Vortex`, `Repel`).
+  - [x] Multi-scene workspace tabs with dirty indicators (`*`), per-tab isolated worlds/cameras, and native Windows JSON Save/Open dialogs.
+  - [x] Per-tab 50-step Undo/Redo stack (`Ctrl+Z`/`Ctrl+Y`) and object Copy/Paste/Duplicate clipboard (`Ctrl+C`/`Ctrl+V`/`Shift+D`).
+  - [x] Interactive scrollable Scene Outliner, filled value-bar sliders, 7-menu top dropdown bar (`File`–`Help`), Help &amp; Manual modal, `0.5 m`/`15°` snap-to-grid, `Home`/`.` framing, floating bottom transport pill, and usable screen bounds clamping for native window chrome.
+- [x] **Stage 7 — Soft-Body, Chain &amp; Joint-Link Physics Stabilization:**
+  - [x] Continuous edge-capsule collision, tangential capsule alignment, weight-sensitive cloth sag, closed `SoftRing` sawtooth stabilization + interior body ejection, pinched-node Verlet damping, and two-way `SoftBody`-vs-`SoftBody` collisions.
+  - [x] Interactive Move/Rotate/Scale transform gizmos (including X/Y axis locks) for both rigid and soft bodies.
+  - [x] Two-sided Terrain Bowl prefabs (`oneSided = false`), `distSq <= combinedRadius^2` chain segment culling, and `clampChainVertexNormal` back-side vertex smoothing.
+  - [x] Collidable physical links across `Distance`, `Weld`, `Revolute`, `Prismatic`, `Wheel`, and `Pulley` joints with CCD TOI sweeps, full connecting-beam/arm/rail rendering, impact breakage, bowstring inward tug, and elastic snap recoil.
+
+---
+
+## Next Up: Future 3D Expansion (Phase 16)
+
+- [ ] **Release Package Refresh:** Re-run `scripts/package_release.ps1 -ToDesktop` to publish updated Stage 6–7 standalone binaries.
+- [ ] **Phase 16A — 3D Math &amp; Kinematics:** `Vector3`, `Matrix3x3`, unit Quaternions ($\dot{q} = \frac{1}{2}\omega q$), and world-space 3D inertia tensors ($I_{\text{world}}^{-1} = R I_{\text{local}}^{-1} R^T$).
+- [ ] **Phase 16B — 3D Broad &amp; Narrow Phase:** 3D `DynamicAABBTree`, GJK distance + Expanding Polytope Algorithm (EPA), and 3D Sutherland–Hodgman face clipping.
+- [ ] **Phase 16C — 3D Viewport:** Hardware-accelerated 3D rendering frontend decoupled cleanly from the 3D physics core.
+
+---
+
+> [!NOTE]
+> **Verification Status:** All **9/9 CTest suites** pass (`Vector2Tests`, `MaterialTests`, `RigidBodyTests`, `RotationalPhysicsTests`, `CollisionTests`, `ContactSolverTests`, `JointTests`, `PhysicsDiagnosticsTests`, `PhysicsWorldTests`).

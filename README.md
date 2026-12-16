@@ -1,158 +1,173 @@
+<div align="center">
+
 # CustomPhysicsEngine & Physics Studio
 
-A modular **2D rigid-body, soft-body, fluid, and constraint physics engine** written from scratch in **C++20**, paired with an interactive **SDL2 Physics Simulation Studio** for real-time experimentation, frame-by-frame replay analysis, and JSON scene authoring.
+**A modular 2D rigid-body, soft-body, fluid, and constraint physics engine written from scratch in C++20 — paired with a modern SDL2 Physics Studio workbench.**
 
-No third-party physics library (such as Box2D) or external GUI/JSON library is used—vector math, broad-phase BVH trees, SAT/Voronoi/Ghost-Vertex collision detection, a 2×2 block LCP sequential impulse solver, Conservative-Advancement CCD, Archimedes hydrostatics, Verlet soft bodies, JSON serialization, and the Studio workbench UI are built cleanly from first principles.
+<p>
+  <img src="https://img.shields.io/badge/C%2B%2B-20-3b82f6?style=flat-square" alt="C++20" />
+  <img src="https://img.shields.io/badge/Build-CMake%20%2B%20Ninja-475569?style=flat-square" alt="CMake + Ninja" />
+  <img src="https://img.shields.io/badge/Graphics-SDL2-0ea5e9?style=flat-square" alt="SDL2" />
+  <img src="https://img.shields.io/badge/CTest-9%2F9%20Passing-10b981?style=flat-square" alt="9/9 CTest Passing" />
+  <img src="https://img.shields.io/badge/Physics%20Deps-Zero%20Third--Party-6366f1?style=flat-square" alt="Zero Third-Party Physics Deps" />
+</p>
 
----
+[Architecture](docs/architecture.md) · [Physics & Math](docs/physics-concepts.md) · [Roadmap](docs/roadmap.md) · [Styled HTML Docs](docs/html/index.html)
 
-## Key Engine Capabilities
-
-### Rigid Body Dynamics & Constraint Solver
-- **Dynamic, Kinematic & Static Bodies (`BodyType`)** with semi-implicit Euler integration, exponential linear/angular damping, local/world point forces & impulses (`applyForceAtPoint`, `applyLocalForceAtLocalPoint`, `applyImpulseAtPoint`), and velocity queries at arbitrary world points.
-- **Sequential Impulse + 2×2 Block LCP Solver (`ContactSolver`)** combining Gauss-Seidel iterations with an exact active-set $2\times 2$ Delassus block solver (`solveNormalImpulsePair`) for stable heavy stacking, Coulomb static/dynamic friction, restitution threshold clamping, iterative positional correction, and **geometric `featureId` warm starting**.
-- **`PreSolve` Contact Modification Hooks (`PhysicsWorld::setPreSolveCallback`)** supporting per-contact enable/disable filtering (one-way platforms), target tangent surface speed (`Contact::tangentSpeed` conveyor belts), and per-contact friction/restitution overrides.
-- **Collision Lifecycle Events (`CollisionEvent`)** tracking `Begin`, `Stay`, and `End` contact transitions across awake and sleeping islands via callbacks and per-step getters.
-- **Continuous Collision Detection (`CCD`)** using Conservative Advancement swept Time-of-Impact (`computeTimeOfImpact`, `computePlaneTimeOfImpact`) and `RigidBody::setBullet(true)` tunneling prevention.
-- **Union-Find Island Sleeping & Wake Propagation** across cached contacts, joints, thrusters, and fluid currents.
-
-### Broad Phase, Narrow Phase & Spatial Queries
-- **Dynamic AABB Tree BVH (`DynamicAABBTree`)** with fat AABBs, velocity displacement prediction, Surface Area Heuristic (SAH) insertion, AVL balancing, and slab-pruned $O(\log N)$ AABB/raycast traversal (alongside `BroadPhase` 1D Sweep-and-Prune).
-- **8 Collider Types**:
-  - `CircleCollider`
-  - `AABBCollider` (non-rotating axis-aligned boxes)
-  - `OBBCollider` (oriented bounding boxes)
-  - `PolygonCollider` (arbitrary convex hulls with winding normalization, centroid recentering, and `makeRegular`)
-  - `CapsuleCollider` (stadium shape with composite parallel-axis inertia)
-  - `CompoundCollider` (multi-child rigid shapes with CoM recentering & parallel-axis inertia)
-  - `ChainCollider` (continuous open terrain, `makeArc` half-pipes, and closed loops with Voronoi **ghost-vertex smoothing** & tangent-span manifolds)
-  - `PlaneCollider` (infinite half-space boundaries & walls)
-- **Spatial Queries & Filtering**: BVH-accelerated `raycast`, `raycastAll`, `queryAABB`, `queryPoint`, `queryShape`, `CollisionFilter` (`categoryBits`, `maskBits`, `groupIndex`), and non-resolving `setSensor` trigger zones with `Begin` / `Active` / `End` overlap events.
-
-### Joints, Soft Bodies, Fluids & Propulsion
-- **7 Bilateral Joint Types**:
-  - `DistanceJoint` (rigid rods & unconditionally stable damped springs, breakable via `setMaxForce`)
-  - `RevoluteJoint` (2-DOF hinge with angle limits, torque-limited motor, and breakable `setMaxForce`/`setMaxTorque`)
-  - `WeldJoint` (3-DOF rigid & flexible lock, breakable via `setMaxForce`/`setMaxTorque`)
-  - `PrismaticJoint` (1-DOF axis slider with travel limits & force-limited motor)
-  - `PulleyJoint` (block-and-tackle mechanical advantage ratio)
-  - `GearJoint` (couples revolute/prismatic joint coordinates)
-  - `WheelJoint` (damped suspension spring + limits + drive motor)
-- **Verlet / Position-Based Soft Bodies (`SoftBody`)**: Ropes (`makeRope`), cloth grids (`makeClothGrid`), and area-preserving squishy rings (`makeSquishyRing`) with two-way rigid-body coupling.
-- **Fluid & Wind Volumes (`PhysicsWorld::FluidVolume`)**: Analytical circular-segment and Sutherland–Hodgman polygon buoyancy clipping (`applyForceAtPoint` at exact displaced centroid for Archimedes righting torque), ambient flow currents, and stability-clamped hydrodynamic/aerodynamic drag.
-- **Rocket Thrusters & Explosions**: Local-frame `BodyThruster` forces/gimbals (`addThruster`) and BVH-accelerated radial shockwaves (`applyExplosion`).
-
-### Persistence, Telemetry & Replay
-- **Dependency-Free JSON Serialization (`SceneSerializer`)**: Lossless export/import of world configuration, planes, all 8 colliders, all 7 joints, soft bodies, fluids, thrusters, and conveyor/one-way `SceneSurfaceTag`s (`serializeToJson`, `deserializeFromJson`, `saveToFile`, `loadFromFile`).
-- **Telemetry & Replay Recording (`SimulationRecorder`)**: Rolling 180-sample kinetic/potential/total mechanical energy telemetry plus a compact 600-frame transform/velocity replay buffer for timeline scrubbing.
+</div>
 
 ---
 
-## Interactive Physics Studio
+> [!NOTE]
+> **Built From First Principles:** Vector math, Dynamic AABB Tree BVHs, SAT/Voronoi/Ghost-Vertex collision detection, the 2×2 active-set block LCP solver, Conservative-Advancement CCD, Archimedes hydrostatics, Verlet/PBD soft bodies, JSON serialization, and the Studio UI are implemented natively in C++20 with zero external physics, GUI, or JSON dependencies.
 
-Launching `CustomPhysicsEngine.exe` (or the standalone `CustomPhysicsStudio.exe`) opens a **resizable, fullscreen-capable (`F11` / Maximize)** workbench with infinite pan/zoom navigation starting on a clean **Blank Canvas**:
+---
 
-- **Top Toolbar**: Switch between **Blank** and presets (**F1–F6**), **Play / Pause**, **Step (`1/60s`)**, **0.25× Slow-Mo**, **Reset**, **Clear**, **Grid**, **Contacts**, **CCD**, **Snap (`F9`)**, **Rewind (`F10`)**, **Save**, **Load**, **Rec (`F8`)**, and **Fullscreen (`F11`)**.
-- **Left Workbench (4 Tabs with inline `?` explanations & step-by-step guides)**:
-  - **Create**: `Drag / Grab`, `Spawn`, `Launch` (gravity-compensated parabolic preview & speed readout), `Measure` (distance + raycast ruler), 6 shape presets (including variable `N-Gon` sides), physics sliders, collapsible advanced flags (`Bullet`, `Sensor`, `Initial Spin`), and 1-click prefabs (`Soft Ring`, `Cloth Sheet`, `Rope`, `Crate Tower`, `Bowl`, `Conveyor`, `1-Way`).
-  - **Joints**: **Joint Builder** (`Spring/Rod`, `Hinge`, `Weld`, `Slider`, `Wheel`, `Pin World`) and **Force Effects** (`Blast` shockwaves, `Vortex` pull, `Repel` field).
-  - **World**: Gravity presets (`0G`, `Moon`, `Earth`, `2.5x`, `Flip`) + continuous `Gravity X/Y`, `Time Scale`, solver iteration sliders, `CCD` / `Warm Starting` / `Sleeping` / `Arena Bounds`, debug overlays, and **Fluids & Camera** (`+ Pool`, `+ Wind`, `Clear`, `Camera Zoom`, `Reset Camera`).
-  - **Inspect**: Edit body type (`Dynamic` / `Kinematic` / `Static`), velocity, spin, bounce, friction, `Bullet` CCD mode, **Rocket Thruster + Thrust Force** on movable bodies, **One-Way Platform / Conveyor Speed** on static platforms, and monitor a **Live KE & Total Energy Oscilloscope** alongside contact telemetry.
-- **Floating Replay Transport Bar**: Appears at the bottom of the canvas during recording or replay to **Play / Pause** or **scrub frame-by-frame** through recorded impacts.
+## Core Architecture & Capabilities
 
-### Controls & Shortcuts
+<table>
+  <thead>
+    <tr>
+      <th width="50%">Physics &amp; Solver Engine</th>
+      <th width="50%">Interactive Physics Studio</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td valign="top">
+        <ul>
+          <li><strong>Body Dynamics:</strong> <code>Static</code>, <code>Kinematic</code>, and <code>Dynamic</code> rigid bodies, semi-implicit Euler integration, exponential damping, local/world point forces, and Union-Find island sleeping.</li>
+          <li><strong>8 Colliders:</strong> Circle, AABB, OBB, Convex Polygon (<code>N-Gon</code>), Capsule, Composite Compound, Plane, and two-sided / one-sided <code>ChainCollider</code> terrain with Voronoi ghost-vertex smoothing.</li>
+          <li><strong>Broad &amp; Narrow Phase:</strong> Persistent SAH-balanced AVL <code>DynamicAABBTree</code> BVH + Sweep-and-Prune, SAT + Sutherland–Hodgman 2-point manifolds, and Conservative-Advancement TOI CCD.</li>
+          <li><strong>Block LCP &amp; Hooks:</strong> Sequential Impulse + active-set 2×2 Delassus solver (<code>solveNormalImpulsePair</code>), geometric <code>featureId</code> warm starting, <code>PreSolve</code> contact modifiers, and <code>Begin/Stay/End</code> lifecycle events.</li>
+          <li><strong>Interactable Joints:</strong> All 7 bilateral constraints (<code>Distance</code>, <code>Revolute</code>, <code>Weld</code>, <code>Prismatic</code>, <code>Pulley</code>, <code>Gear</code>, <code>Wheel</code>) with collidable link spans, CCD sweeps, breakage thresholds, and elastic snap recoil / bowstring tug.</li>
+          <li><strong>Soft Bodies, Fluids &amp; Rockets:</strong> Two-way coupled Verlet/PBD ropes, cloth sheets, and area-preserving rings; Archimedes polygon/circle buoyancy &amp; wind drag; local gimbaled <code>BodyThruster</code>s and BVH shockwaves.</li>
+        </ul>
+      </td>
+      <td valign="top">
+        <ul>
+          <li><strong>4-Zone Dark Workbench:</strong> Top 7-menu bar + workspace tabs, left 12-tool vector dock, interactive Scene Outliner + 4-tab inspector (<code>Create</code>, <code>Joints</code>, <code>World</code>, <code>Inspect</code>), and bottom transport pill.</li>
+          <li><strong>Multi-Scene &amp; Native I/O:</strong> Independent workspace tabs with dirty tracking, per-tab 50-step Undo/Redo, Copy/Paste/Duplicate, and native Windows JSON Save/Open dialogs.</li>
+          <li><strong>Viewport Gizmos &amp; Snap:</strong> Direct Move (<code>G</code> + X/Y axis locks), Rotate (<code>R</code>), and Scale (<code>S</code>) handles for both rigid and soft bodies, with <code>0.5 m</code> / <code>15°</code> grid snapping and <code>Home</code>/<code>.</code> framing.</li>
+          <li><strong>Full-Link Joint Rendering:</strong> Visual spring coils, rigid distance rods, weld beams, hinge arms, slider guide rails with end stops, suspension struts, and pulley ropes.</li>
+          <li><strong>Telemetry &amp; Replay:</strong> Live 180-sample KE / Total Energy oscilloscope and 600-frame timeline scrubber for frame-by-frame impact inspection.</li>
+          <li><strong>Built-In Manual &amp; Fullscreen:</strong> Interactive Help Manual modal and inline <code>?</code> concept tooltips, plus <code>F11</code> fullscreen support.</li>
+        </ul>
+      </td>
+    </tr>
+  </tbody>
+</table>
 
-| Input / Key | Action |
+---
+
+## Simulation Pipeline Overview
+
+```mermaid
+flowchart LR
+    A[1. Wake Sync & Islands] --> B[2. Fluids, Thrusters & Forces]
+    B --> C[3. Dynamic BVH Broad-Phase]
+    C --> D[4. Narrow-Phase & Joint Links]
+    D --> E[5. PreSolve & Warm Start]
+    E --> F[6. Block LCP & Joint Solver]
+    F --> G[7. Breakage & Snap Recoil]
+    G --> H[8. Swept CCD TOI & Integrate]
+    H --> I[9. Position Correction & Sleep]
+```
+
+---
+
+## Quick Start (Windows / MSYS2 UCRT64)
+
+### Prerequisites
+- Windows 10/11 with the **MSYS2 UCRT64** toolchain (`g++` C++20, `CMake >= 3.20`, `Ninja`, `SDL2`).
+
+### Configure, Build & Test
+
+```powershell
+# 1. Configure (first time)
+cmake -S . -B build -G Ninja
+
+# 2. Build the Studio and all test executables
+cmake --build build
+
+# 3. Run all 9 CTest suites
+ctest --test-dir build --output-on-failure
+
+# 4. Launch the interactive Physics Studio
+.\build\CustomPhysicsEngine.exe
+```
+
+### Package a Standalone Single-File Release `.exe`
+
+Compile a self-contained, GUI-only Windows executable (`dist\CustomPhysicsStudio.exe` + `dist\CustomPhysicsStudio-win64.zip`) with statically linked runtime & SDL2 libraries (runs on Windows 10/11 without MSYS2 installed):
+
+```powershell
+# Pass -ToDesktop to copy CustomPhysicsStudio.exe directly to your Desktop
+powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -ToDesktop
+```
+
+---
+
+## Studio Controls & Shortcuts
+
+<details>
+<summary><strong>Click to expand keyboard, mouse, and workbench shortcuts</strong></summary>
+
+<br />
+
+| Input / Shortcut | Action |
 |---|---|
-| **Mouse Wheel** / **Middle-Drag** (or `Alt+Left Drag`) | Cursor-anchored zoom (`0.25x`–`4.0x`) & infinite world pan |
-| `Home` | Reset camera zoom and center |
-| `F11` | Toggle Fullscreen |
-| `0` / `` ` `` | Load Blank Sandbox |
-| `F1`–`F6` / `Tab` | Switch Presets (Mixed, CCD, Pyramid, Joints, Compound/Soft, **Buoyancy & Rocket Lab**) |
-| `Space` / `N` | Play / Pause, or Step 1 frame while paused |
-| `F8` | Start / Stop Replay Recording |
-| `F9` / `F10` | Capture in-memory Snapshot / Rewind to Snapshot |
-| `Ctrl+S` / `Ctrl+L` | Save / Load `studio_scene.json` |
-| `R` | Reset current preset |
-| `1`–`5` | Select Circle / Box / N-Gon / Capsule / Compound L |
-| `F` | Fire high-speed bullet toward cursor |
-| `L` / `T` | Toggle cursor Raycast Laser / Toggle CCD |
-| `B` / `V` / `C` / `K` / `S` | Toggle BVH AABBs / Velocities / CoM / Contacts / Sleep Tint |
-| `Delete` / `Esc` | Delete selected body / Cancel active link or aim |
+| **Mouse Wheel** / **Middle-Drag** (or `Alt + Left Drag`) | Cursor-anchored zoom (`0.25×`–`4.0×`) & infinite world pan |
+| `Home` / `.` | Reset camera framing / Frame selected body |
+| `W` / `G` / `R` / `S` | Switch to Drag, Move (`X`/`Y` axis lock), Rotate, or Scale tool |
+| `Shift+0.5` Pill / Snap Toggle | Toggle `0.5 m` position & `15°` rotation grid snapping |
+| `Ctrl+Z` / `Ctrl+Y` | Per-tab Undo / Redo (up to 50 snapshots) |
+| `Ctrl+C` / `Ctrl+V` / `Shift+D` / `Del` | Copy, Paste, Duplicate, or Delete selected object |
+| `Ctrl+N` / `Ctrl+O` / `Ctrl+S` | New workspace tab / Open JSON scene / Save JSON scene |
+| `Space` / `N` | Play / Pause simulation, or advance 1 frame (`1/60 s`) while paused |
+| `F1`–`F6` / `Tab` / `` ` `` | Load preset scenes (Mixed, CCD, Pyramid, Joints, Soft/Compound, Buoyancy & Rocket Lab) or Blank Arena |
+| `1`–`5` | Quick-select spawn shape (Circle, Box, N-Gon, Capsule, Compound L) |
+| `F` / `T` / `L` | Fire high-speed bullet / Toggle CCD / Toggle Raycast Laser |
+| `B` / `V` / `C` / `K` / `H` | Toggle BVH AABBs / Velocities / CoM markers / Contact gizmos / Sleep tint |
+| `F8` / `F9` / `F10` / `F11` | Toggle Replay Record / Quick Snapshot / Rewind / Fullscreen |
+
+</details>
 
 ---
 
-## Project Structure
+## Project Layout & Test Verification
 
 ```text
 CustomPhysicsEngine/
 ├── CMakeLists.txt
 ├── LICENSE
 ├── scripts/
-│   └── package_release.ps1   # Builds single-file standalone Release EXE & ZIP
+│   └── package_release.ps1   # Builds standalone Release EXE & ZIP bundle
 ├── docs/
-│   ├── architecture.md       # System design, file map & 12-stage simulation pipeline
-│   ├── physics-concepts.md   # Mathematical derivations (BVH, SAT, LCP block solver, buoyancy)
-│   └── roadmap.md            # Development milestones (Phases 1–16)
+│   ├── architecture.md       # System design, file map & 10-stage pipeline
+│   ├── physics-concepts.md   # Mathematical derivations (BVH, SAT, LCP, joints, fluids)
+│   ├── roadmap.md            # Development milestones & stabilization history
+│   └── html/                 # Styled offline HTML/CSS documentation portal
 ├── include/
 │   ├── Math/                 # Vector2
 │   ├── Collision/            # 8 Colliders, BroadPhase, DynamicAABBTree, CollisionDetector, ContactSolver
-│   ├── Physics/              # RigidBody, PhysicsWorld, 7 Joints, SoftBody, SceneSerializer, SimulationRecorder, Diagnostics
-│   └── Renderer/             # SDL2 Renderer, TextRenderer, BitmapFont, EditorUI
+│   ├── Physics/              # PhysicsWorld, RigidBody, 7 Joints, SoftBody, SceneSerializer, SimulationRecorder
+│   └── Renderer/             # Renderer, EditorUI, TextRenderer, BitmapFont, FileDialog
 ├── src/                      # Engine & Studio implementation
 └── tests/                    # 9 independent CTest suites
 ```
 
----
+| Suite | Coverage Highlights | Status |
+|---|---|---|
+| `Vector2Tests` | Vector arithmetic, dot/2D cross products, normalization, distances | Passed |
+| `MaterialTests` | Density, restitution bounds, static/dynamic Coulomb friction invariants | Passed |
+| `RigidBodyTests` | Euler integration, local/world forces & torques, body types, inertia tensors, sleep timers | Passed |
+| `RotationalPhysicsTests` | Angular impulses, lever arms, rolling behavior | Passed |
+| `CollisionTests` | All 8 colliders, SAT manifolds, capsules, raycasts, two-sided & one-sided chains, 500-proxy BVH | Passed |
+| `ContactSolverTests` | Sequential impulses, 2×2 block LCP solver, overrides, conveyor `tangentSpeed`, warm starting | Passed |
+| `JointTests` | All 7 joint types, motors/limits, link collisions, CCD snaps, bowstring/stretch recoil | Passed |
+| `PhysicsDiagnosticsTests` | Linear/rotational KE, gravitational PE, total mechanical energy, momentum conservation | Passed |
+| `PhysicsWorldTests` | Broad-phase/CCD TOI, islands, `PreSolve`, `FluidVolume`, `BodyThruster`, `SoftBody` coupling, JSON & replay | Passed |
 
-## Building & Testing (Windows / MSYS2 UCRT64)
-
-### Prerequisites
-- Windows with **MSYS2 UCRT64** toolchain (`GCC` / `g++` C++20, `CMake`, `Ninja`, `SDL2`)
-
-### Build & Run Tests
-
-```powershell
-# Configure (first time)
-cmake -S . -B build -G Ninja
-
-# Build engine + tests
-cmake --build build
-
-# Run all 9 test suites
-ctest --test-dir build --output-on-failure
-
-# Launch interactive studio (dev build)
-.\build\CustomPhysicsEngine.exe
-```
-
-### Build a Single Standalone `.exe` (No DLLs Required)
-
-To compile a standalone, GUI-only Release executable (`dist/CustomPhysicsStudio.exe` and `dist/CustomPhysicsStudio-win64.zip`) that runs on any Windows 10/11 PC without MSYS2 installed:
-
-```powershell
-# Add -ToDesktop to copy CustomPhysicsStudio.exe directly to your Desktop
-powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -ToDesktop
-```
-
----
-
-## Test Suites (`9/9` Passing)
-
-1. `Vector2Tests` — Vector arithmetic, dot/cross products, normalization, orthogonality
-2. `MaterialTests` — Density, restitution, static/dynamic friction invariant enforcement
-3. `RigidBodyTests` — Integration, local/world forces & torques, body types, inertia tensors, sleep timers, compound CoM
-4. `RotationalPhysicsTests` — Angular impulses, lever arms, rolling behavior
-5. `CollisionTests` — All 8 shape families, SAT manifolds, capsules, raycasting, compounds, ghost-vertex chains, and 500-proxy `DynamicAABBTree` BVH queries
-6. `ContactSolverTests` — Sequential impulses, 2×2 block LCP solver, restitution/friction overrides, conveyor `tangentSpeed`, warm starting
-7. `JointTests` — Distance, Revolute, Weld, Prismatic, Pulley, Gear, Wheel, and breakable joint constraints
-8. `PhysicsDiagnosticsTests` — Kinetic/potential/mechanical energy, linear & angular momentum
-9. `PhysicsWorldTests` — World stepping, island sleeping, CCD TOI, BVH spatial queries, `CollisionEvent` / `PreSolve` (one-way & conveyors), `FluidVolume` buoyancy/wind, `BodyThruster`, `applyExplosion`, `SceneSerializer` JSON round-trip determinism, and `SimulationRecorder` replay scrubbing
-
----
-
-## Documentation
-
-- [Architecture Guide](docs/architecture.md)
-- [Physics & Mathematical Concepts](docs/physics-concepts.md)
-- [Development Roadmap](docs/roadmap.md)
+> [!TIP]
+> Open [`docs/html/index.html`](docs/html/index.html) locally in a browser for a styled technical reference portal with sidebar navigation, architectural diagrams, and math formatting.

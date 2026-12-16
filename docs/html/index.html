@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CustomPhysicsEngine — Documentation Overview</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <p class="brand-title">CustomPhysicsEngine</p>
+        <p class="brand-sub">C++20 2D Physics &amp; Studio</p>
+      </div>
+      <div class="nav-section">
+        <p class="nav-label">Documentation</p>
+        <ul class="nav-list">
+          <li><a class="active" href="index.html">Overview &amp; Quickstart</a></li>
+          <li><a href="architecture.html">System Architecture</a></li>
+          <li><a href="physics-concepts.html">Physics &amp; Math</a></li>
+          <li><a href="roadmap.html">Development Roadmap</a></li>
+        </ul>
+      </div>
+      <div class="nav-section">
+        <p class="nav-label">On This Page</p>
+        <ul class="nav-list">
+          <li><a href="#capabilities">Capabilities</a></li>
+          <li><a href="#studio">Physics Studio UI</a></li>
+          <li><a href="#build">Build &amp; Packaging</a></li>
+          <li><a href="#shortcuts">Shortcuts</a></li>
+          <li><a href="#tests">Test Suites</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <span class="eyebrow">Engineering Reference</span>
+        <h1>CustomPhysicsEngine &amp; Physics Studio</h1>
+        <p class="lead">
+          A modular 2D rigid-body, soft-body, fluid, and constraint physics engine written from scratch in C++20, paired with a decoupled SDL2 workbench for real-time simulation, experimentation, and frame-by-frame replay inspection.
+        </p>
+        <div class="badge-row">
+          <span class="badge info">C++20</span>
+          <span class="badge">CMake + Ninja</span>
+          <span class="badge">SDL2</span>
+          <span class="badge ok">9 / 9 CTest Passing</span>
+          <span class="badge">Zero 3rd-Party Physics Deps</span>
+        </div>
+      </header>
+
+      <div class="callout">
+        <div class="callout-title">First-Principles Implementation</div>
+        Vector math, Dynamic AABB Tree BVHs, SAT/Voronoi/Ghost-Vertex narrow-phase collision detection, the 2×2 active-set block LCP solver, Conservative-Advancement CCD, Archimedes hydrostatics, Verlet soft bodies, JSON serialization, and the immediate-mode Studio UI are all built natively without external physics, GUI, or JSON libraries.
+      </div>
+
+      <h2 id="capabilities">Core Engine Capabilities</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-title">Rigid Dynamics, Colliders &amp; Solver</h3>
+          <ul>
+            <li><strong>Body Types:</strong> <code>Static</code>, <code>Kinematic</code>, and <code>Dynamic</code> with semi-implicit Euler, exponential damping, local/world point forces, and Union-Find sleeping islands.</li>
+            <li><strong>8 Collider Shapes:</strong> Circle, AABB, OBB, Convex Polygon (<code>N-Gon</code>), Capsule, Compound, Plane, and two-sided / one-sided <code>ChainCollider</code> terrain.</li>
+            <li><strong>Broad Phase &amp; CCD:</strong> SAH-balanced AVL <code>DynamicAABBTree</code> BVH + Sweep-and-Prune; Conservative Advancement TOI sweeps with <code>Bullet</code> flag.</li>
+            <li><strong>2×2 Block LCP &amp; Hooks:</strong> <code>solveNormalImpulsePair</code> Delassus solver, geometric <code>featureId</code> warm starting, <code>PreSolve</code> contact modifiers, and <code>Begin/Stay/End</code> events.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Joints, Soft Bodies, Fluids &amp; Rockets</h3>
+          <ul>
+            <li><strong>7 Bilateral Joints:</strong> Distance (spring/rod), Revolute (hinge + motor + limits), Weld, Prismatic (slider + motor + limits), Pulley, Gear, and Wheel suspension.</li>
+            <li><strong>Interactable Joint Links:</strong> Physical capsule collisions, CCD TOI sweeps, and threshold breakage (<code>maxForce</code>/<code>maxTorque</code>) with bowstring inward tug and elastic snap recoil.</li>
+            <li><strong>Soft Bodies:</strong> Verlet/PBD <code>Rope</code>, <code>ClothSheet</code> (continuous edge-capsule support), and area-preserving <code>SoftRing</code> with two-way rigid/soft coupling.</li>
+            <li><strong>Fluids &amp; Propulsion:</strong> Analytical/clipped <code>FluidVolume</code> Archimedes buoyancy &amp; wind drag, local gimbaled <code>BodyThruster</code>s, and BVH shockwaves.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h2 id="studio">Interactive Physics Studio</h2>
+      <div class="grid-3">
+        <div class="card">
+          <h3 class="card-title">4-Zone Dark Workbench</h3>
+          <p>Top 7-menu bar (<code>File</code> through <code>Help</code>), multi-scene workspace tabs with dirty indicators, left 12-tool vector dock, scrollable Scene Outliner, and 4-tab property inspector with inline <code>?</code> tooltips.</p>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Transform Gizmos &amp; Snap</h3>
+          <p>Interactive viewport Move (<kbd>G</kbd> + X/Y axis lock), Rotate (<kbd>R</kbd>), and Scale (<kbd>S</kbd>) handles for rigid and soft bodies, <code>0.5 m</code> / <code>15°</code> grid snapping, and <kbd>Home</kbd> / <kbd>.</kbd> camera framing.</p>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Undo, File I/O &amp; Replay</h3>
+          <p>Per-tab 50-step Undo/Redo, Copy/Paste/Duplicate, native Windows JSON Save/Open dialogs, live 180-sample KE/E oscilloscope, and a 600-frame timeline replay scrubber.</p>
+        </div>
+      </div>
+
+      <h2 id="build">Build &amp; Release Packaging (Windows / MSYS2 UCRT64)</h2>
+      <pre><code># Configure (first time)
+cmake -S . -B build -G Ninja
+
+# Build Studio and test targets
+cmake --build build
+
+# Execute all 9 CTest suites
+ctest --test-dir build --output-on-failure
+
+# Launch Physics Studio
+.\build\CustomPhysicsEngine.exe</code></pre>
+
+      <p>To produce a standalone single-file GUI executable (<code>dist\CustomPhysicsStudio.exe</code> and <code>dist\CustomPhysicsStudio-win64.zip</code>) with statically linked runtime and SDL2 libraries:</p>
+      <pre><code>powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -ToDesktop</code></pre>
+
+      <h2 id="shortcuts">Controls &amp; Keyboard Shortcuts</h2>
+      <details>
+        <summary>Expand Studio Shortcut Reference</summary>
+        <table>
+          <thead>
+            <tr><th width="34%">Input / Key</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>Mouse Wheel</strong> / <strong>Middle-Drag</strong> / <kbd>Alt</kbd>+Drag</td><td>Cursor-anchored zoom (0.25×–4.0×) and infinite world pan</td></tr>
+            <tr><td><kbd>Home</kbd> / <kbd>.</kbd></td><td>Reset camera view / Frame selected object</td></tr>
+            <tr><td><kbd>W</kbd> / <kbd>G</kbd> / <kbd>R</kbd> / <kbd>S</kbd></td><td>Drag / Move (X/Y axis lock) / Rotate / Scale active tool</td></tr>
+            <tr><td><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></td><td>Per-tab Undo / Redo (50 snapshots)</td></tr>
+            <tr><td><kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd> / <kbd>Shift+D</kbd> / <kbd>Del</kbd></td><td>Copy, Paste, Duplicate, or Delete selection</td></tr>
+            <tr><td><kbd>Ctrl+N</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+S</kbd></td><td>New workspace tab / Open JSON scene / Save JSON scene</td></tr>
+            <tr><td><kbd>Space</kbd> / <kbd>N</kbd></td><td>Play / Pause simulation, or advance one 1/60 s frame while paused</td></tr>
+            <tr><td><kbd>F1</kbd>–<kbd>F6</kbd> / <kbd>Tab</kbd> / <kbd>`</kbd></td><td>Switch scenario presets or load Blank Arena</td></tr>
+            <tr><td><kbd>F8</kbd> / <kbd>F9</kbd> / <kbd>F10</kbd> / <kbd>F11</kbd></td><td>Record Replay / Snapshot / Rewind / Toggle Fullscreen</td></tr>
+          </tbody>
+        </table>
+      </details>
+
+      <h2 id="tests">Verification Suites (9 / 9 Passing)</h2>
+      <table>
+        <thead>
+          <tr><th width="26%">Test Executable</th><th width="58%">Verified Coverage</th><th width="16%">Status</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>Vector2Tests</code></td><td>Arithmetic, dot/cross products, normalization, Euclidean distances</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>MaterialTests</code></td><td>Density, restitution bounds, static/dynamic friction invariants</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>RigidBodyTests</code></td><td>Euler integration, point forces, body types, inertia tensors, sleep timers</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>RotationalPhysicsTests</code></td><td>Angular impulses, lever arms, rolling physics</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>CollisionTests</code></td><td>All 8 colliders, SAT manifolds, capsules, raycasts, two-sided &amp; one-sided chains, 500-node BVH</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>ContactSolverTests</code></td><td>Sequential impulses, 2×2 block LCP solver, overrides, conveyor speed, warm starting</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>JointTests</code></td><td>All 7 joints, motors/limits, link collisions, CCD snaps, bowstring &amp; stretch recoil</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>PhysicsDiagnosticsTests</code></td><td>Linear/rotational KE, gravitational PE, total energy, momentum tracking</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>PhysicsWorldTests</code></td><td>BVH broad-phase, CCD TOI, islands, <code>PreSolve</code>, fluids, thrusters, blasts, soft bodies, JSON &amp; replay</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+        </tbody>
+      </table>
+
+      <footer class="footer">
+        <span>CustomPhysicsEngine Documentation</span>
+        <span>Next: <a href="architecture.html">System Architecture &rarr;</a></span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

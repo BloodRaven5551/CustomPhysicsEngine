@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System Architecture — CustomPhysicsEngine</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <p class="brand-title">CustomPhysicsEngine</p>
+        <p class="brand-sub">C++20 2D Physics &amp; Studio</p>
+      </div>
+      <div class="nav-section">
+        <p class="nav-label">Documentation</p>
+        <ul class="nav-list">
+          <li><a href="index.html">Overview &amp; Quickstart</a></li>
+          <li><a class="active" href="architecture.html">System Architecture</a></li>
+          <li><a href="physics-concepts.html">Physics &amp; Math</a></li>
+          <li><a href="roadmap.html">Development Roadmap</a></li>
+        </ul>
+      </div>
+      <div class="nav-section">
+        <p class="nav-label">On This Page</p>
+        <ul class="nav-list">
+          <li><a href="#layering">Dependency Layering</a></li>
+          <li><a href="#modules">Subsystem Matrix</a></li>
+          <li><a href="#pipeline">10-Stage Step Pipeline</a></li>
+          <li><a href="#workbench">Studio Chrome Layout</a></li>
+          <li><a href="#tree">File Inventory</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <span class="eyebrow">Architecture Guide</span>
+        <h1>System Architecture &amp; Pipeline</h1>
+        <p class="lead">
+          Strict separation between metric simulation subsystems (<code>Math</code>, <code>Collision</code>, <code>Physics</code>) and the interactive SDL2 workbench host (<code>Renderer</code>, <code>main.cpp</code>).
+        </p>
+      </header>
+
+      <h2 id="layering">1. Dependency Layering</h2>
+      <div class="diagram-wrap">
+        <svg viewBox="0 0 760 235" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Module Dependency Diagram">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 8 5 L 0 9 z" fill="#58a6ff" />
+            </marker>
+          </defs>
+          <rect x="130" y="12" width="500" height="42" rx="5" fill="#18202c" stroke="#324155" />
+          <text x="380" y="30" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="600" font-family="system-ui, sans-serif">Studio Host &amp; UI Layer</text>
+          <text x="380" y="46" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">main.cpp · EditorUI · Renderer · TextRenderer · FileDialog</text>
+
+          <line x1="380" y1="54" x2="380" y2="74" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arr)" />
+
+          <rect x="130" y="76" width="500" height="42" rx="5" fill="#18202c" stroke="#324155" />
+          <text x="380" y="94" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="600" font-family="system-ui, sans-serif">Simulation World &amp; Persistence</text>
+          <text x="380" y="110" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">PhysicsWorld · SceneSerializer · SimulationRecorder · PhysicsDiagnostics</text>
+
+          <line x1="255" y1="118" x2="215" y2="142" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arr)" />
+          <line x1="505" y1="118" x2="545" y2="142" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arr)" />
+
+          <rect x="30" y="144" width="330" height="42" rx="5" fill="#18202c" stroke="#324155" />
+          <text x="195" y="162" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="600" font-family="system-ui, sans-serif">Collision &amp; Solvers</text>
+          <text x="195" y="178" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">DynamicAABBTree · CollisionDetector · ContactSolver</text>
+
+          <rect x="400" y="144" width="330" height="42" rx="5" fill="#18202c" stroke="#324155" />
+          <text x="565" y="162" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="600" font-family="system-ui, sans-serif">Bodies, Constraints &amp; Soft Media</text>
+          <text x="565" y="178" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">RigidBody · 7 Joints · SoftBody · Material</text>
+
+          <line x1="195" y1="186" x2="320" y2="202" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arr)" />
+          <line x1="565" y1="186" x2="440" y2="202" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arr)" />
+
+          <rect x="230" y="200" width="300" height="30" rx="5" fill="#131922" stroke="#3fb998" />
+          <text x="380" y="219" text-anchor="middle" fill="#3fb998" font-size="12" font-weight="600" font-family="monospace">Math Foundation (Vector2) + 8 Colliders</text>
+        </svg>
+      </div>
+
+      <div class="callout teal">
+        <div class="callout-title">Non-Owning World Registry</div>
+        <code>PhysicsWorld</code> stores non-owning raw pointers to bodies, planes, joints, soft bodies, fluid volumes, and thrusters. <code>SerializedSceneData</code> acts as the owning container when deserializing scenes or restoring undo/replay snapshots.
+      </div>
+
+      <h2 id="modules">2. Subsystem Breakdown</h2>
+      <table>
+        <thead>
+          <tr><th width="20%">Module</th><th width="34%">Key Types</th><th>Responsibilities</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Math</strong></td><td><code>Vector2</code></td><td>2D arithmetic, squared-magnitude hot paths, zero-safe normalization, dot and 2D scalar cross products.</td></tr>
+          <tr><td><strong>Colliders</strong></td><td><code>Circle</code>, <code>AABB</code>, <code>OBB</code>, <code>Polygon</code>, <code>Capsule</code>, <code>Compound</code>, <code>Chain</code>, <code>Plane</code></td><td>Local geometry, centroid recentering, analytical/composite moments of inertia, scaling, and two-sided / one-sided chain edges.</td></tr>
+          <tr><td><strong>Broad Phase</strong></td><td><code>DynamicAABBTree</code>, <code>BroadPhase</code></td><td>SAH-balanced AVL BVH with fat margins (<code>0.1 m</code> + <code>4×</code> displacement lead) and slab-pruned raycasts alongside 1D Sweep-and-Prune.</td></tr>
+          <tr><td><strong>Narrow Phase</strong></td><td><code>CollisionDetector</code></td><td>SAT + Sutherland–Hodgman clipping, capsule closest points, two-sided &amp; one-sided Voronoi chain smoothing, CCD TOI, and spatial queries.</td></tr>
+          <tr><td><strong>Solver</strong></td><td><code>ContactSolver</code>, <code>Contact</code></td><td>Projected Gauss-Seidel sequential impulses, active-set 2×2 Delassus block solver, geometric <code>featureId</code> warm starting, and <code>PreSolve</code> overrides.</td></tr>
+          <tr><td><strong>Joints &amp; Links</strong></td><td>7 bilateral joint classes</td><td>Velocity/position constraints with motors &amp; limits, collidable link capsule contacts &amp; CCD, breakage thresholds, and elastic snap recoil.</td></tr>
+          <tr><td><strong>Soft &amp; Fluid Media</strong></td><td><code>SoftBody</code>, <code>FluidVolume</code>, <code>BodyThruster</code></td><td>Verlet/PBD ropes, cloth edge capsules, area-preserving rings, two-way soft collisions, Archimedes buoyancy &amp; drag, rockets, and blasts.</td></tr>
+          <tr><td><strong>Studio &amp; UI</strong></td><td><code>Renderer</code>, <code>EditorUI</code>, <code>FileDialog</code>, <code>TextRenderer</code></td><td>4-zone workbench, 7 menus, multi-scene tabs, 12 vector tools, viewport gizmos, scrollable Scene Outliner, Undo/Redo, and Manual modal.</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="pipeline">3. 10-Stage Fixed-Timestep Pipeline (<code>PhysicsWorld::update</code>)</h2>
+      <table>
+        <thead>
+          <tr><th width="8%">Step</th><th width="26%">Stage</th><th>Operations</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>01</code></td><td>Wake Sync &amp; Islands</td><td>Syncs BVH proxies, wakes motorized joints &amp; active thrusters, and floods wakefulness through cached contacts and joints.</td></tr>
+          <tr><td><code>02</code></td><td>Fluids, Thrusters &amp; Forces</td><td>Applies local thruster forces, evaluates BVH <code>FluidVolume</code> buoyancy &amp; clamped drag, adds gravity/rolling drag, calls <code>integrateVelocities(dt)</code>.</td></tr>
+          <tr><td><code>03</code></td><td>BVH Broad Phase</td><td>Updates fat AABBs, gathers overlapping leaf pairs in O((N+k) log N), and culls ignored joint pairs &amp; <code>CollisionFilter</code> exclusions.</td></tr>
+          <tr><td><code>04</code></td><td>Narrow Phase &amp; Joint Links</td><td>Updates <code>SensorOverlapEvent</code>s, builds body/plane <code>ContactManifold</code>s, and tests dynamic bodies against collidable joint capsule links.</td></tr>
+          <tr><td><code>05</code></td><td><code>PreSolve</code> &amp; Warm Start</td><td>Invokes <code>preSolveCallback</code> (one-way &amp; conveyor <code>tangentSpeed</code>), computes restitution targets, and restores warm-start impulses.</td></tr>
+          <tr><td><code>06</code></td><td>Iterative Constraint Solver</td><td>Runs <code>solverIterations</code> passes of 2×2 block LCP / sequential contacts, distributed joint-link impulses, and all 7 bilateral joints.</td></tr>
+          <tr><td><code>07</code></td><td>Breakage &amp; Snap Recoil</td><td>Passes link reaction impulses into <code>evaluateBreakage</code>; applies <code>applyJointBreakSnapImpulse</code> bowstring tug &amp; axial strain recoil on fracture.</td></tr>
+          <tr><td><code>08</code></td><td>Swept CCD TOI &amp; Integrate</td><td>Steps fast/bullet bodies to earliest <code>computeTimeOfImpact</code> hits (including joint links) and integrates remaining <code>dt</code>.</td></tr>
+          <tr><td><code>09</code></td><td>Position Correction</td><td>Runs <code>positionIterations</code> separating remaining overlaps across contacts, joint links, and bilateral joint constraints.</td></tr>
+          <tr><td><code>10</code></td><td>Cache, Events &amp; Sleep</td><td>Refreshes <code>contactCache</code>, syncs BVH bounds, sleeps settled Union-Find islands, fires <code>Begin/Stay/End</code> callbacks, updates <code>StepStats</code>.</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="workbench">4. 4-Zone Studio Workbench Layout</h2>
+      <pre><code>+------------------------------------------------------------------------------+
+| Menu Bar: File  Edit  View  Select  Add  Object  Help                        |
++------------------------------------------------------------------------------+
+| Action Bar: Undo | Redo | Presets (Blank, F1..F6) | Simulation Status        |
++------------------------------------------------------------------------------+
+| Workspace Tabs: [ Blank Arena * ] [ Scene 2 ] [ + ]                          |
++---+------------------------------------------------------+-------------------+
+| D |                                                      | Scene Outliner    |
+| r |                                                      |  v RigidBodies    |
+| a |                                                      |  v SoftBodies     |
+| g |              2D Interactive Viewport                 |  v Joints         |
+| . |         (Grid, Gizmos, Trajectories, Lasers)         |  v Fluids         |
+| S |                                                      +-------------------+
+| p |                                                      | Inspector Tabs    |
+| a |                                                      | [Create|Joints|   |
+| w |                                                      |  World|Inspect]   |
+| n |          +-------------------------------+           |  - Value Sliders  |
+| . |          | Play | Step | 1.0x | Snap |Rec|           |  - ? Tooltips     |
++---+----------+-------------------------------+-----------+-------------------+
+| Status Bar: Shortcut Summary | Substeps &amp; Frame Time | Tool | Object Counts  |
++------------------------------------------------------------------------------+</code></pre>
+
+      <h2 id="tree">5. Complete File Inventory</h2>
+      <details>
+        <summary>Expand Full Repository Tree</summary>
+        <pre><code>CustomPhysicsEngine/
+├── CMakeLists.txt, LICENSE, README.md, scripts/package_release.ps1
+├── include/
+│   ├── Math/        Vector2.h
+│   ├── Collision/   AABBCollider.h, BroadPhase.h, CapsuleCollider.h, ChainCollider.h,
+│   │                CircleCollider.h, CollisionDetector.h, CollisionFilter.h,
+│   │                CollisionResolver.h, CompoundCollider.h, Contact.h, ContactSolver.h,
+│   │                DynamicAABBTree.h, OBBCollider.h, PlaneCollider.h, PolygonCollider.h
+│   ├── Physics/     DistanceJoint.h, GearJoint.h, Material.h, PhysicsDiagnostics.h,
+│   │                PhysicsWorld.h, PrismaticJoint.h, PulleyJoint.h, RevoluteJoint.h,
+│   │                RigidBody.h, SceneSerializer.h, SimulationRecorder.h, SoftBody.h,
+│   │                WeldJoint.h, WheelJoint.h
+│   └── Renderer/    BitmapFont.h, EditorUI.h, FileDialog.h, Renderer.h, TextRenderer.h
+├── src/             Matching .cpp units + src/main.cpp
+├── tests/           9 CTest executables
+└── docs/            architecture.md, physics-concepts.md, roadmap.md, html/</code></pre>
+      </details>
+
+      <footer class="footer">
+        <span><a href="index.html">&larr; Overview</a></span>
+        <span>Next: <a href="physics-concepts.html">Physics &amp; Math &rarr;</a></span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>

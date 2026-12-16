@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Development Roadmap — CustomPhysicsEngine</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">
+        <p class="brand-title">CustomPhysicsEngine</p>
+        <p class="brand-sub">C++20 2D Physics &amp; Studio</p>
+      </div>
+      <div class="nav-section">
+        <p class="nav-label">Documentation</p>
+        <ul class="nav-list">
+          <li><a href="index.html">Overview &amp; Quickstart</a></li>
+          <li><a href="architecture.html">System Architecture</a></li>
+          <li><a href="physics-concepts.html">Physics &amp; Math</a></li>
+          <li><a class="active" href="roadmap.html">Development Roadmap</a></li>
+        </ul>
+      </div>
+      <div class="nav-section">
+        <p class="nav-label">On This Page</p>
+        <ul class="nav-list">
+          <li><a href="#summary">Progress Summary</a></li>
+          <li><a href="#phases">Core Engine (Phases 1–15)</a></li>
+          <li><a href="#stages">Production Stages (0–7)</a></li>
+          <li><a href="#next">Next Horizon (Phase 16)</a></li>
+        </ul>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="page-header">
+        <span class="eyebrow">Milestones</span>
+        <h1>Development Roadmap</h1>
+        <p class="lead">
+          Full engineering progression of CustomPhysicsEngine and Physics Studio from initial vector math through production stabilization and upcoming 3D expansion.
+        </p>
+      </header>
+
+      <h2 id="summary">Progress Overview</h2>
+      <table>
+        <thead>
+          <tr><th width="18%">Track</th><th>Scope</th><th width="16%">Status</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Phases 1–15</strong></td><td>C++20 math, 8 colliders, BVH, 2×2 LCP solver, CCD, 7 joints, spatial queries, soft bodies</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Stages 0–5</strong></td><td>Standalone packaging, body types, events, Chain/BVH/PreSolve, fluids/rockets, JSON &amp; replay</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Stage 6</strong></td><td>4-Zone Dark Studio UI (menus, tabs, gizmos, Scene Outliner, Undo/Redo, snap, manual)</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Stage 7</strong></td><td>Soft-body edge-capsule &amp; ring stability, two-sided bowls, collidable joint links &amp; snap recoil</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Phase 16</strong></td><td>3D math, Quaternions, 3D inertia tensors, GJK/EPA, and 3D hardware viewport</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="phases">Core 2D Engine (Phases 1–15)</h2>
+      <table>
+        <thead>
+          <tr><th width="16%">Phase</th><th>Deliverables Completed</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>Phases 1–4</strong></td><td>CMake + Ninja C++20 setup, SDL2, <code>Vector2</code>, <code>RigidBody</code> semi-implicit Euler, <code>PhysicsWorld</code> fixed timestep.</td></tr>
+          <tr><td><strong>Phases 5–11</strong></td><td><code>Circle</code> &amp; <code>Plane</code> collisions, restitution, <code>Material</code> Coulomb friction, angular dynamics, exponential damping, rolling resistance.</td></tr>
+          <tr><td><strong>Phase 12</strong></td><td>Sequential Impulse solver, <code>contactCache</code> warm starting, 2-point clipped manifolds, 1D Sweep-and-Prune, Conservative Advancement CCD.</td></tr>
+          <tr><td><strong>Phase 13 / 13B</strong></td><td><code>AABB</code>, <code>OBB</code>, <code>Polygon</code>, <code>Capsule</code>, <code>Compound</code> colliders; <code>PhysicsDiagnostics</code>, <code>StepStats</code>, and Union-Find island sleeping.</td></tr>
+          <tr><td><strong>Phase 14</strong></td><td>Decoupled RAII SDL2 <code>Renderer</code>, debug overlays (BVH, velocities, CoM, contacts, sleeping), drag tether, presets.</td></tr>
+          <tr><td><strong>Phase 15</strong></td><td>All 7 bilateral joints, BVH raycast/overlap queries, <code>CollisionFilter</code>, <code>setSensor</code> triggers, Verlet/PBD <code>SoftBody</code>.</td></tr>
+        </tbody>
+      </table>
+
+      <h2 id="stages">Production Evolution (Stages 0–7)</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3 class="card-title">Stages 0–3: Core Engine Extensions</h3>
+          <ul>
+            <li><strong>Stage 0:</strong> GUI Release packager (<code>scripts/package_release.ps1</code>) producing standalone <code>CustomPhysicsStudio.exe</code>.</li>
+            <li><strong>Stage 1:</strong> <code>Static</code> / <code>Kinematic</code> / <code>Dynamic</code> switching, <code>Begin/Stay/End</code> events, joint threshold breakage.</li>
+            <li><strong>Stage 2A/2B:</strong> Voronoi-smoothed <code>ChainCollider</code>, 2×2 Delassus LCP block solver, SAH AVL <code>DynamicAABBTree</code>, <code>PreSolve</code> hooks.</li>
+            <li><strong>Stage 3:</strong> <code>FluidVolume</code> Archimedes buoyancy &amp; drag, gimbaled <code>BodyThruster</code>s, BVH explosions, cursor zoom/pan.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Stages 4–7: Studio UI &amp; Physics Polish</h3>
+          <ul>
+            <li><strong>Stage 4 &amp; 5:</strong> Dependency-free JSON <code>SceneSerializer</code>, Snapshot/Rewind, 180-sample KE oscilloscope, 600-frame Replay Bar.</li>
+            <li><strong>Stage 6:</strong> 4-zone Studio UI, 7-menu bar, multi-scene tabs, 12 vector tools, gizmos, Scene Outliner, 50-step Undo/Redo, clipboard, native dialogs, snap-to-grid, Manual modal.</li>
+            <li><strong>Stage 7:</strong> Soft-body edge capsules, two-way soft collisions, closed-ring stabilization, two-sided Terrain Bowls, collidable joint links with CCD, full link rendering, and snap recoil.</li>
+          </ul>
+        </div>
+      </div>
+
+      <h2 id="next">Next Horizon: Phase 16 (3D Engine Expansion)</h2>
+      <ul>
+        <li>Refresh standalone Release packaging via <code>scripts/package_release.ps1 -ToDesktop</code>.</li>
+        <li>Implement 3D math (<code>Vector3</code>, <code>Matrix3x3</code>, unit Quaternions) and world-space 3D inertia tensors.</li>
+        <li>Build 3D <code>DynamicAABBTree</code> broad phase, GJK/EPA + 3D Sutherland–Hodgman manifolds, and decoupled 3D viewport.</li>
+      </ul>
+
+      <div class="callout teal">
+        <div class="callout-title">Verification Status</div>
+        All <strong>9 / 9 CTest suites</strong> pass cleanly with zero failures (<code>Vector2Tests</code>, <code>MaterialTests</code>, <code>RigidBodyTests</code>, <code>RotationalPhysicsTests</code>, <code>CollisionTests</code>, <code>ContactSolverTests</code>, <code>JointTests</code>, <code>PhysicsDiagnosticsTests</code>, <code>PhysicsWorldTests</code>).
+      </div>
+
+      <footer class="footer">
+        <span><a href="physics-concepts.html">&larr; Physics &amp; Math</a></span>
+        <span><a href="index.html">Back to Overview</a></span>
+      </footer>
+    </main>
+  </div>
+</body>
+</html>
