@@ -2777,6 +2777,65 @@ int main()
         assert(dropRing.getCenterOfMass().y < 6.5f);
     }
 
+    // Test 65: Pinned rope buried inside a dense 360-degree pile of heavy balls settles calmly without jitter/explosion
+    {
+        PhysicsWorld buriedRopeWorld;
+        buriedRopeWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f);
+        PlaneCollider leftWall(Vector2(1.0f, 0.0f), 4.0f);
+        PlaneCollider rightWall(Vector2(-1.0f, 0.0f), -12.0f);
+        buriedRopeWorld.addPlane(&floor);
+        buriedRopeWorld.addPlane(&leftWall);
+        buriedRopeWorld.addPlane(&rightWall);
+
+        SoftBody buriedRope = SoftBody::makeRope(
+            Vector2(6.2f, 8.2f),
+            Vector2(9.8f, 8.2f),
+            10,
+            1.2f,
+            true,
+            true,
+            0.06f,
+            0.98f
+        );
+        buriedRopeWorld.addSoftBody(&buriedRope);
+
+        std::vector<RigidBody> pile;
+        pile.reserve(24);
+        for (int i = 0; i < 24; ++i)
+        {
+            const float bx = 4.6f + static_cast<float>(i % 6) * 1.2f;
+            const float by = 11.2f - static_cast<float>(i / 6) * 1.3f;
+            pile.emplace_back(2.5f, Vector2(bx, by), 0.55f, 0.2f);
+            buriedRopeWorld.addBody(&pile.back());
+        }
+
+        for (int step = 0; step < 240; ++step)
+        {
+            buriedRopeWorld.update(1.0f / 60.0f);
+        }
+
+        const auto& pts = buriedRope.getParticles();
+        for (const SoftBodyParticle& p : pts)
+        {
+            assert(std::isfinite(p.position.x) && std::isfinite(p.position.y));
+            const float nodeSpeed = (p.position - p.previousPosition).magnitude() * 60.0f;
+            assert(nodeSpeed < 2.0f);
+        }
+        for (const SoftBodyDistanceConstraint& dc : buriedRope.getDistanceConstraints())
+        {
+            const float stretch =
+                (pts[dc.indexB].position - pts[dc.indexA].position).magnitude() /
+                std::max(dc.restLength, 1e-4f);
+            assert(stretch < 1.8f);
+        }
+        for (const RigidBody& b : pile)
+        {
+            assert(b.getVelocity().magnitude() < 3.0f);
+        }
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

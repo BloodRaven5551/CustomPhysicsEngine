@@ -2488,6 +2488,17 @@ void PhysicsWorld::update(float deltaTime)
 
         std::vector<SoftRigidWeightContact> weightContacts;
         std::vector<int> weightContactCounts(bodies.size(), 0);
+        std::vector<std::vector<int>> softRigidHitCounts(softBodies.size());
+        std::vector<std::vector<Vector2>> softRigidNormalSums(softBodies.size());
+        for (std::size_t sbIdx = 0; sbIdx < softBodies.size(); ++sbIdx)
+        {
+            if (const SoftBody* sbPtr = softBodies[sbIdx]; sbPtr != nullptr)
+            {
+                const std::size_t nPts = sbPtr->getParticles().size();
+                softRigidHitCounts[sbIdx].assign(nPts, 0);
+                softRigidNormalSums[sbIdx].assign(nPts, Vector2(0.0f, 0.0f));
+            }
+        }
 
         const int sbPasses = std::max(softBodyIterations, 1);
         for (int sbIter = 0; sbIter < sbPasses; ++sbIter)
@@ -2607,6 +2618,17 @@ void PhysicsWorld::update(float deltaTime)
                         }
                     }
 
+                    if (idxA < softRigidHitCounts[sbIdx].size())
+                    {
+                        ++softRigidHitCounts[sbIdx][idxA];
+                        softRigidNormalSums[sbIdx][idxA] += info.normal;
+                    }
+                    if (pB != nullptr && idxB < softRigidHitCounts[sbIdx].size())
+                    {
+                        ++softRigidHitCounts[sbIdx][idxB];
+                        softRigidNormalSums[sbIdx][idxB] += info.normal;
+                    }
+
                     if (sbIter == 0 && rigidBody->getInverseMass() > 0.0f)
                     {
                         const Vector2 vSeg = (pB != nullptr)
@@ -2644,11 +2666,16 @@ void PhysicsWorld::update(float deltaTime)
                                 armB.cross(impulseB) * rigidBody->getInverseMomentOfInertia()
                             );
 
-                            if (pA.inverseMass > 0.0f)
+                            if (pA.inverseMass > 0.0f &&
+                                idxA < softRigidHitCounts[sbIdx].size() &&
+                                softRigidHitCounts[sbIdx][idxA] <= 1)
                             {
                                 pA.previousPosition += info.normal * (impulseMagP * wA * deltaTime);
                             }
-                            if (pB != nullptr && pB->inverseMass > 0.0f)
+                            if (pB != nullptr &&
+                                pB->inverseMass > 0.0f &&
+                                idxB < softRigidHitCounts[sbIdx].size() &&
+                                softRigidHitCounts[sbIdx][idxB] <= 1)
                             {
                                 pB->previousPosition += info.normal * (impulseMagP * wB * deltaTime);
                             }
@@ -3077,10 +3104,12 @@ void PhysicsWorld::update(float deltaTime)
         }
 
         // Final distance/area stabilization pass + plane floor safety clamp +
-        // post-step Verlet velocity clamping so crushed/pinched nodes cannot explode.
-        const float maxPostStepDisp = 25.0f * deltaTime;
-        for (SoftBody* sb : softBodies)
+        // pinched-node & post-step Verlet velocity clamping so crushed ropes/cloths stay calm.
+        const float maxPostStepDisp = 20.0f * deltaTime;
+        const float maxPinchedDisp = 7.5f * deltaTime;
+        for (std::size_t sbIdx = 0; sbIdx < softBodies.size(); ++sbIdx)
         {
+            SoftBody* sb = softBodies[sbIdx];
             if (sb == nullptr)
             {
                 continue;
@@ -3088,8 +3117,13 @@ void PhysicsWorld::update(float deltaTime)
             sb->solveConstraints(3);
 
             const CollisionFilter& sbFilter = sb->getCollisionFilter();
-            for (SoftBodyParticle& p : sb->getParticles())
+            auto& particles = sb->getParticles();
+            const auto& hitCounts = softRigidHitCounts[sbIdx];
+            const auto& normalSums = softRigidNormalSums[sbIdx];
+
+            for (std::size_t pIdx = 0; pIdx < particles.size(); ++pIdx)
             {
+                SoftBodyParticle& p = particles[pIdx];
                 if (p.inverseMass <= 0.0f)
                 {
                     continue;
@@ -3109,12 +3143,24 @@ void PhysicsWorld::update(float deltaTime)
                     }
                 }
 
+                const int hits = (pIdx < hitCounts.size()) ? hitCounts[pIdx] : 0;
+                const bool pinched = (hits >= 2) &&
+                    (hits >= 3 ||
+                     normalSums[pIdx].magnitude() < 0.78f * static_cast<float>(hits));
+
+                if (pinched)
+                {
+                    const Vector2 disp = p.position - p.previousPosition;
+                    p.previousPosition = p.position - disp * 0.40f;
+                }
+
                 const Vector2 stepDisp = p.position - p.previousPosition;
                 const float dispSq = stepDisp.squaredMagnitude();
-                if (dispSq > maxPostStepDisp * maxPostStepDisp)
+                const float limit = pinched ? maxPinchedDisp : maxPostStepDisp;
+                if (dispSq > limit * limit)
                 {
                     p.previousPosition =
-                        p.position - stepDisp * (maxPostStepDisp / std::sqrt(dispSq));
+                        p.position - stepDisp * (limit / std::sqrt(dispSq));
                 }
             }
         }
