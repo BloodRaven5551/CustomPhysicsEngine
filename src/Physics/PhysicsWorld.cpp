@@ -2235,6 +2235,117 @@ void PhysicsWorld::update(float deltaTime)
                 const float sbFriction = sb->getFriction();
                 const float sbRestitution = sb->getRestitution();
                 const float sbTotalMass = softBodyMasses[sbIdx];
+                const bool isClosedSoft =
+                    sb->isClosedShape() && sb->getBoundaryIndices().size() >= 3;
+                const Vector2 ringCenter = isClosedSoft ? sb->getCenterOfMass() : Vector2(0.0f, 0.0f);
+
+                // Keep external dynamic rigid bodies strictly outside closed SoftRings:
+                // if a ball spawns overlapping the interior or crosses a squished perimeter chord,
+                // push it cleanly outward past the nearest boundary edge so it cannot get trapped.
+                if (isClosedSoft && !particles.empty())
+                {
+                    const auto& boundary = sb->getBoundaryIndices();
+                    const std::size_t bCount = boundary.size();
+                    const float signedArea = sb->computeSignedArea();
+                    const float areaSign = (signedArea >= 0.0f) ? 1.0f : -1.0f;
+
+                    WorldAABB ringAABB{ particles[0].position, particles[0].position };
+                    for (const SoftBodyParticle& p : particles)
+                    {
+                        ringAABB.min.x = std::min(ringAABB.min.x, p.position.x - p.radius);
+                        ringAABB.min.y = std::min(ringAABB.min.y, p.position.y - p.radius);
+                        ringAABB.max.x = std::max(ringAABB.max.x, p.position.x + p.radius);
+                        ringAABB.max.y = std::max(ringAABB.max.y, p.position.y + p.radius);
+                    }
+
+                    for (std::size_t bIdx = 0; bIdx < bodies.size(); ++bIdx)
+                    {
+                        RigidBody* rigidBody = bodies[bIdx];
+                        if (rigidBody == nullptr ||
+                            rigidBody->getInverseMass() <= 0.0f ||
+                            rigidBody->isSensor() ||
+                            !shouldFiltersCollide(sbFilter, rigidBody->getCollisionFilter()) ||
+                            !ringAABB.overlaps(rigidBounds[bIdx]))
+                        {
+                            continue;
+                        }
+
+                        const Vector2 rPos = rigidBody->getPosition();
+                        bool inside = false;
+                        for (std::size_t i = 0, j = bCount - 1; i < bCount; j = i++)
+                        {
+                            const Vector2& vi = particles[boundary[i]].position;
+                            const Vector2& vj = particles[boundary[j]].position;
+                            const bool crossesY = (vi.y > rPos.y) != (vj.y > rPos.y);
+                            if (crossesY)
+                            {
+                                const float xHit = vj.x + (rPos.y - vj.y) * (vi.x - vj.x) / (vi.y - vj.y);
+                                if (rPos.x < xHit)
+                                {
+                                    inside = !inside;
+                                }
+                            }
+                        }
+
+                        if (!inside)
+                        {
+                            continue;
+                        }
+
+                        float bestDistSq = 1e30f;
+                        Vector2 bestOutNormal(0.0f, -1.0f);
+                        float bestEdgeR = 0.06f;
+                        for (std::size_t i = 0; i < bCount; ++i)
+                        {
+                            const SoftBodyParticle& pA = particles[boundary[i]];
+                            const SoftBodyParticle& pB = particles[boundary[(i + 1) % bCount]];
+                            const Vector2 seg = pB.position - pA.position;
+                            const float lenSq = seg.squaredMagnitude();
+                            const float tSeg = (lenSq > 1e-8f)
+                                ? std::clamp((rPos - pA.position).dot(seg) / lenSq, 0.0f, 1.0f)
+                                : 0.0f;
+                            const Vector2 closest = pA.position + seg * tSeg;
+                            const float dSq = (closest - rPos).squaredMagnitude();
+                            if (dSq < bestDistSq)
+                            {
+                                bestDistSq = dSq;
+                                bestEdgeR = std::max(pA.radius, pB.radius);
+                                Vector2 dir = closest - rPos;
+                                const float dLen = dir.magnitude();
+                                if (dLen > 1e-4f)
+                                {
+                                    bestOutNormal = dir / dLen;
+                                }
+                                else if (lenSq > 1e-8f)
+                                {
+                                    bestOutNormal = Vector2(seg.y, -seg.x).normalized() * areaSign;
+                                }
+                            }
+                        }
+
+                        const float targetPush =
+                            std::sqrt(bestDistSq) +
+                            bestEdgeR +
+                            std::min(rigidBody->getMinimumExtent() * 0.45f, 0.35f);
+                        const float stepPush = std::min(targetPush, 0.38f);
+                        rigidBody->setPosition(rPos + bestOutNormal * stepPush);
+                        rigidBounds[bIdx].min += bestOutNormal * stepPush;
+                        rigidBounds[bIdx].max += bestOutNormal * stepPush;
+
+                        const float vIn = rigidBody->getVelocity().dot(bestOutNormal);
+                        if (vIn < 0.0f)
+                        {
+                            rigidBody->setVelocity(
+                                rigidBody->getVelocity() - bestOutNormal * (vIn * 1.15f)
+                            );
+                        }
+                        touchedSoftBody[bIdx] = true;
+                        if (sleepingEnabled && !rigidBody->isAwake())
+                        {
+                            rigidBody->setAwake(true);
+                        }
+                    }
+                }
 
                 auto resolveSoftRigidContact = [&](
                     SoftBodyParticle& pA,
@@ -2243,10 +2354,19 @@ void PhysicsWorld::update(float deltaTime)
                     std::size_t idxB,
                     float t,
                     std::size_t bIdx,
-                    const CollisionInfo& info
+                    CollisionInfo info
                 )
                 {
                     RigidBody* rigidBody = bodies[bIdx];
+                    if (isClosedSoft)
+                    {
+                        const Vector2 outFromCenter = rigidBody->getPosition() - ringCenter;
+                        if (outFromCenter.squaredMagnitude() > 1e-6f &&
+                            info.normal.dot(outFromCenter) < 0.0f)
+                        {
+                            info.normal = outFromCenter.normalized();
+                        }
+                    }
                     const float wA = (1.0f - t) * pA.inverseMass;
                     const float wB = (pB != nullptr) ? (t * pB->inverseMass) : 0.0f;
                     const float segInvMass = (pB != nullptr)
@@ -2364,7 +2484,7 @@ void PhysicsWorld::update(float deltaTime)
                             }
                         }
 
-                        if (gravitySq > 1e-6f)
+                        if (!isClosedSoft && gravitySq > 1e-6f)
                         {
                             const float pressCos = std::max(0.0f, -gravityDir.dot(info.normal));
                             if (pressCos > 0.05f)

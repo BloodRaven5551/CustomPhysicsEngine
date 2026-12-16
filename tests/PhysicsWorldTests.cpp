@@ -2607,6 +2607,93 @@ int main()
         assert(roller.getPosition().y < 7.5f);
     }
 
+    // Test 63: Closed SoftRing prevents interior ball trapping and resists sawtooth spikes under heavy piles
+    {
+        // 63a: A rigid ball spawned directly inside a SoftRing must be ejected outward cleanly
+        PhysicsWorld ejectWorld;
+        ejectWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        PlaneCollider floor(Vector2(0.0f, -1.0f), -12.0f);
+        ejectWorld.addPlane(&floor);
+
+        SoftBody ring = SoftBody::makeSquishyRing(
+            Vector2(8.0f, 9.5f),
+            0.85f,
+            14,
+            2.0f,
+            1.05f,
+            0.88f,
+            0.82f,
+            0.06f
+        );
+        ejectWorld.addSoftBody(&ring);
+
+        RigidBody trappedBall(1.5f, Vector2(8.05f, 9.45f), 0.35f, 0.1f);
+        ejectWorld.addBody(&trappedBall);
+
+        for (int step = 0; step < 90; ++step)
+        {
+            ejectWorld.update(1.0f / 60.0f);
+        }
+
+        const float distAfterEject = (trappedBall.getPosition() - ring.getCenterOfMass()).magnitude();
+        assert(distAfterEject > 0.80f);
+
+        // 63b: Heavy pile crushing a SoftRing produces smooth perimeter without sawtooth star spikes
+        PhysicsWorld pileWorld;
+        pileWorld.setGravity(Vector2(0.0f, 9.8f));
+        PlaneCollider pFloor(Vector2(0.0f, -1.0f), -12.0f);
+        PlaneCollider pLeft(Vector2(1.0f, 0.0f), 4.0f);
+        PlaneCollider pRight(Vector2(-1.0f, 0.0f), -12.0f);
+        pileWorld.addPlane(&pFloor);
+        pileWorld.addPlane(&pLeft);
+        pileWorld.addPlane(&pRight);
+
+        SoftBody crushedRing = SoftBody::makeSquishyRing(
+            Vector2(8.0f, 11.0f),
+            0.85f,
+            14,
+            2.0f,
+            1.05f,
+            0.88f,
+            0.82f,
+            0.06f
+        );
+        pileWorld.addSoftBody(&crushedRing);
+
+        std::vector<RigidBody> pileBalls;
+        pileBalls.reserve(8);
+        for (int i = 0; i < 8; ++i)
+        {
+            const float bx = 6.2f + static_cast<float>(i % 4) * 1.15f;
+            const float by = 9.0f - static_cast<float>(i / 4) * 1.3f;
+            pileBalls.emplace_back(3.0f, Vector2(bx, by), 0.55f, 0.2f);
+            pileWorld.addBody(&pileBalls.back());
+        }
+
+        for (int step = 0; step < 180; ++step)
+        {
+            pileWorld.update(1.0f / 60.0f);
+        }
+
+        const Vector2 center = crushedRing.getCenterOfMass();
+        const auto& pts = crushedRing.getParticles();
+        const auto& bnd = crushedRing.getBoundaryIndices();
+        // Check adjacent perimeter radial difference stays smooth (no alternating sawtooth spikes)
+        float maxAdjRadialJump = 0.0f;
+        for (std::size_t i = 0; i < bnd.size(); ++i)
+        {
+            const float r0 = (pts[bnd[i]].position - center).magnitude();
+            const float r1 = (pts[bnd[(i + 1) % bnd.size()]].position - center).magnitude();
+            maxAdjRadialJump = std::max(maxAdjRadialJump, std::fabs(r0 - r1));
+        }
+        assert(maxAdjRadialJump < 0.25f);
+        for (const RigidBody& b : pileBalls)
+        {
+            assert((b.getPosition() - center).magnitude() > 0.70f);
+        }
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

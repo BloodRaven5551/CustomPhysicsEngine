@@ -138,10 +138,10 @@ void SoftBody::solveConstraints(int iterations)
             SoftBodyParticle& b = particles[constraint.indexB];
 
             const float invMassA = (a.inverseMass > 0.0f)
-                ? (1.0f / (a.mass + a.loadMass))
+                ? (closedShape ? a.inverseMass : (1.0f / (a.mass + a.loadMass)))
                 : 0.0f;
             const float invMassB = (b.inverseMass > 0.0f)
-                ? (1.0f / (b.mass + b.loadMass))
+                ? (closedShape ? b.inverseMass : (1.0f / (b.mass + b.loadMass)))
                 : 0.0f;
             const float invMassSum = invMassA + invMassB;
             if (invMassSum <= 0.0f)
@@ -157,7 +157,7 @@ void SoftBody::solveConstraints(int iterations)
             }
 
             const float edgeLoadMass = 0.5f * (a.loadMass + b.loadMass);
-            const float effectiveStiffness = (currentLength > constraint.restLength && edgeLoadMass > 0.0f)
+            const float effectiveStiffness = (!closedShape && currentLength > constraint.restLength && edgeLoadMass > 0.0f)
                 ? std::max(
                     constraint.stiffness * 0.025f,
                     constraint.stiffness / (1.0f + 4.5f * edgeLoadMass)
@@ -210,10 +210,11 @@ void SoftBody::solveConstraints(int iterations)
             if (denom > 1e-4f)
             {
                 const float lambda = areaStiffness * areaError / denom;
-                constexpr float kMaxAreaStep = 0.15f;
+                constexpr float kMaxAreaStep = 0.055f;
+                std::vector<Vector2> rawDeltas(count, Vector2(0.0f, 0.0f));
                 for (std::size_t i = 0; i < count; ++i)
                 {
-                    SoftBodyParticle& p = particles[boundaryIndices[i]];
+                    const SoftBodyParticle& p = particles[boundaryIndices[i]];
                     if (p.inverseMass > 0.0f)
                     {
                         Vector2 deltaPos = grads[i] * (p.inverseMass * lambda);
@@ -222,7 +223,22 @@ void SoftBody::solveConstraints(int iterations)
                         {
                             deltaPos *= (kMaxAreaStep / std::sqrt(magSq));
                         }
-                        p.position -= deltaPos;
+                        rawDeltas[i] = deltaPos;
+                    }
+                }
+                // [0.25, 0.5, 0.25] spatial filter suppresses even-odd checkerboard star jitter
+                // while preserving uniform radial pressure expansion (0.25 + 0.5 + 0.25 = 1).
+                for (std::size_t i = 0; i < count; ++i)
+                {
+                    SoftBodyParticle& p = particles[boundaryIndices[i]];
+                    if (p.inverseMass > 0.0f)
+                    {
+                        const std::size_t prev = (i + count - 1) % count;
+                        const std::size_t next = (i + 1) % count;
+                        const Vector2 smoothDelta =
+                            rawDeltas[i] * 0.5f +
+                            (rawDeltas[prev] + rawDeltas[next]) * 0.25f;
+                        p.position -= smoothDelta;
                     }
                 }
             }
@@ -624,7 +640,7 @@ SoftBody SoftBody::makeSquishyRing(
 
         // 2-hop bending stabilization
         const std::size_t c = static_cast<std::size_t>((i + 2) % segments);
-        blob.addDistanceConstraint(a, c, perimeterStiffness * 0.6f, false);
+        blob.addDistanceConstraint(a, c, perimeterStiffness * 0.78f, false);
     }
 
     // Soft cross-spokes prevent ring inversion under heavy impacts while letting it squish
