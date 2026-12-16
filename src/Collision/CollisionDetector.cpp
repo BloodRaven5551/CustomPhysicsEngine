@@ -1616,6 +1616,25 @@ namespace
         return (dir.dot(nLow) >= dir.dot(nHigh)) ? nLow : nHigh;
     }
 
+    Vector2 clampChainVertexNormal(
+        const Vector2& nFirst,
+        const Vector2& nSecond,
+        const Vector2& dir,
+        bool oneSided
+    )
+    {
+        Vector2 bisector = nFirst + nSecond;
+        if (bisector.squaredMagnitude() <= 1e-8f)
+        {
+            bisector = nSecond;
+        }
+        if (!oneSided && dir.dot(bisector) < 0.0f)
+        {
+            return clampToNormalArc(nFirst * -1.0f, nSecond * -1.0f, dir);
+        }
+        return clampToNormalArc(nFirst, nSecond, dir);
+    }
+
     CollisionInfo detectChainSegVsSphere(
         std::size_t segIndex,
         std::uint8_t subIdx,
@@ -1644,30 +1663,38 @@ namespace
 
         const Vector2 diff = center - closest;
         const float distSq = diff.squaredMagnitude();
-        Vector2 normal = (distSq > 1e-10f) ? (diff / std::sqrt(distSq)) : nEdge;
-
-        if (tParam <= 1e-4f && hasPrev)
+        const float combinedRadius = shapeRadius + edgeRadius;
+        if (distSq > combinedRadius * combinedRadius)
         {
-            const Vector2 nPrev = chainEdgeFrontNormal(prev, a);
-            normal = clampToNormalArc(nPrev, nEdge, normal);
-        }
-        else if (tParam >= 1.0f - 1e-4f && hasNext)
-        {
-            const Vector2 nNext = chainEdgeFrontNormal(b, next);
-            normal = clampToNormalArc(nEdge, nNext, normal);
+            return noCollision();
         }
 
+        const Vector2 rawNormal = (distSq > 1e-10f) ? (diff / std::sqrt(distSq)) : nEdge;
+
+        // Check one-sided culling BEFORE vertex normal clamping so back-side contacts
+        // near a vertex never get clamped forward and pull bodies through the chain.
         if (oneSided)
         {
             const float frontSignedDist = (center - a).dot(nEdge);
-            if (frontSignedDist < -0.35f || normal.dot(nEdge) < -0.1f)
+            if (frontSignedDist < -(edgeRadius + 0.04f) || rawNormal.dot(nEdge) < -0.1f)
             {
                 return noCollision();
             }
         }
 
+        Vector2 normal = rawNormal;
+        if (tParam <= 1e-4f && hasPrev)
+        {
+            const Vector2 nPrev = chainEdgeFrontNormal(prev, a);
+            normal = clampChainVertexNormal(nPrev, nEdge, normal, oneSided);
+        }
+        else if (tParam >= 1.0f - 1e-4f && hasNext)
+        {
+            const Vector2 nNext = chainEdgeFrontNormal(b, next);
+            normal = clampChainVertexNormal(nEdge, nNext, normal, oneSided);
+        }
+
         const float signedAlongNormal = (center - closest).dot(normal);
-        const float combinedRadius = shapeRadius + edgeRadius;
         const float penetration = combinedRadius - signedAlongNormal;
         if (penetration <= 0.0f)
         {
@@ -1816,23 +1843,24 @@ namespace
 
             if (penFace + 1e-4f < minPen)
             {
-                Vector2 pushPolyDir = nk * -1.0f;
+                const Vector2 rawPushDir = nk * -1.0f;
+                Vector2 pushPolyDir = rawPushDir;
                 const bool atA = (projA <= projB);
                 if (atA && hasPrev)
                 {
                     const Vector2 nPrev = chainEdgeFrontNormal(prev, a);
-                    pushPolyDir = clampToNormalArc(nPrev, nEdge, pushPolyDir);
+                    pushPolyDir = clampChainVertexNormal(nPrev, nEdge, pushPolyDir, oneSided);
                 }
                 else if (!atA && hasNext)
                 {
                     const Vector2 nNext = chainEdgeFrontNormal(b, next);
-                    pushPolyDir = clampToNormalArc(nEdge, nNext, pushPolyDir);
+                    pushPolyDir = clampChainVertexNormal(nEdge, nNext, pushPolyDir, oneSided);
                 }
 
                 // Only pick vertex-corner push if not collapsed to the edge face normal
                 if (pushPolyDir.dot(bestNormal) < 0.98f)
                 {
-                    if (!oneSided || pushPolyDir.dot(nEdge) >= -0.1f)
+                    if (!oneSided || (rawPushDir.dot(nEdge) >= -0.1f && pushPolyDir.dot(nEdge) >= -0.1f))
                     {
                         minPen = penFace;
                         bestNormal = pushPolyDir;

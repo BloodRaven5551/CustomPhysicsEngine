@@ -2836,6 +2836,46 @@ int main()
         }
     }
 
+    // Test 67: Circle rolling along a platform into the outside of a two-sided TerrainBowl
+    // must collide against the outer wall instead of tunneling inside the bowl
+    {
+        PhysicsWorld bowlWorld;
+        bowlWorld.setGravity(Vector2(0.0f, 9.8f));
+        bowlWorld.setContinuousCollisionEnabled(true);
+
+        const ChainCollider bowl = ChainCollider::makeArc(
+            Vector2(0.0f, 0.0f),
+            4.2f,
+            3.14159265f,
+            0.0f,
+            18,
+            false,
+            0.03f
+        );
+        RigidBody bowlBody(0.0f, Vector2(12.0f, 6.0f), bowl, 0.0f, 0.25f);
+        bowlBody.getMaterial().setDynamicFriction(0.0f);
+        bowlBody.getMaterial().setStaticFriction(0.2f);
+        bowlBody.getMaterial().setDynamicFriction(0.2f);
+        bowlWorld.addBody(&bowlBody);
+
+        // Horizontal platform ending near the outer lower-left curve of the bowl
+        RigidBody platform(0.0f, Vector2(6.5f, 8.8f), OBBCollider(2.6f, 0.25f), 0.0f, 0.2f);
+        bowlWorld.addBody(&platform);
+
+        RigidBody roller(1.0f, Vector2(6.0f, 8.1f), 0.45f, 0.35f);
+        roller.setVelocity(Vector2(4.5f, 0.0f));
+        bowlWorld.addBody(&roller);
+
+        for (int step = 0; step < 180; ++step)
+        {
+            bowlWorld.update(1.0f / 60.0f);
+            // Must never enter the interior of the bowl (center at (12, 6))
+            const float distFromBowlCenter = (roller.getPosition() - Vector2(12.0f, 6.0f)).magnitude();
+            assert(distFromBowlCenter >= 4.2f + 0.45f - 0.10f);
+        }
+        assert(roller.getPosition().x < 9.5f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

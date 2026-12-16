@@ -2920,7 +2920,7 @@ int main()
                                         3.14159265f,
                                         0.0f,
                                         18,
-                                        true,
+                                        false,
                                         0.03f
                                     );
                                     bodies.emplace_back(0.0f, worldPos, bowl, viewState.spawn.angleDeg * kDegToRad, 0.25f);
@@ -4770,7 +4770,7 @@ int main()
                     3.14159265f,
                     0.0f,
                     18,
-                    true,
+                    false,
                     0.03f
                 );
                 bodies.emplace_back(0.0f, Vector2(10.0f, 5.8f), bowl, 0.0f, 0.25f);

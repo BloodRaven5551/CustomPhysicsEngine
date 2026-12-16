@@ -1364,5 +1364,60 @@ int main()
         assert(tree.getMaxBalance() <= 1);
     }
 
+    // Test two-sided ChainCollider outside collisions & one-sided back-side vertex culling
+    {
+        // Two-sided bowl arc: outside hits at vertices and segments must push outward
+        const ChainCollider twoSidedBowl = ChainCollider::makeArc(
+            Vector2(0.0f, 0.0f),
+            4.0f,
+            3.14159265f,
+            0.0f,
+            18,
+            false,
+            0.03f
+        );
+        const RigidBody bowlBody(0.0f, Vector2(10.0f, 5.0f), twoSidedBowl);
+
+        // Circle touching outside bottom-left vertex (angle ~ 3*pi/4 -> (-2.828, +2.828) local)
+        const Vector2 localOuterPt = Vector2(std::cos(2.35619449f), std::sin(2.35619449f)) * 4.40f;
+        const RigidBody outerBall(1.0f, bowlBody.getPosition() + localOuterPt, 0.45f);
+        const CollisionInfo outerHit = CollisionDetector::getCollisionInfo(bowlBody, outerBall);
+        assert(outerHit.isColliding);
+        assert(outerHit.normal.x < -0.5f && outerHit.normal.y > 0.5f);
+
+        // Two-sided flat track hit from below across seam (0,0) pushes strictly downward (0, +1)
+        const ChainCollider twoSidedFlat(
+            { Vector2(-4.0f, 0.0f), Vector2(0.0f, 0.0f), Vector2(4.0f, 0.0f) },
+            false,
+            false,
+            0.02f
+        );
+        const RigidBody flatBody(0.0f, Vector2(0.0f, 0.0f), twoSidedFlat);
+        const RigidBody underBall(1.0f, Vector2(0.03f, 0.45f), 0.5f);
+        const CollisionInfo underBallHit = CollisionDetector::getCollisionInfo(flatBody, underBall);
+        assert(underBallHit.isColliding);
+        assert(std::fabs(underBallHit.normal.x) < 1e-4f && underBallHit.normal.y > 0.99f);
+
+        const RigidBody underBox(1.0f, Vector2(0.0f, 0.45f), OBBCollider(1.2f, 0.5f), 0.0f);
+        const ContactManifold underBoxManifold =
+            CollisionDetector::getCollisionManifold(flatBody, underBox);
+        assert(underBoxManifold.count >= 1);
+        for (int i = 0; i < underBoxManifold.count; ++i)
+        {
+            assert(underBoxManifold.points[i].normal.y > 0.99f);
+        }
+
+        // One-sided chain approached from behind near vertex joint must NOT clamp forward
+        const ChainCollider oneSidedFlat(
+            { Vector2(-4.0f, 0.0f), Vector2(0.0f, 0.0f), Vector2(4.0f, 0.0f) },
+            false,
+            true,
+            0.02f
+        );
+        const RigidBody oneSidedBody(0.0f, Vector2(0.0f, 0.0f), oneSidedFlat);
+        const RigidBody behindVertexBall(1.0f, Vector2(0.0f, 0.25f), 0.45f);
+        assert(!CollisionDetector::getCollisionInfo(oneSidedBody, behindVertexBall).isColliding);
+    }
+
     return 0;
 }
