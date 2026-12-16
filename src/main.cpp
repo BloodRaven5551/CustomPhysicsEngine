@@ -1533,6 +1533,15 @@ int main()
             return canvas;
         };
 
+        auto snapWorldIfEnabled = [&](const Vector2& p) -> Vector2
+        {
+            if (!viewState.snapToGrid)
+            {
+                return p;
+            }
+            return Vector2(std::round(p.x * 2.0f) * 0.5f, std::round(p.y * 2.0f) * 0.5f);
+        };
+
         auto releaseDrag = [&]()
         {
             if (dragJoint)
@@ -1591,6 +1600,111 @@ int main()
         {
             statusToastText = msg;
             statusToastTimer = 2.6f;
+        };
+
+        auto frameWorldBounds = [&](const Vector2& minPt, const Vector2& maxPt, float maxZoom)
+        {
+            const SDL_Rect canvas = EditorUI::getCanvasRect(
+                renderer.getWindowWidth(),
+                renderer.getWindowHeight(),
+                viewState.leftToolbarCollapsed,
+                viewState.sidebarCollapsed
+            );
+            const float fitScaleX = (static_cast<float>(canvas.w) * 0.88f) / 18.0f;
+            const float fitScaleY = (static_cast<float>(canvas.h) * 0.86f) / 12.0f;
+            const float basePpu = std::max(32.0f, std::min(fitScaleX, fitScaleY));
+
+            const float spanX = std::max(2.0f, (maxPt.x - minPt.x) + 2.0f);
+            const float spanY = std::max(2.0f, (maxPt.y - minPt.y) + 2.0f);
+            const float desiredPpu = std::min(
+                (static_cast<float>(canvas.w) * 0.78f) / spanX,
+                (static_cast<float>(canvas.h) * 0.76f) / spanY
+            );
+            viewState.cameraCenterWorld = (minPt + maxPt) * 0.5f;
+            viewState.cameraZoom = std::clamp(desiredPpu / basePpu, 0.25f, maxZoom);
+        };
+
+        auto frameAllObjects = [&]()
+        {
+            bool any = false;
+            Vector2 minPt(0.0f, 0.0f);
+            Vector2 maxPt(0.0f, 0.0f);
+            auto includePt = [&](const Vector2& lo, const Vector2& hi)
+            {
+                if (!any)
+                {
+                    minPt = lo;
+                    maxPt = hi;
+                    any = true;
+                }
+                else
+                {
+                    minPt.x = std::min(minPt.x, lo.x);
+                    minPt.y = std::min(minPt.y, lo.y);
+                    maxPt.x = std::max(maxPt.x, hi.x);
+                    maxPt.y = std::max(maxPt.y, hi.y);
+                }
+            };
+            for (const RigidBody* b : world.getBodies())
+            {
+                if (b != nullptr && b != &studioGroundAnchor && !removedBodies.contains(b))
+                {
+                    const WorldAABB box = BroadPhase::computeBodyAABB(*b);
+                    includePt(box.min, box.max);
+                }
+            }
+            for (const SoftBody* sb : world.getSoftBodies())
+            {
+                if (sb == nullptr || removedSoftBodies.contains(sb))
+                {
+                    continue;
+                }
+                for (const SoftBodyParticle& p : sb->getParticles())
+                {
+                    includePt(p.position - Vector2(p.radius, p.radius), p.position + Vector2(p.radius, p.radius));
+                }
+            }
+            if (!any)
+            {
+                viewState.cameraZoom = 1.0f;
+                viewState.cameraCenterWorld = Vector2(10.0f, 6.0f);
+                setToast("Reset Camera View (Home)");
+                return;
+            }
+            frameWorldBounds(minPt, maxPt, 1.8f);
+            setToast("Framed all objects (Home)");
+        };
+
+        auto frameSelectedObject = [&]()
+        {
+            if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
+            {
+                const WorldAABB box = BroadPhase::computeBodyAABB(*selectedBody);
+                frameWorldBounds(box.min, box.max, 2.6f);
+                setToast("Framed selected body (.)");
+            }
+            else if (selectedSoftBody != nullptr && !removedSoftBodies.contains(selectedSoftBody))
+            {
+                const auto& pts = selectedSoftBody->getParticles();
+                if (!pts.empty())
+                {
+                    Vector2 lo = pts[0].position;
+                    Vector2 hi = pts[0].position;
+                    for (const SoftBodyParticle& p : pts)
+                    {
+                        lo.x = std::min(lo.x, p.position.x - p.radius);
+                        lo.y = std::min(lo.y, p.position.y - p.radius);
+                        hi.x = std::max(hi.x, p.position.x + p.radius);
+                        hi.y = std::max(hi.y, p.position.y + p.radius);
+                    }
+                    frameWorldBounds(lo, hi, 2.6f);
+                    setToast("Framed selected soft body (.)");
+                }
+            }
+            else
+            {
+                setToast("Select an object to frame (.)");
+            }
         };
 
         auto installPreSolveHandler = [&]()
@@ -2366,8 +2480,20 @@ int main()
                         }
                         break;
                     case SDLK_HOME:
-                        viewState.cameraZoom = 1.0f;
-                        viewState.cameraCenterWorld = Vector2(10.0f, 6.0f);
+                        if ((event.key.keysym.mod & KMOD_SHIFT) != 0)
+                        {
+                            viewState.cameraZoom = 1.0f;
+                            viewState.cameraCenterWorld = Vector2(10.0f, 6.0f);
+                            setToast("Reset Camera View");
+                        }
+                        else
+                        {
+                            frameAllObjects();
+                        }
+                        break;
+                    case SDLK_PERIOD:
+                    case SDLK_KP_PERIOD:
+                        frameSelectedObject();
                         break;
                     case SDLK_F11:
                         renderer.setFullscreen(!renderer.isFullscreen());
@@ -2411,8 +2537,16 @@ int main()
                         setToast("Select / Drag Tool (W)");
                         break;
                     case SDLK_g:
-                        viewState.activeTool = WorkbenchTool::Move;
-                        setToast("Move Tool (G)");
+                        if ((event.key.keysym.mod & KMOD_ALT) != 0)
+                        {
+                            viewState.snapToGrid = !viewState.snapToGrid;
+                            setToast(viewState.snapToGrid ? "Snap-to-Grid: ON (0.5m / 15d)" : "Snap-to-Grid: OFF");
+                        }
+                        else
+                        {
+                            viewState.activeTool = WorkbenchTool::Move;
+                            setToast("Move Tool (G)");
+                        }
                         break;
                     case SDLK_r:
                         if ((event.key.keysym.mod & KMOD_SHIFT) != 0)
@@ -2834,7 +2968,7 @@ int main()
                             world,
                             bodies,
                             viewState.spawn,
-                            worldPos
+                            snapWorldIfEnabled(worldPos)
                         ));
                     }
                     else if (event.button.button == SDL_BUTTON_LEFT)
@@ -3125,7 +3259,7 @@ int main()
                                         world,
                                         bodies,
                                         viewState.spawn,
-                                        worldPos
+                                        snapWorldIfEnabled(worldPos)
                                     ));
                                 }
                             }
@@ -3137,7 +3271,7 @@ int main()
                                 world,
                                 bodies,
                                 viewState.spawn,
-                                worldPos
+                                snapWorldIfEnabled(worldPos)
                             ));
                         }
                         else if (viewState.activeTool == WorkbenchTool::Launch)
@@ -3382,7 +3516,7 @@ int main()
                     );
                     if (gizmoDragMode != GizmoDragMode::None)
                     {
-                        const bool snapShift = ((SDL_GetModState() & KMOD_SHIFT) != 0);
+                        const bool snapActive = viewState.snapToGrid || ((SDL_GetModState() & KMOD_SHIFT) != 0);
                         if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
                         {
                             if (gizmoDragMode == GizmoDragMode::MoveRigid)
@@ -3391,7 +3525,7 @@ int main()
                                 if (gizmoMoveAxisLock == 1) delta.y = 0.0f;
                                 else if (gizmoMoveAxisLock == 2) delta.x = 0.0f;
                                 Vector2 nextPos = gizmoStartPos + delta;
-                                if (snapShift)
+                                if (snapActive)
                                 {
                                     if (gizmoMoveAxisLock != 2) nextPos.x = std::round(nextPos.x * 2.0f) * 0.5f;
                                     if (gizmoMoveAxisLock != 1) nextPos.y = std::round(nextPos.y * 2.0f) * 0.5f;
@@ -3411,7 +3545,7 @@ int main()
                                 gizmoStartBodyAngle += delta;
 
                                 float nextAngle = gizmoStartBodyAngle;
-                                if (snapShift)
+                                if (snapActive)
                                 {
                                     constexpr float kSnapRad = 15.0f * (3.14159265358979323846f / 180.0f);
                                     nextAngle = std::round(nextAngle / kSnapRad) * kSnapRad;
@@ -3470,13 +3604,26 @@ int main()
                                 Vector2 delta = worldPos - gizmoLastWorld;
                                 if (gizmoMoveAxisLock == 1) delta.y = 0.0f;
                                 else if (gizmoMoveAxisLock == 2) delta.x = 0.0f;
-                                selectedSoftBody->translate(delta);
-                                gizmoLastWorld = worldPos;
+                                if (snapActive)
+                                {
+                                    const Vector2 curC = selectedSoftBody->getCenterOfMass();
+                                    Vector2 targetC = curC + delta;
+                                    if (gizmoMoveAxisLock != 2) targetC.x = std::round(targetC.x * 2.0f) * 0.5f;
+                                    if (gizmoMoveAxisLock != 1) targetC.y = std::round(targetC.y * 2.0f) * 0.5f;
+                                    const Vector2 snappedDelta = targetC - curC;
+                                    selectedSoftBody->translate(snappedDelta);
+                                    gizmoLastWorld += snappedDelta;
+                                }
+                                else
+                                {
+                                    selectedSoftBody->translate(delta);
+                                    gizmoLastWorld = worldPos;
+                                }
                             }
                             else if (gizmoDragMode == GizmoDragMode::RotateSoft)
                             {
                                 float angle = std::atan2(worldPos.y - gizmoPivotWorld.y, worldPos.x - gizmoPivotWorld.x);
-                                if (snapShift)
+                                if (snapActive)
                                 {
                                     constexpr float kSnapRad = 15.0f * (3.14159265358979323846f / 180.0f);
                                     angle = std::round(angle / kSnapRad) * kSnapRad;
@@ -4900,6 +5047,14 @@ int main()
             {
                 viewState.cameraZoom = 1.0f;
                 viewState.cameraCenterWorld = Vector2(10.0f, 6.0f);
+            }
+            if (actions.frameAll)
+            {
+                frameAllObjects();
+            }
+            if (actions.frameSelected)
+            {
+                frameSelectedObject();
             }
             if (actions.spawnWaterPool && fluidVolumes.size() < fluidVolumes.capacity())
             {

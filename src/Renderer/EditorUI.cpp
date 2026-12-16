@@ -2284,16 +2284,19 @@ void EditorUI::renderActiveMenuDropdown(
             { false, "Right Outliner & Props",  "N",     !state.sidebarCollapsed,     true, true, 302 },
             { false, "Expand Scene Outliner",   "",      state.outlinerExpanded,      true, true, 303 },
             { true },
-            { false, "Engineering Grid",        "",      state.showGrid,              true, true, 304 },
-            { false, "Contact Points & Normals","K",     state.drawContacts,          true, true, 305 },
-            { false, "Broad-Phase AABBs",       "B",     state.drawBroadPhaseAABBs,   true, true, 306 },
-            { false, "Velocity Vectors",        "V",     state.drawVelocityVectors,   true, true, 307 },
-            { false, "Center-of-Mass Markers",  "C",     state.drawCenterMarkers,     true, true, 308 },
-            { false, "Sleeping Body Highlight", "Alt+S", state.highlightSleepingBodies, true, true, 309 },
-            { false, "Cursor Raycast Laser",    "L",     state.raycastLaserEnabled,   true, true, 310 },
+            { false, "Engineering Grid",        "",           state.showGrid,                true, true, 304 },
+            { false, "Snap to Grid (0.5m/15d)","Alt+G",      state.snapToGrid,              true, true, 313 },
+            { false, "Contact Points & Normals","K",          state.drawContacts,            true, true, 305 },
+            { false, "Broad-Phase AABBs",       "B",          state.drawBroadPhaseAABBs,     true, true, 306 },
+            { false, "Velocity Vectors",        "V",          state.drawVelocityVectors,     true, true, 307 },
+            { false, "Center-of-Mass Markers",  "C",          state.drawCenterMarkers,       true, true, 308 },
+            { false, "Sleeping Body Highlight", "Alt+S",      state.highlightSleepingBodies, true, true, 309 },
+            { false, "Cursor Raycast Laser",    "L",          state.raycastLaserEnabled,     true, true, 310 },
             { true },
-            { false, "Reset Camera View",       "Home",  false, false, true, 311 },
-            { false, "Toggle Fullscreen",       "F11",   false, false, true, 312 }
+            { false, "Frame All Objects",       "Home",       false, false, true, 314 },
+            { false, "Frame Selected Object",   ".",          false, false, hasSelection, 315 },
+            { false, "Reset Default Camera",    "Shift+Home", false, false, true, 311 },
+            { false, "Toggle Fullscreen",       "F11",        false, false, true, 312 }
         };
         break;
     case 3: // Select
@@ -2461,6 +2464,9 @@ void EditorUI::renderActiveMenuDropdown(
             case 310: state.raycastLaserEnabled = !state.raycastLaserEnabled; break;
             case 311: actions.resetCamera = true; break;
             case 312: actions.toggleFullscreen = true; break;
+            case 313: state.snapToGrid = !state.snapToGrid; break;
+            case 314: actions.frameAll = true; break;
+            case 315: actions.frameSelected = true; break;
             case 401: actions.selectLatestBody = true; break;
             case 402: actions.selectNextBody = true; break;
             case 403: actions.deselectAll = true; break;
@@ -2612,8 +2618,8 @@ void EditorUI::renderHelpOverlayModal(
         drawRow(lx, y, "Mouse Wheel", "Zoom at Cursor (Scroll Outliner)");
         drawRow(col2X, y, "K / B / V / C", "Contacts / AABBs / Vel / COM");
         y += 22;
-        drawRow(lx, y, "Home", "Reset Camera View");
-        drawRow(col2X, y, "Shift + T", "Toggle CCD Swept Detection");
+        drawRow(lx, y, "Home / .", "Frame All / Frame Selected");
+        drawRow(col2X, y, "Alt + G", "Toggle Snap-to-Grid (0.5m/15d)");
         y += 22;
         drawRow(lx, y, "Space / Right", "Play-Pause / Step Frame");
         drawRow(col2X, y, "F9 / F10", "Capture / Rewind Snapshot");
@@ -3081,6 +3087,10 @@ void EditorUI::renderViewportHudOverlay(
         "(1) " + std::string(getActiveToolLabel(state.activeTool)) +
         "  |  Objects: " + std::to_string(bodyCount + softBodyCount) +
         "  |  CCD: " + std::string(state.ccdEnabled ? "On" : "Off");
+    if (state.snapToGrid)
+    {
+        subLine += "  |  Snap: 0.5m/15d";
+    }
     if (selectedBody != nullptr)
     {
         subLine += "  |  Sel: " + getColliderName(selectedBody->getColliderType());
@@ -3538,6 +3548,53 @@ EditorActions EditorUI::render(
             {
                 actions.exitReplay = true;
             }
+        }
+    }
+    else if (canvas.w >= 320)
+    {
+        // Compact Floating Viewport Transport Pill (Play/Pause, Step, Speed, Snap, Rec)
+        const int barW = std::min(canvas.w - 32, 304);
+        const int barH = 32;
+        const int barX = canvas.x + (canvas.w - barW) / 2;
+        const int barY = windowHeight - kBottomBarHeight - barH - 10;
+        replayBarRect = SDL_Rect{ barX, barY, barW, barH };
+
+        SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(sdl, 26, 26, 26, 232);
+        SDL_RenderFillRect(sdl, &replayBarRect);
+        SDL_SetRenderDrawColor(sdl, 62, 64, 70, 240);
+        SDL_RenderDrawRect(sdl, &replayBarRect);
+
+        int rx = barX + 8;
+        const int ry = barY + 4;
+        if (drawPillButton(sdl, SDL_Rect{ rx, ry, 58, 24 }, state.paused ? "Play" : "Pause", true, state.paused ? green : amber, true))
+        {
+            actions.togglePause = true;
+        }
+        rx += 62;
+
+        if (drawPillButton(sdl, SDL_Rect{ rx, ry, 46, 24 }, "Step", false, blue, true))
+        {
+            actions.stepFrame = true;
+        }
+        rx += 50;
+
+        const bool slowMoPill = (state.timeScale < 0.99f);
+        if (drawPillButton(sdl, SDL_Rect{ rx, ry, 48, 24 }, slowMoPill ? "0.25x" : "1.0x", slowMoPill, amber, true))
+        {
+            state.timeScale = slowMoPill ? 1.0f : 0.25f;
+        }
+        rx += 52;
+
+        if (drawPillButton(sdl, SDL_Rect{ rx, ry, 72, 24 }, state.snapToGrid ? "Snap ON" : "Snap 0.5", state.snapToGrid, blue, true))
+        {
+            state.snapToGrid = !state.snapToGrid;
+        }
+        rx += 76;
+
+        if (drawPillButton(sdl, SDL_Rect{ rx, ry, 48, 24 }, "Rec", false, SDL_Color{ 205, 65, 72, 255 }, true))
+        {
+            actions.toggleRecord = true;
         }
     }
 

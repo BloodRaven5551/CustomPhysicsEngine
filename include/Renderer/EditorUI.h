@@ -170,6 +170,7 @@ struct EditorViewState
     int positionIterations = 4;
 
     bool showGrid = true;
+    bool snapToGrid = false;
     bool raycastLaserEnabled = false;
     bool drawContacts = true;
     bool drawBroadPhaseAABBs = false;
@@ -244,6 +245,8 @@ struct EditorActions
     bool selectLatestBody = false;
 
     bool resetCamera = false;
+    bool frameAll = false;
+    bool frameSelected = false;
     bool toggleSelectedThruster = false;
     bool spawnWaterPool = false;
     bool spawnWindTunnel = false;
