@@ -191,11 +191,19 @@ void EditorUI::handleEvent(const SDL_Event& event)
     }
     else if (event.type == SDL_MOUSEWHEEL &&
              !sidebarCollapsed &&
-             outlinerListRect.h > 0 &&
-             isInside(outlinerListRect, mouseX, mouseY))
+             !showHelpOverlay &&
+             openMenuIndex < 0)
     {
-        const int maxScroll = std::max(0, outlinerContentHeight - outlinerListRect.h);
-        outlinerScrollPx = std::clamp(outlinerScrollPx - event.wheel.y * 22, 0, maxScroll);
+        if (outlinerListRect.h > 0 && isInside(outlinerListRect, mouseX, mouseY))
+        {
+            const int maxScroll = std::max(0, outlinerContentHeight - outlinerListRect.h);
+            outlinerScrollPx = std::clamp(outlinerScrollPx - event.wheel.y * 22, 0, maxScroll);
+        }
+        else if (propertiesViewportRect.h > 0 && isInside(propertiesViewportRect, mouseX, mouseY))
+        {
+            const int maxScroll = std::max(0, propertiesContentHeight - propertiesViewportRect.h);
+            propertiesScrollPx = std::clamp(propertiesScrollPx - event.wheel.y * 24, 0, maxScroll);
+        }
     }
     else if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)
     {
@@ -684,7 +692,7 @@ void EditorUI::renderTooltipOverlay(SDL_Renderer* sdl) const
     }
 }
 
-void EditorUI::renderCreateTab(
+int EditorUI::renderCreateTab(
     SDL_Renderer* sdl,
     EditorViewState& state,
     EditorActions& actions,
@@ -927,9 +935,10 @@ void EditorUI::renderCreateTab(
     {
         togglePrefab(PrefabPlacementType::OneWayPlatform);
     }
+    return sy + 30;
 }
 
-void EditorUI::renderJointsTab(
+int EditorUI::renderJointsTab(
     SDL_Renderer* sdl,
     EditorViewState& state,
     EditorActions& actions,
@@ -1004,7 +1013,7 @@ void EditorUI::renderJointsTab(
         drawSlider(sdl, 210, sx, sy, sw, "Effect Strength", state.forceField.strength, 10.0f, 250.0f, "", 0, true);
         sy += 26;
         drawSlider(sdl, 211, sx, sy, sw, "Radius", state.forceField.radius, 1.5f, 12.0f, " m", 1, true);
-        return;
+        return sy + 28;
     }
 
     // Joints Sub-Mode
@@ -1128,9 +1137,10 @@ void EditorUI::renderJointsTab(
         "Breakable Threshold",
         "Maximum force (Newtons) a Spring, Hinge, or Weld can hold before snapping! Leave at 0 N for unbreakable."
     );
+    return sy + 28;
 }
 
-void EditorUI::renderWorldTab(
+int EditorUI::renderWorldTab(
     SDL_Renderer* sdl,
     EditorViewState& state,
     EditorActions& actions,
@@ -1354,9 +1364,10 @@ void EditorUI::renderWorldTab(
     {
         actions.resetCamera = true;
     }
+    return sy + 30;
 }
 
-void EditorUI::renderInspectTab(
+int EditorUI::renderInspectTab(
     SDL_Renderer* sdl,
     EditorViewState& state,
     EditorActions& actions,
@@ -1651,6 +1662,7 @@ void EditorUI::renderInspectTab(
                 SDL_Color{ 148, 166, 190, 255 },
                 TextStyle::Small
             );
+            sy += 20;
         }
         else if (selectedSoftBody != nullptr)
         {
@@ -1720,6 +1732,7 @@ void EditorUI::renderInspectTab(
                 SDL_Color{ 148, 166, 190, 255 },
                 TextStyle::Small
             );
+            sy += 20;
         }
         else
         {
@@ -1733,8 +1746,9 @@ void EditorUI::renderInspectTab(
             {
                 actions.selectLatestBody = true;
             }
+            sy += 30;
         }
-        return;
+        return sy;
     }
 
     drawSectionLabel(sdl, sx, sy, sw, "TELEMETRY & CONSERVATION");
@@ -1759,8 +1773,9 @@ void EditorUI::renderInspectTab(
 
     // Large Dual-Trace Oscilloscope Energy Graph
     const int maxBottom = windowHeight - kBottomBarHeight - 10;
-    const int graphH = std::min(190, std::max(90, maxBottom - sy));
-    if (sy + 90 <= maxBottom)
+    const int unscrolledSy = sy + propertiesScrollPx;
+    const int graphH = std::min(180, std::max(95, maxBottom - unscrolledSy));
+    if (graphH >= 90)
     {
         const SDL_Rect box{ sx, sy, sw, graphH };
         SDL_SetRenderDrawColor(sdl, 22, 22, 22, 255);
@@ -1815,7 +1830,9 @@ void EditorUI::renderInspectTab(
                 SDL_RenderDrawLine(sdl, x0, mapY(ke0), x1, mapY(ke1));
             }
         }
+        return box.y + box.h + 8;
     }
+    return sy + 8;
 }
 
 void EditorUI::drawToolIcon(
@@ -2207,7 +2224,8 @@ void EditorUI::renderActiveMenuDropdown(
     SDL_Renderer* sdl,
     EditorViewState& state,
     EditorActions& actions,
-    bool hasSelection
+    bool hasSelection,
+    bool canDismissOnClickOutside
 )
 {
     openMenuDropRect = SDL_Rect{ 0, 0, 0, 0 };
@@ -2488,8 +2506,11 @@ void EditorUI::renderActiveMenuDropdown(
         cy += kRowH;
     }
 
-    // Dismiss dropdown if clicking anywhere outside the menu bar & dropdown card
-    if (mouseJustPressed && mouseY >= kMenuBarHeight && !isInside(openMenuDropRect, mouseX, mouseY))
+    // Dismiss dropdown only on subsequent clicks outside menu bar & dropdown card
+    if (canDismissOnClickOutside &&
+        mouseJustPressed &&
+        mouseY >= kMenuBarHeight &&
+        !isInside(openMenuDropRect, mouseX, mouseY))
     {
         openMenuIndex = -1;
     }
@@ -2497,7 +2518,8 @@ void EditorUI::renderActiveMenuDropdown(
 
 void EditorUI::renderHelpOverlayModal(
     SDL_Renderer* sdl,
-    EditorActions&
+    EditorActions&,
+    bool canDismissOnClickOutside
 )
 {
     helpModalRect = SDL_Rect{ 0, 0, 0, 0 };
@@ -2605,8 +2627,13 @@ void EditorUI::renderHelpOverlayModal(
         {
             textRenderer.drawText(lx, y, title, SDL_Color{ 140, 188, 248, 255 }, TextStyle::Header);
             y += 20;
-            textRenderer.drawText(lx + 8, y, body, SDL_Color{ 204, 208, 214, 255 }, TextStyle::Small);
-            y += 28;
+            const auto wrapped = wrapWords(textRenderer, body, modalW - 48, TextStyle::Small);
+            for (const std::string& ln : wrapped)
+            {
+                textRenderer.drawText(lx + 8, y, ln, SDL_Color{ 204, 208, 214, 255 }, TextStyle::Small);
+                y += 16;
+            }
+            y += 8;
         };
 
         drawConcept("Sequential Impulse & Warm Starting",
@@ -2623,7 +2650,7 @@ void EditorUI::renderHelpOverlayModal(
                     "Fluid volumes apply Archimedes buoyancy and drag; PreSolve callbacks power conveyor belts and jump-through platforms.");
     }
 
-    if (mouseJustPressed && !isInside(helpModalRect, mouseX, mouseY))
+    if (canDismissOnClickOutside && mouseJustPressed && !isInside(helpModalRect, mouseX, mouseY))
     {
         showHelpOverlay = false;
     }
@@ -3125,6 +3152,11 @@ EditorActions EditorUI::render(
     activeTooltip = PendingTooltip{};
     replayBarRect = SDL_Rect{ 0, 0, 0, 0 };
     outlinerListRect = SDL_Rect{ 0, 0, 0, 0 };
+    propertiesViewportRect = SDL_Rect{ 0, 0, 0, 0 };
+
+    const bool helpWasOpenAtFrameStart = showHelpOverlay;
+    const int menuWasOpenAtFrameStart = openMenuIndex;
+    const StudioTab prevActiveTab = state.activeTab;
 
     EditorActions actions;
     const SDL_Color blue{ 71, 114, 179, 255 };
@@ -3346,20 +3378,34 @@ EditorActions EditorUI::render(
         if (drawTabButton(sdl, SDL_Rect{ dockX + 1 + tabW * 2, tabY, tabW, tabH }, "World", state.activeTab == StudioTab::World)) state.activeTab = StudioTab::World;
         if (drawTabButton(sdl, SDL_Rect{ dockX + 1 + tabW * 3, tabY, (kSidePanelWidth - 1) - tabW * 3, tabH }, "Inspect", state.activeTab == StudioTab::Inspect)) state.activeTab = StudioTab::Inspect;
 
+        if (state.activeTab != prevActiveTab)
+        {
+            propertiesScrollPx = 0;
+        }
+
+        const int propsTop = tabY + tabH;
+        const int propsBottom = windowHeight - kBottomBarHeight;
+        propertiesViewportRect = SDL_Rect{ dockX + 1, propsTop, kSidePanelWidth - 1, std::max(0, propsBottom - propsTop) };
+        const int maxPropScroll = std::max(0, propertiesContentHeight - propertiesViewportRect.h);
+        propertiesScrollPx = std::clamp(propertiesScrollPx, 0, maxPropScroll);
+
+        SDL_RenderSetClipRect(sdl, &propertiesViewportRect);
         const int sx = dockX + 14;
-        const int sy = tabY + tabH + 10;
+        const int syBase = propsTop + 8;
+        const int sy = syBase - propertiesScrollPx;
         const int sw = kSidePanelWidth - 28;
+        int endY = sy;
 
         switch (state.activeTab)
         {
         case StudioTab::Joints:
-            renderJointsTab(sdl, state, actions, hasPendingJointAnchor, sx, sy, sw);
+            endY = renderJointsTab(sdl, state, actions, hasPendingJointAnchor, sx, sy, sw);
             break;
         case StudioTab::World:
-            renderWorldTab(sdl, state, actions, sx, sy, sw);
+            endY = renderWorldTab(sdl, state, actions, sx, sy, sw);
             break;
         case StudioTab::Inspect:
-            renderInspectTab(
+            endY = renderInspectTab(
                 sdl,
                 state,
                 actions,
@@ -3377,9 +3423,26 @@ EditorActions EditorUI::render(
             break;
         case StudioTab::Create:
         default:
-            renderCreateTab(sdl, state, actions, sx, sy, sw);
+            endY = renderCreateTab(sdl, state, actions, sx, sy, sw);
             break;
         }
+        propertiesContentHeight = std::max(0, (endY + propertiesScrollPx) - propsTop);
+
+        if (maxPropScroll > 0 && propertiesViewportRect.h > 20)
+        {
+            const int trackX = dockX + kSidePanelWidth - 5;
+            const int trackY = propsTop + 4;
+            const int trackH = propertiesViewportRect.h - 8;
+            const float ratio = static_cast<float>(propertiesViewportRect.h) / static_cast<float>(propertiesContentHeight);
+            const int thumbH = std::max(18, static_cast<int>(ratio * static_cast<float>(trackH)));
+            const float norm = static_cast<float>(propertiesScrollPx) / static_cast<float>(maxPropScroll);
+            const int thumbY = trackY + static_cast<int>(norm * static_cast<float>(trackH - thumbH));
+
+            SDL_SetRenderDrawColor(sdl, 108, 114, 124, 210);
+            const SDL_Rect pThumb{ trackX, thumbY, 3, thumbH };
+            SDL_RenderFillRect(sdl, &pThumb);
+        }
+        SDL_RenderSetClipRect(sdl, nullptr);
     }
 
     // ---------------------------------------------------------------------
@@ -3482,8 +3545,14 @@ EditorActions EditorUI::render(
     // 5. BOTTOM STATUS & KEYMAP BAR + DROPDOWN MENUS + HELP MODAL + TOOLTIPS
     // ---------------------------------------------------------------------
     renderBottomStatusBar(sdl, state, stats, linearKE, angularKE, bodyCount, softBodyCount, fps);
-    renderActiveMenuDropdown(sdl, state, actions, selectedBody != nullptr || selectedSoftBody != nullptr);
-    renderHelpOverlayModal(sdl, actions);
+    renderActiveMenuDropdown(
+        sdl,
+        state,
+        actions,
+        selectedBody != nullptr || selectedSoftBody != nullptr,
+        menuWasOpenAtFrameStart >= 0
+    );
+    renderHelpOverlayModal(sdl, actions, helpWasOpenAtFrameStart);
     renderTooltipOverlay(sdl);
 
     return actions;

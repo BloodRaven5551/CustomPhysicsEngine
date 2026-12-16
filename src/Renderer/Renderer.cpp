@@ -53,6 +53,16 @@ Renderer::Renderer(
     }
     ownsSdlInit = true;
 
+    SDL_Rect usable{ 0, 0, width, height };
+    if (SDL_GetDisplayUsableBounds(0, &usable) == 0)
+    {
+        // Leave room for native Windows title bar, borders, and taskbar
+        const int maxClientW = std::max(960, usable.w - 32);
+        const int maxClientH = std::max(600, usable.h - 56);
+        windowWidth = std::min(width, maxClientW);
+        windowHeight = std::min(height, maxClientH);
+    }
+
     window = SDL_CreateWindow(
         title.c_str(),
         SDL_WINDOWPOS_CENTERED,
@@ -64,7 +74,26 @@ Renderer::Renderer(
 
     if (window != nullptr)
     {
-        SDL_SetWindowMinimumSize(window, 1080, 680);
+        SDL_SetWindowMinimumSize(window, 960, 600);
+        int bTop = 32;
+        int bLeft = 8;
+        int bBottom = 8;
+        int bRight = 8;
+        if (SDL_GetWindowBordersSize(window, &bTop, &bLeft, &bBottom, &bRight) == 0 &&
+            SDL_GetDisplayUsableBounds(0, &usable) == 0)
+        {
+            const int maxClientW = std::max(960, usable.w - bLeft - bRight - 12);
+            const int maxClientH = std::max(600, usable.h - bTop - bBottom - 12);
+            if (windowWidth > maxClientW || windowHeight > maxClientH)
+            {
+                windowWidth = std::min(windowWidth, maxClientW);
+                windowHeight = std::min(windowHeight, maxClientH);
+                SDL_SetWindowSize(window, windowWidth, windowHeight);
+            }
+            const int clientX = usable.x + std::max(bLeft, (usable.w - windowWidth) / 2);
+            const int clientY = usable.y + std::max(bTop + 4, (usable.h - windowHeight) / 2);
+            SDL_SetWindowPosition(window, clientX, clientY);
+        }
     }
 
     if (window == nullptr)

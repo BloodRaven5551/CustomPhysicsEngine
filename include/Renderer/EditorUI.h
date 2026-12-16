@@ -298,8 +298,8 @@ struct EditorActions
 class EditorUI
 {
 public:
-    static constexpr int kDefaultWindowWidth = 1400;
-    static constexpr int kDefaultWindowHeight = 910;
+    static constexpr int kDefaultWindowWidth = 1280;
+    static constexpr int kDefaultWindowHeight = 760;
     static constexpr int kMenuBarHeight = 26;
     static constexpr int kTopBarHeight = 34;
     static constexpr int kTabBarHeight = 26;
@@ -307,8 +307,8 @@ public:
     static constexpr int kLeftToolbarWidth = 46;
     static constexpr int kSidePanelWidth = 308;
     static constexpr int kBottomBarHeight = 24;
-    static constexpr int kOutlinerHeight = 148;
-    static constexpr int kOutlinerExpandedHeight = 244;
+    static constexpr int kOutlinerHeight = 132;
+    static constexpr int kOutlinerExpandedHeight = 224;
 
 private:
     struct PendingTooltip
@@ -337,6 +337,10 @@ private:
     SDL_Rect outlinerListRect{ 0, 0, 0, 0 };
     int outlinerScrollPx = 0;
     int outlinerContentHeight = 0;
+
+    SDL_Rect propertiesViewportRect{ 0, 0, 0, 0 };
+    int propertiesScrollPx = 0;
+    int propertiesContentHeight = 0;
 
     int openMenuIndex = -1;
     int openMenuAnchorX = 0;
@@ -431,7 +435,7 @@ private:
 
     void renderTooltipOverlay(SDL_Renderer* sdl) const;
 
-    void renderCreateTab(
+    int renderCreateTab(
         SDL_Renderer* sdl,
         EditorViewState& state,
         EditorActions& actions,
@@ -440,7 +444,7 @@ private:
         int sw
     );
 
-    void renderJointsTab(
+    int renderJointsTab(
         SDL_Renderer* sdl,
         EditorViewState& state,
         EditorActions& actions,
@@ -450,7 +454,7 @@ private:
         int sw
     );
 
-    void renderWorldTab(
+    int renderWorldTab(
         SDL_Renderer* sdl,
         EditorViewState& state,
         EditorActions& actions,
@@ -459,7 +463,7 @@ private:
         int sw
     );
 
-    void renderInspectTab(
+    int renderInspectTab(
         SDL_Renderer* sdl,
         EditorViewState& state,
         EditorActions& actions,
@@ -500,12 +504,14 @@ private:
         SDL_Renderer* sdl,
         EditorViewState& state,
         EditorActions& actions,
-        bool hasSelection
+        bool hasSelection,
+        bool canDismissOnClickOutside
     );
 
     void renderHelpOverlayModal(
         SDL_Renderer* sdl,
-        EditorActions& actions
+        EditorActions& actions,
+        bool canDismissOnClickOutside
     );
 
     void renderWorkspaceTabBar(
