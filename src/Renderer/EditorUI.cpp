@@ -2065,8 +2065,9 @@ void EditorUI::renderWorkspaceTabBar(
     SDL_SetRenderDrawColor(sdl, 48, 48, 48, 255);
     SDL_RenderDrawLine(sdl, 0, topY + kTabBarHeight - 1, windowWidth, topY + kTabBarHeight - 1);
 
-    // Right-aligned active scene file tag + Save As button
+    // Right-aligned Undo / Redo + active scene file tag + Save As button
     const SDL_Color blenderBlue{ 71, 114, 179, 255 };
+    const SDL_Color amber{ 217, 130, 43, 255 };
     const int saveAsW = 58;
     const int saveAsX = windowWidth - saveAsW - 8;
     if (drawPillButton(sdl, SDL_Rect{ saveAsX, topY + 3, saveAsW, kTabBarHeight - 6 }, "Save As", false, blenderBlue, true))
@@ -2083,7 +2084,7 @@ void EditorUI::renderWorkspaceTabBar(
     const std::string fileLabel = "File: " + displayPath;
     const int flW = textRenderer.measureWidth(fileLabel, TextStyle::Small);
     const int fileLabelX = saveAsX - flW - 12;
-    if (fileLabelX > 180)
+    if (fileLabelX > 280)
     {
         textRenderer.drawText(
             fileLabelX,
@@ -2096,9 +2097,27 @@ void EditorUI::renderWorkspaceTabBar(
         );
     }
 
+    const int redoW = 44;
+    const int undoW = 44;
+    const int redoX = fileLabelX - redoW - 12;
+    const int undoX = redoX - undoW - 4;
+    if (undoX > 220)
+    {
+        if (drawPillButton(sdl, SDL_Rect{ undoX, topY + 3, undoW, kTabBarHeight - 6 }, "Undo", state.canUndo, state.canUndo ? amber : blenderBlue, true) &&
+            state.canUndo)
+        {
+            actions.undo = true;
+        }
+        if (drawPillButton(sdl, SDL_Rect{ redoX, topY + 3, redoW, kTabBarHeight - 6 }, "Redo", state.canRedo, state.canRedo ? blenderBlue : blenderBlue, true) &&
+            state.canRedo)
+        {
+            actions.redo = true;
+        }
+    }
+
     // Left-aligned Blender-style Workspace Tabs
     int tx = 8;
-    const int tabLimitX = std::max(140, fileLabelX - 44);
+    const int tabLimitX = std::max(140, (undoX > 220 ? undoX : fileLabelX) - 40);
     const int tabCount = static_cast<int>(state.workspaceTabs.size());
     const int availForTabs = std::max(80, tabLimitX - tx - 32);
     const int tabW = tabCount > 0 ? std::clamp(availForTabs / tabCount, 78, 154) : 120;
@@ -2332,7 +2351,7 @@ void EditorUI::renderBottomStatusBar(
     SDL_RenderDrawLine(sdl, 0, barY, windowWidth, barY);
 
     const std::string hints =
-        "W Select | G Move | R Rotate | S Scale | Ctrl+N New Tab | Ctrl+O Open | Ctrl+S Save | T/N Panels";
+        "W/G/R/S Transform | Ctrl+Z/Y Undo/Redo | Ctrl+C/V Copy/Paste | Shift+D Dup | Del/X Delete";
     textRenderer.drawText(10, barY + 5, hints, SDL_Color{ 148, 152, 160, 255 }, TextStyle::Small);
 
     const std::string metrics =

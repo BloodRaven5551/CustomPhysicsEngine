@@ -1230,6 +1230,8 @@ int main()
             float timeScale = 1.0f;
             bool arenaBoundsEnabled = true;
             bool dirty = false;
+            std::vector<std::string> undoStack;
+            std::vector<std::string> redoStack;
         };
         std::vector<StoredWorkspaceTab> workspaceTabs;
         int activeTabIndex = 0;
@@ -1246,6 +1248,58 @@ int main()
             viewState.arenaBoundsEnabled,
             false
         });
+
+        struct ClipboardData
+        {
+            enum class Kind
+            {
+                None,
+                Rigid,
+                Soft
+            };
+            Kind kind = Kind::None;
+
+            // Rigid payload
+            ColliderType colliderType = ColliderType::Circle;
+            float circleRadius = 0.5f;
+            AABBCollider aabb{ 0.5f, 0.5f };
+            OBBCollider obb{ 0.5f, 0.5f };
+            PolygonCollider poly = PolygonCollider::makeRegular(5, 0.5f);
+            CapsuleCollider capsule{ 0.25f, 0.5f };
+            CompoundCollider compound;
+            ChainCollider chain;
+            BodyType bodyType = BodyType::Dynamic;
+            float mass = 1.5f;
+            float rotation = 0.0f;
+            float restitution = 0.35f;
+            float staticFriction = 0.4f;
+            float dynamicFriction = 0.35f;
+            float rollingResistance = 0.0f;
+            float linearDamping = 0.0f;
+            float angularDamping = 0.0f;
+            bool isBullet = false;
+            bool isSensor = false;
+            CollisionFilter filter;
+            Vector2 originalPos{ 0.0f, 0.0f };
+            float scaleFactor = 1.0f;
+            float conveyorSpeed = 0.0f;
+            bool oneWayPlatform = false;
+            bool hasThruster = false;
+            float thrusterForce = 28.0f;
+
+            // Soft payload
+            SoftBody softBody;
+            float softAngleDeg = 0.0f;
+            float softScale = 1.0f;
+            Vector2 softCenter{ 0.0f, 0.0f };
+        };
+        ClipboardData clipboard;
+        int clipboardPasteCount = 0;
+
+        constexpr std::size_t kMaxUndoSteps = 50;
+        std::string pendingGizmoUndoJson;
+        bool wasSliderDragging = false;
+        std::string pendingSliderUndoJson;
 
         auto extractFileName = [](const std::string& path) -> std::string
         {
@@ -1928,6 +1982,268 @@ int main()
                 tab.filePath = pickedPath;
                 tab.title = extractFileName(pickedPath);
                 tab.dirty = false;
+                tab.undoStack.clear();
+                tab.redoStack.clear();
+            }
+        };
+
+        auto pushUndoSnapshotString = [&](const std::string& beforeJson)
+        {
+            if (beforeJson.empty() || activeTabIndex < 0 || activeTabIndex >= static_cast<int>(workspaceTabs.size()))
+            {
+                return;
+            }
+            StoredWorkspaceTab& tab = workspaceTabs[static_cast<std::size_t>(activeTabIndex)];
+            if (!tab.undoStack.empty() && tab.undoStack.back() == beforeJson)
+            {
+                return;
+            }
+            tab.undoStack.push_back(beforeJson);
+            if (tab.undoStack.size() > kMaxUndoSteps)
+            {
+                tab.undoStack.erase(tab.undoStack.begin());
+            }
+            tab.redoStack.clear();
+            tab.dirty = true;
+        };
+
+        auto recordUndoSnapshot = [&]()
+        {
+            pushUndoSnapshotString(SceneSerializer::serializeToJson(world, buildSurfaceTags()));
+        };
+
+        auto performUndo = [&]()
+        {
+            StoredWorkspaceTab& tab = workspaceTabs[static_cast<std::size_t>(activeTabIndex)];
+            if (tab.undoStack.empty())
+            {
+                setToast("Nothing to undo");
+                return;
+            }
+            const std::string currentJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
+            tab.redoStack.push_back(currentJson);
+            if (tab.redoStack.size() > kMaxUndoSteps)
+            {
+                tab.redoStack.erase(tab.redoStack.begin());
+            }
+            const std::string targetJson = std::move(tab.undoStack.back());
+            tab.undoStack.pop_back();
+            restoreFromJsonString(targetJson, "Undo (Ctrl+Z)");
+            tab.dirty = true;
+        };
+
+        auto performRedo = [&]()
+        {
+            StoredWorkspaceTab& tab = workspaceTabs[static_cast<std::size_t>(activeTabIndex)];
+            if (tab.redoStack.empty())
+            {
+                setToast("Nothing to redo");
+                return;
+            }
+            const std::string currentJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
+            tab.undoStack.push_back(currentJson);
+            if (tab.undoStack.size() > kMaxUndoSteps)
+            {
+                tab.undoStack.erase(tab.undoStack.begin());
+            }
+            const std::string targetJson = std::move(tab.redoStack.back());
+            tab.redoStack.pop_back();
+            restoreFromJsonString(targetJson, "Redo (Ctrl+Y)");
+            tab.dirty = true;
+        };
+
+        auto captureRigidToClipboard = [&](const RigidBody& src, ClipboardData& dst)
+        {
+            dst.kind = ClipboardData::Kind::Rigid;
+            dst.colliderType = src.getColliderType();
+            switch (dst.colliderType)
+            {
+            case ColliderType::Circle: dst.circleRadius = src.getCollider().getRadius(); break;
+            case ColliderType::AABB: dst.aabb = src.getAABBCollider(); break;
+            case ColliderType::OBB: dst.obb = src.getOBBCollider(); break;
+            case ColliderType::Polygon: dst.poly = src.getPolygonCollider(); break;
+            case ColliderType::Capsule: dst.capsule = src.getCapsuleCollider(); break;
+            case ColliderType::Compound: dst.compound = src.getCompoundCollider(); break;
+            case ColliderType::Chain: dst.chain = src.getChainCollider(); break;
+            }
+            dst.bodyType = src.isDynamic() ? BodyType::Dynamic : (src.isKinematic() ? BodyType::Kinematic : BodyType::Static);
+            dst.mass = src.isDynamic() ? src.getMass() : src.getDynamicMass();
+            dst.rotation = src.getRotation();
+            dst.restitution = src.getRestitution();
+            dst.staticFriction = src.getStaticFriction();
+            dst.dynamicFriction = src.getDynamicFriction();
+            dst.rollingResistance = src.getMaterial().getRollingResistance();
+            dst.linearDamping = src.getLinearDamping();
+            dst.angularDamping = src.getAngularDamping();
+            dst.isBullet = src.isBullet();
+            dst.isSensor = src.isSensor();
+            dst.filter = src.getCollisionFilter();
+            dst.originalPos = src.getPosition();
+            dst.scaleFactor = rigidScaleFactors.contains(&src) ? rigidScaleFactors[&src] : 1.0f;
+            dst.conveyorSpeed = conveyorSpeeds.contains(&src) ? conveyorSpeeds[&src] : 0.0f;
+            dst.oneWayPlatform = oneWayPlatforms.contains(&src);
+            dst.hasThruster = false;
+            dst.thrusterForce = viewState.selectedThrusterForce;
+            for (const PhysicsWorld::BodyThruster& t : thrusters)
+            {
+                if (t.body == &src && t.enabled)
+                {
+                    dst.hasThruster = true;
+                    dst.thrusterForce = t.thrustForce;
+                    break;
+                }
+            }
+        };
+
+        auto spawnRigidFromClipboard = [&](const ClipboardData& src, const Vector2& spawnPos) -> RigidBody*
+        {
+            if (bodies.size() >= bodies.capacity())
+            {
+                return nullptr;
+            }
+            const float spawnMass = (src.bodyType == BodyType::Dynamic) ? std::max(0.1f, src.mass) : 0.0f;
+            switch (src.colliderType)
+            {
+            case ColliderType::AABB: bodies.emplace_back(spawnMass, spawnPos, src.aabb, src.restitution); break;
+            case ColliderType::OBB: bodies.emplace_back(spawnMass, spawnPos, src.obb, src.rotation, src.restitution); break;
+            case ColliderType::Polygon: bodies.emplace_back(spawnMass, spawnPos, src.poly, src.rotation, src.restitution); break;
+            case ColliderType::Capsule: bodies.emplace_back(spawnMass, spawnPos, src.capsule, src.rotation, src.restitution); break;
+            case ColliderType::Compound: bodies.emplace_back(spawnMass, spawnPos, src.compound, src.rotation, src.restitution); break;
+            case ColliderType::Chain: bodies.emplace_back(spawnMass, spawnPos, src.chain, src.rotation, src.restitution); break;
+            case ColliderType::Circle:
+            default: bodies.emplace_back(spawnMass, spawnPos, src.circleRadius, src.restitution); break;
+            }
+            RigidBody& copy = bodies.back();
+            copy.getMaterial().setDynamicFriction(0.0f);
+            copy.getMaterial().setStaticFriction(src.staticFriction);
+            copy.getMaterial().setDynamicFriction(src.dynamicFriction);
+            copy.getMaterial().setRollingResistance(src.rollingResistance);
+            copy.setLinearDamping(src.linearDamping);
+            copy.setAngularDamping(src.angularDamping);
+            copy.setBullet(src.isBullet);
+            copy.setSensor(src.isSensor);
+            copy.setCollisionFilter(src.filter);
+            if (src.bodyType == BodyType::Kinematic)
+            {
+                copy.setBodyType(BodyType::Kinematic);
+            }
+            world.addBody(&copy);
+            rigidScaleFactors[&copy] = src.scaleFactor;
+            if (std::fabs(src.conveyorSpeed) > 1e-4f)
+            {
+                conveyorSpeeds[&copy] = src.conveyorSpeed;
+            }
+            if (src.oneWayPlatform)
+            {
+                oneWayPlatforms.insert(&copy);
+            }
+            if (src.hasThruster && !copy.isStatic() && thrusters.size() < thrusters.capacity())
+            {
+                const float localOffsetY = (copy.getColliderType() == ColliderType::Circle)
+                    ? copy.getCollider().getRadius()
+                    : 0.45f;
+                thrusters.push_back(PhysicsWorld::BodyThruster{
+                    &copy,
+                    Vector2(0.0f, localOffsetY),
+                    Vector2(0.0f, -1.0f),
+                    src.thrusterForce,
+                    true
+                });
+                world.addThruster(&thrusters.back());
+            }
+            return &copy;
+        };
+
+        auto copySelectionToClipboard = [&]() -> bool
+        {
+            if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
+            {
+                captureRigidToClipboard(*selectedBody, clipboard);
+                clipboardPasteCount = 0;
+                setToast("Copied RigidBody (Ctrl+V to paste)");
+                return true;
+            }
+            if (selectedSoftBody != nullptr && !removedSoftBodies.contains(selectedSoftBody))
+            {
+                clipboard.kind = ClipboardData::Kind::Soft;
+                clipboard.softBody = *selectedSoftBody;
+                clipboard.softAngleDeg = softBodyAnglesDeg.contains(selectedSoftBody) ? softBodyAnglesDeg[selectedSoftBody] : 0.0f;
+                clipboard.softScale = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
+                clipboard.softCenter = selectedSoftBody->getCenterOfMass();
+                clipboardPasteCount = 0;
+                setToast("Copied SoftBody (Ctrl+V to paste)");
+                return true;
+            }
+            setToast("Nothing selected to copy");
+            return false;
+        };
+
+        auto pasteClipboardAt = [&](const Vector2& cursorWorld, bool cursorOverCanvas)
+        {
+            if (clipboard.kind == ClipboardData::Kind::None)
+            {
+                setToast("Clipboard is empty");
+                return;
+            }
+            ++clipboardPasteCount;
+            const Vector2 stepOffset(0.75f * static_cast<float>(clipboardPasteCount), -0.75f * static_cast<float>(clipboardPasteCount));
+
+            if (clipboard.kind == ClipboardData::Kind::Rigid)
+            {
+                recordUndoSnapshot();
+                const Vector2 pos = cursorOverCanvas ? cursorWorld : (clipboard.originalPos + stepOffset);
+                if (RigidBody* pasted = spawnRigidFromClipboard(clipboard, pos))
+                {
+                    selectedSoftBody = nullptr;
+                    selectedBody = pasted;
+                    setToast("Pasted RigidBody");
+                }
+            }
+            else if (clipboard.kind == ClipboardData::Kind::Soft && softBodies.size() < softBodies.capacity())
+            {
+                recordUndoSnapshot();
+                softBodies.push_back(clipboard.softBody);
+                SoftBody& copy = softBodies.back();
+                const Vector2 targetCenter = cursorOverCanvas ? cursorWorld : (clipboard.softCenter + stepOffset);
+                copy.translate(targetCenter - copy.getCenterOfMass());
+                world.addSoftBody(&copy);
+                softBodyAnglesDeg[&copy] = clipboard.softAngleDeg;
+                softBodyScales[&copy] = clipboard.softScale;
+                selectedBody = nullptr;
+                selectedSoftBody = &copy;
+                setToast("Pasted SoftBody");
+            }
+        };
+
+        auto duplicateSelection = [&]()
+        {
+            if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
+            {
+                recordUndoSnapshot();
+                ClipboardData temp;
+                captureRigidToClipboard(*selectedBody, temp);
+                if (RigidBody* dup = spawnRigidFromClipboard(temp, temp.originalPos + Vector2(0.75f, -0.75f)))
+                {
+                    selectedSoftBody = nullptr;
+                    selectedBody = dup;
+                    setToast("Duplicated RigidBody (Shift+D)");
+                }
+            }
+            else if (selectedSoftBody != nullptr && !removedSoftBodies.contains(selectedSoftBody) &&
+                     softBodies.size() < softBodies.capacity())
+            {
+                recordUndoSnapshot();
+                const float ang = softBodyAnglesDeg.contains(selectedSoftBody) ? softBodyAnglesDeg[selectedSoftBody] : 0.0f;
+                const float sc = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
+                softBodies.push_back(*selectedSoftBody);
+                SoftBody& copy = softBodies.back();
+                copy.translate(Vector2(0.85f, -0.85f));
+                world.addSoftBody(&copy);
+                softBodyAnglesDeg[&copy] = ang;
+                softBodyScales[&copy] = sc;
+                selectedBody = nullptr;
+                selectedSoftBody = &copy;
+                setToast("Duplicated SoftBody (Shift+D)");
             }
         };
 
@@ -2127,6 +2443,7 @@ int main()
                         int mx = 0;
                         int my = 0;
                         SDL_GetMouseState(&mx, &my);
+                        recordUndoSnapshot();
                         fireProjectileToward(
                             world,
                             bodies,
@@ -2138,10 +2455,72 @@ int main()
                         viewState.drawBroadPhaseAABBs = !viewState.drawBroadPhaseAABBs;
                         break;
                     case SDLK_v:
-                        viewState.drawVelocityVectors = !viewState.drawVelocityVectors;
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            int mx = 0;
+                            int my = 0;
+                            SDL_GetMouseState(&mx, &my);
+                            pasteClipboardAt(renderer.screenToWorld(mx, my), !editorUI.isPointerOverUI(mx, my));
+                        }
+                        else
+                        {
+                            viewState.drawVelocityVectors = !viewState.drawVelocityVectors;
+                        }
                         break;
                     case SDLK_c:
-                        viewState.drawCenterMarkers = !viewState.drawCenterMarkers;
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            copySelectionToClipboard();
+                        }
+                        else
+                        {
+                            viewState.drawCenterMarkers = !viewState.drawCenterMarkers;
+                        }
+                        break;
+                    case SDLK_d:
+                        if ((event.key.keysym.mod & KMOD_SHIFT) != 0)
+                        {
+                            duplicateSelection();
+                        }
+                        break;
+                    case SDLK_z:
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            if ((event.key.keysym.mod & KMOD_SHIFT) != 0)
+                            {
+                                performRedo();
+                            }
+                            else
+                            {
+                                performUndo();
+                            }
+                        }
+                        break;
+                    case SDLK_y:
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            performRedo();
+                        }
+                        break;
+                    case SDLK_x:
+                        if (selectedBody != nullptr || selectedSoftBody != nullptr)
+                        {
+                            if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                            {
+                                copySelectionToClipboard();
+                            }
+                            recordUndoSnapshot();
+                            if (selectedBody != nullptr)
+                            {
+                                deleteBody(selectedBody);
+                                setToast((event.key.keysym.mod & KMOD_CTRL) != 0 ? "Cut body" : "Deleted body (X)");
+                            }
+                            else
+                            {
+                                deleteSoftBody(selectedSoftBody);
+                                setToast((event.key.keysym.mod & KMOD_CTRL) != 0 ? "Cut soft body" : "Deleted soft body (X)");
+                            }
+                        }
                         break;
                     case SDLK_s:
                         if ((event.key.keysym.mod & KMOD_CTRL) != 0)
@@ -2193,10 +2572,12 @@ int main()
                                               (event.key.keysym.sym == SDLK_q ? -1.0f : 1.0f);
                         if (selectedBody != nullptr)
                         {
+                            recordUndoSnapshot();
                             applyRigidRotation(*selectedBody, selectedBody->getRotation() + stepDeg * kDegToRad);
                         }
                         else if (selectedSoftBody != nullptr)
                         {
+                            recordUndoSnapshot();
                             selectedSoftBody->rotateAround(selectedSoftBody->getCenterOfMass(), stepDeg * kDegToRad);
                             softBodyAnglesDeg[selectedSoftBody] = wrapDegrees(
                                 (softBodyAnglesDeg.contains(selectedSoftBody) ? softBodyAnglesDeg[selectedSoftBody] : 0.0f) + stepDeg
@@ -2210,11 +2591,13 @@ int main()
                         const float factor = (event.key.keysym.sym == SDLK_LEFTBRACKET) ? 0.90f : 1.10f;
                         if (selectedBody != nullptr)
                         {
+                            recordUndoSnapshot();
                             const float cur = rigidScaleFactors.contains(selectedBody) ? rigidScaleFactors[selectedBody] : 1.0f;
                             applyRigidScaleFactor(*selectedBody, cur * factor);
                         }
                         else if (selectedSoftBody != nullptr)
                         {
+                            recordUndoSnapshot();
                             const float cur = softBodyScales.contains(selectedSoftBody) ? softBodyScales[selectedSoftBody] : 1.0f;
                             const float next = std::clamp(cur * factor, 0.35f, 2.50f);
                             const float ratio = next / std::max(0.05f, cur);
@@ -2227,11 +2610,15 @@ int main()
                     case SDLK_BACKSPACE:
                         if (selectedBody != nullptr)
                         {
+                            recordUndoSnapshot();
                             deleteBody(selectedBody);
+                            setToast("Deleted body");
                         }
                         else if (selectedSoftBody != nullptr)
                         {
+                            recordUndoSnapshot();
                             deleteSoftBody(selectedSoftBody);
+                            setToast("Deleted soft body");
                         }
                         break;
                     case SDLK_ESCAPE:
@@ -2296,6 +2683,7 @@ int main()
                         }
                         if (event.button.button == SDL_BUTTON_LEFT)
                         {
+                            recordUndoSnapshot();
                             const float sc = std::clamp(viewState.spawn.scale, 0.5f, 1.8f);
                             switch (viewState.pendingPrefab)
                             {
@@ -2441,6 +2829,7 @@ int main()
 
                     if (event.button.button == SDL_BUTTON_RIGHT)
                     {
+                        recordUndoSnapshot();
                         selectRigid(spawnConfiguredBody(
                             world,
                             bodies,
@@ -2452,6 +2841,8 @@ int main()
                     {
                         // 1) Check interactive on-canvas Transform Gizmo handles & dedicated Move/Rotate/Scale tools
                         bool handledGizmoClick = false;
+                        const GizmoDragMode prevGizmoMode = gizmoDragMode;
+                        std::string preClickSnapshot;
                         const float knobHitRadius = 0.28f / std::max(0.4f, viewState.cameraZoom);
                         const float knobHitSq = knobHitRadius * knobHitRadius;
                         const bool isTransformTool =
@@ -2463,6 +2854,7 @@ int main()
 
                         if (isTransformTool)
                         {
+                            preClickSnapshot = SceneSerializer::serializeToJson(world, buildSurfaceTags());
                             if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
                             {
                                 Vector2 rotH, resH;
@@ -2728,6 +3120,7 @@ int main()
                                 }
                                 else
                                 {
+                                    recordUndoSnapshot();
                                     selectRigid(spawnConfiguredBody(
                                         world,
                                         bodies,
@@ -2739,6 +3132,7 @@ int main()
                         }
                         else if (!handledGizmoClick && viewState.activeTool == WorkbenchTool::Spawn)
                         {
+                            recordUndoSnapshot();
                             selectRigid(spawnConfiguredBody(
                                 world,
                                 bodies,
@@ -2786,6 +3180,7 @@ int main()
                                     hitBody->getInverseMass() > 0.0f &&
                                     revoluteJoints.size() < revoluteJoints.capacity())
                                 {
+                                    recordUndoSnapshot();
                                     revoluteJoints.emplace_back(
                                         &studioGroundAnchor,
                                         hitBody,
@@ -2817,6 +3212,7 @@ int main()
                                 RigidBody* bodyB = (hitBody != nullptr) ? hitBody : &studioGroundAnchor;
                                 if (bodyB != pendingJointBodyA)
                                 {
+                                    recordUndoSnapshot();
                                     const Vector2 midAnchor = (pendingJointAnchorA + worldPos) * 0.5f;
                                     switch (jcfg.type)
                                     {
@@ -2959,6 +3355,11 @@ int main()
                                 selectedBody = nullptr;
                                 selectedSoftBody = nullptr;
                             }
+                        }
+
+                        if (prevGizmoMode == GizmoDragMode::None && gizmoDragMode != GizmoDragMode::None)
+                        {
+                            pendingGizmoUndoJson = preClickSnapshot;
                         }
                     }
                 }
@@ -3131,6 +3532,15 @@ int main()
                 else if (event.type == SDL_MOUSEBUTTONUP &&
                          event.button.button == SDL_BUTTON_LEFT)
                 {
+                    if (gizmoDragMode != GizmoDragMode::None && !pendingGizmoUndoJson.empty())
+                    {
+                        const std::string afterJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
+                        if (afterJson != pendingGizmoUndoJson)
+                        {
+                            pushUndoSnapshotString(pendingGizmoUndoJson);
+                        }
+                        pendingGizmoUndoJson.clear();
+                    }
                     gizmoDragMode = GizmoDragMode::None;
                     gizmoMoveAxisLock = 0;
                     gizmoScaleProportional = false;
@@ -3139,6 +3549,7 @@ int main()
                     if (isAimingLaunch)
                     {
                         isAimingLaunch = false;
+                        recordUndoSnapshot();
                         Vector2 launchVel =
                             (launchOriginWorld - launchCurrentWorld) * kLaunchVelocityScale;
                         const float speed = launchVel.magnitude();
@@ -3756,6 +4167,25 @@ int main()
             }
             viewState.activeWorkspaceTabIndex = activeTabIndex;
             viewState.currentScenePath = workspaceTabs[static_cast<std::size_t>(activeTabIndex)].filePath;
+            viewState.canUndo = !workspaceTabs[static_cast<std::size_t>(activeTabIndex)].undoStack.empty();
+            viewState.canRedo = !workspaceTabs[static_cast<std::size_t>(activeTabIndex)].redoStack.empty();
+            viewState.hasClipboard = (clipboard.kind != ClipboardData::Kind::None);
+
+            const bool sliderActiveNow = editorUI.isSliderActive();
+            if (!wasSliderDragging && sliderActiveNow)
+            {
+                pendingSliderUndoJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
+            }
+            else if (wasSliderDragging && !sliderActiveNow && !pendingSliderUndoJson.empty())
+            {
+                const std::string afterSliderJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
+                if (afterSliderJson != pendingSliderUndoJson)
+                {
+                    pushUndoSnapshotString(pendingSliderUndoJson);
+                }
+                pendingSliderUndoJson.clear();
+            }
+            wasSliderDragging = sliderActiveNow;
 
             const EditorActions actions = editorUI.render(
                 renderer.getSDLRenderer(),
@@ -3789,6 +4219,7 @@ int main()
             if (actions.requestedSceneIndex >= 0 &&
                 actions.requestedSceneIndex < static_cast<int>(ScenePreset::Count))
             {
+                recordUndoSnapshot();
                 workspaceTabs[static_cast<std::size_t>(activeTabIndex)].filePath.clear();
                 loadPreset(static_cast<ScenePreset>(actions.requestedSceneIndex));
             }
@@ -3803,6 +4234,25 @@ int main()
             if (actions.closeWorkspaceTab >= 0)
             {
                 closeWorkspaceTabAt(actions.closeWorkspaceTab);
+            }
+            if (actions.undo)
+            {
+                performUndo();
+            }
+            if (actions.redo)
+            {
+                performRedo();
+            }
+            if (actions.copySelected)
+            {
+                copySelectionToClipboard();
+            }
+            if (actions.pasteClipboard)
+            {
+                int mx = 0;
+                int my = 0;
+                SDL_GetMouseState(&mx, &my);
+                pasteClipboardAt(renderer.screenToWorld(mx, my), !editorUI.isPointerOverUI(mx, my));
             }
             if (actions.togglePause)
             {
@@ -3821,10 +4271,12 @@ int main()
             }
             if (actions.resetScene)
             {
+                recordUndoSnapshot();
                 loadPreset(static_cast<ScenePreset>(viewState.activeSceneIndex));
             }
             if (actions.clearScene)
             {
+                recordUndoSnapshot();
                 loadPreset(ScenePreset::EmptySandbox);
             }
             if (actions.gravityChanged)
@@ -3852,6 +4304,7 @@ int main()
             }
             if (actions.spawnSoftRing && softBodies.size() < softBodies.capacity())
             {
+                recordUndoSnapshot();
                 softBodies.push_back(SoftBody::makeSquishyRing(
                     Vector2(10.0f, 4.5f),
                     0.85f * std::clamp(viewState.spawn.scale, 0.5f, 1.5f),
@@ -3867,6 +4320,7 @@ int main()
             }
             if (actions.spawnCloth && softBodies.size() < softBodies.capacity())
             {
+                recordUndoSnapshot();
                 softBodies.push_back(SoftBody::makeClothGrid(
                     Vector2(7.0f, 3.2f),
                     4,
@@ -3884,6 +4338,7 @@ int main()
             }
             if (actions.spawnRope && softBodies.size() < softBodies.capacity())
             {
+                recordUndoSnapshot();
                 softBodies.push_back(SoftBody::makeRope(
                     Vector2(5.2f, 2.2f),
                     Vector2(8.8f, 2.8f),
@@ -3897,6 +4352,7 @@ int main()
             }
             if (actions.spawnTower)
             {
+                recordUndoSnapshot();
                 SpawnConfig crateCfg = viewState.spawn;
                 crateCfg.shape = SpawnPresetShape::BoxOBB;
                 crateCfg.bodyType = BodyType::Dynamic;
@@ -3912,6 +4368,7 @@ int main()
             }
             if (actions.spawnTerrainBowl && bodies.size() < bodies.capacity())
             {
+                recordUndoSnapshot();
                 // Half-pipe bowl centered at (10, 5.8) so rotation & scaling pivot around its center
                 const ChainCollider bowl = ChainCollider::makeArc(
                     Vector2(0.0f, 0.0f),
@@ -3929,6 +4386,7 @@ int main()
             }
             if (actions.spawnConveyorBelt && bodies.size() < bodies.capacity())
             {
+                recordUndoSnapshot();
                 bodies.emplace_back(0.0f, Vector2(9.5f, 9.2f), OBBCollider(3.4f, 0.25f), 0.0f, 0.1f);
                 applySafeFriction(bodies.back(), 0.9f);
                 world.addBody(&bodies.back());
@@ -3938,6 +4396,7 @@ int main()
             }
             if (actions.spawnOneWayPlatform && bodies.size() < bodies.capacity())
             {
+                recordUndoSnapshot();
                 bodies.emplace_back(0.0f, Vector2(10.0f, 7.2f), OBBCollider(2.6f, 0.2f), 0.0f, 0.15f);
                 applySafeFriction(bodies.back(), 0.6f);
                 world.addBody(&bodies.back());
@@ -3965,6 +4424,10 @@ int main()
                  actions.selectedPolySidesChanged) &&
                 selectedBody != nullptr)
             {
+                if (actions.requestedSelectedShape >= 0)
+                {
+                    recordUndoSnapshot();
+                }
                 const float sz = std::clamp(viewState.selectedSize, 0.15f, 4.0f);
                 const float w = std::clamp(viewState.selectedWidth, 0.20f, 14.0f);
                 const float h = std::clamp(viewState.selectedHeight, 0.15f, 8.0f);
@@ -4094,9 +4557,9 @@ int main()
                 selectedBody->setVelocity(selectedBody->getVelocity() + Vector2(0.0f, -10.0f));
                 selectedBody->setAwake(true);
             }
-            if (actions.duplicateSelectedBody && selectedBody != nullptr)
+            if (actions.duplicateSelectedBody && (selectedBody != nullptr || selectedSoftBody != nullptr))
             {
-                selectedBody = duplicateBodyCopy(world, bodies, *selectedBody);
+                duplicateSelection();
             }
             if (actions.selectLatestBody)
             {
@@ -4120,6 +4583,7 @@ int main()
             }
             if (actions.spawnWaterPool && fluidVolumes.size() < fluidVolumes.capacity())
             {
+                recordUndoSnapshot();
                 fluidVolumes.push_back(PhysicsWorld::FluidVolume{
                     WorldAABB{ Vector2(1.0f, 8.2f), Vector2(19.0f, 12.0f) },
                     2.4f,
@@ -4133,6 +4597,7 @@ int main()
             }
             if (actions.spawnWindTunnel && fluidVolumes.size() < fluidVolumes.capacity())
             {
+                recordUndoSnapshot();
                 fluidVolumes.push_back(PhysicsWorld::FluidVolume{
                     WorldAABB{ Vector2(2.0f, 2.0f), Vector2(12.5f, 4.8f) },
                     0.0f,
@@ -4146,6 +4611,7 @@ int main()
             }
             if (actions.clearFluids)
             {
+                recordUndoSnapshot();
                 world.clearFluidVolumes();
                 fluidVolumes.clear();
             }
@@ -4153,6 +4619,7 @@ int main()
                 selectedBody != nullptr &&
                 !selectedBody->isStatic())
             {
+                recordUndoSnapshot();
                 PhysicsWorld::BodyThruster* existing = findSelectedThruster(selectedBody);
                 if (existing != nullptr)
                 {
@@ -4180,13 +4647,17 @@ int main()
                     selectedBody->setAwake(true);
                 }
             }
-            if (actions.deleteSelectedBody)
+            if (actions.deleteSelectedBody && selectedBody != nullptr)
             {
+                recordUndoSnapshot();
                 deleteBody(selectedBody);
+                setToast("Deleted body");
             }
-            if (actions.deleteSelectedSoftBody)
+            if (actions.deleteSelectedSoftBody && selectedSoftBody != nullptr)
             {
+                recordUndoSnapshot();
                 deleteSoftBody(selectedSoftBody);
+                setToast("Deleted soft body");
             }
             if (actions.toggleRecord)
             {

@@ -172,6 +172,9 @@ struct EditorViewState
     float softScale = 1.0f;
     float softPressure = 1.0f;
     bool hasSnapshot = false;
+    bool canUndo = false;
+    bool canRedo = false;
+    bool hasClipboard = false;
 
     bool isRecordingReplay = false;
     bool isReplaying = false;
@@ -227,6 +230,10 @@ struct EditorActions
     int switchWorkspaceTab = -1;
     bool newBlankWorkspaceTab = false;
     int closeWorkspaceTab = -1;
+    bool undo = false;
+    bool redo = false;
+    bool copySelected = false;
+    bool pasteClipboard = false;
     bool spawnConveyorBelt = false;
     bool spawnOneWayPlatform = false;
     bool toggleSelectedOneWay = false;
@@ -489,6 +496,7 @@ public:
 
     bool isPointerOverUI(int x, int y) const;
     bool isPointerCaptured() const;
+    bool isSliderActive() const { return activeSliderId != 0; }
 
     EditorActions render(
         SDL_Renderer* sdl,
