@@ -110,6 +110,14 @@ public:
         const PhysicsWorld::FluidVolume& volume,
         float animTimeSeconds = 0.0f
     ) const;
+    void drawFluidVolumeSelection(
+        const PhysicsWorld::FluidVolume& volume
+    ) const;
+    void drawTerrainSketchPreview(
+        const std::vector<Vector2>& points,
+        const Vector2* cursorWorld = nullptr,
+        bool closedLoop = false
+    ) const;
     void drawThruster(
         const PhysicsWorld::BodyThruster& thruster,
         float animTimeSeconds = 0.0f

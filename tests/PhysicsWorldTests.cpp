@@ -3158,6 +3158,89 @@ int main()
         assert(nearlyEqual(restoredAero.getBodies()[1]->getAeroMagnusCoefficient(), 0.8f));
     }
 
+    // Test 70: Interactive FluidVolume resizing, sketched ChainCollider terrain rolling,
+    // and CollisionFilter category/mask/groupIndex filtering
+    {
+        PhysicsWorld labWorld;
+        labWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        // 1) Sketched multi-segment two-sided ChainCollider terrain ramp
+        const std::vector<Vector2> rampVerts = {
+            Vector2(-4.0f, -1.5f),
+            Vector2(-1.5f, -0.5f),
+            Vector2(1.5f, 0.2f),
+            Vector2(4.0f, 0.2f)
+        };
+        ChainCollider terrainChain(rampVerts, false, false, 0.04f);
+        RigidBody terrainBody(0.0f, Vector2(5.0f, 6.0f), terrainChain, 0.0f, 0.2f);
+        labWorld.addBody(&terrainBody);
+
+        RigidBody marble(1.0f, Vector2(1.5f, 4.0f), 0.35f, 0.2f);
+        labWorld.addBody(&marble);
+
+        for (int s = 0; s < 120; ++s)
+        {
+            labWorld.update(1.0f / 60.0f);
+        }
+        // Marble lands on left ramp (around y ~ 4.5..6.2) and rolls rightward past x = 2.5
+        assert(marble.getPosition().x > 2.5f);
+        assert(marble.getPosition().y < 6.5f);
+
+        // 2) CollisionFilter layers: Category 0x0002 (Layer 2) vs Mask 0x0001 ignores Layer 1 floor/bodies,
+        // and negative groupIndex ignores same negative group even if masks match
+        RigidBody ghostFloor(0.0f, Vector2(20.0f, 8.0f), OBBCollider(3.0f, 0.3f), 0.0f, 0.2f);
+        ghostFloor.setCategoryBits(0x0002U); // Layer 2
+        ghostFloor.setMaskBits(0x0002U);     // Only collides with Layer 2
+        labWorld.addBody(&ghostFloor);
+
+        RigidBody layer1Drop(1.0f, Vector2(20.0f, 6.5f), 0.35f, 0.2f);
+        layer1Drop.setCategoryBits(0x0001U); // Layer 1 -> passes cleanly through Layer 2 floor
+        layer1Drop.setMaskBits(0xFFFFU);
+        labWorld.addBody(&layer1Drop);
+
+        RigidBody groupNegA(1.0f, Vector2(28.0f, 6.0f), 0.4f, 0.2f);
+        groupNegA.setGroupIndex(-1);
+        labWorld.addBody(&groupNegA);
+
+        RigidBody groupNegB(1.0f, Vector2(28.0f, 6.4f), 0.4f, 0.2f); // overlapping initially
+        groupNegB.setGroupIndex(-1);
+        labWorld.addBody(&groupNegB);
+
+        for (int s = 0; s < 60; ++s)
+        {
+            labWorld.update(1.0f / 60.0f);
+        }
+        assert(layer1Drop.getPosition().y > 8.6f); // fell straight through ghostFloor at y=8
+        assert(std::fabs(groupNegA.getPosition().y - groupNegB.getPosition().y) < 0.6f);
+
+        // 3) Interactive FluidVolume mutation (bounds resize/move flips buoyancy)
+        PhysicsWorld::FluidVolume tank{
+            WorldAABB{ Vector2(40.0f, 4.0f), Vector2(44.0f, 9.0f) },
+            3.5f,
+            2.0f,
+            1.5f,
+            Vector2(0.0f, 0.0f),
+            true
+        };
+        labWorld.addFluidVolume(&tank);
+        RigidBody floater(1.0f, Vector2(42.0f, 7.0f), 0.4f, 0.2f);
+        labWorld.addBody(&floater);
+
+        for (int s = 0; s < 45; ++s)
+        {
+            labWorld.update(1.0f / 60.0f);
+        }
+        assert(floater.getVelocity().y < -0.5f); // buoyed upward inside fluid tank
+
+        // Move tank completely away -> floater now falls under gravity
+        tank.bounds = WorldAABB{ Vector2(50.0f, 4.0f), Vector2(54.0f, 9.0f) };
+        for (int s = 0; s < 60; ++s)
+        {
+            labWorld.update(1.0f / 60.0f);
+        }
+        assert(floater.getVelocity().y > 0.5f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

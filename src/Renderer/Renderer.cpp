@@ -1282,6 +1282,69 @@ void Renderer::drawFluidVolume(
     }
 }
 
+void Renderer::drawFluidVolumeSelection(
+    const PhysicsWorld::FluidVolume& volume
+) const
+{
+    const Vector2 tl = volume.bounds.min;
+    const Vector2 br = volume.bounds.max;
+    const Vector2 tr(br.x, tl.y);
+    const Vector2 bl(tl.x, br.y);
+    const Vector2 mid = (tl + br) * 0.5f;
+
+    const SDL_Color hiCol{ 115, 240, 255, 245 };
+    drawLineWorld(tl, tr, hiCol);
+    drawLineWorld(tr, br, hiCol);
+    drawLineWorld(br, bl, hiCol);
+    drawLineWorld(bl, tl, hiCol);
+
+    const std::array<Vector2, 4> corners{ tl, tr, br, bl };
+    for (const Vector2& c : corners)
+    {
+        drawFilledCircle(c, 0.12f, SDL_Color{ 18, 26, 36, 245 });
+        drawFilledCircle(c, 0.085f, hiCol);
+    }
+
+    drawFilledCircle(mid, 0.11f, SDL_Color{ 18, 26, 36, 245 });
+    drawFilledCircle(mid, 0.075f, SDL_Color{ 255, 210, 90, 255 });
+}
+
+void Renderer::drawTerrainSketchPreview(
+    const std::vector<Vector2>& points,
+    const Vector2* cursorWorld,
+    bool closedLoop
+) const
+{
+    if (points.empty())
+    {
+        return;
+    }
+
+    const SDL_Color lineCol{ 72, 235, 190, 235 };
+    const SDL_Color previewCol{ 125, 245, 215, 145 };
+    for (std::size_t i = 0; i + 1 < points.size(); ++i)
+    {
+        drawLineWorld(points[i], points[i + 1], lineCol);
+    }
+    if (cursorWorld != nullptr)
+    {
+        drawLineWorld(points.back(), *cursorWorld, previewCol);
+        if (closedLoop && points.size() >= 2)
+        {
+            drawLineWorld(*cursorWorld, points.front(), SDL_Color{ 125, 245, 215, 90 });
+        }
+    }
+    else if (closedLoop && points.size() >= 3)
+    {
+        drawLineWorld(points.back(), points.front(), lineCol);
+    }
+
+    for (std::size_t i = 0; i < points.size(); ++i)
+    {
+        drawFilledCircle(points[i], (i == 0) ? 0.085f : 0.06f, (i == 0) ? SDL_Color{ 255, 210, 95, 255 } : lineCol);
+    }
+}
+
 void Renderer::drawThruster(
     const PhysicsWorld::BodyThruster& thruster,
     float animTimeSeconds

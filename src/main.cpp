@@ -1552,7 +1552,10 @@ int main()
         std::unique_ptr<DistanceJoint> dragJoint;
         RigidBody* selectedBody = nullptr;
         SoftBody* selectedSoftBody = nullptr;
+        PhysicsWorld::FluidVolume* selectedFluidVolume = nullptr;
         std::unordered_set<const SoftBody*> removedSoftBodies;
+        std::vector<Vector2> terrainSketchPoints;
+        bool isSketchingFreehand = false;
 
         enum class GizmoDragMode
         {
@@ -1564,11 +1567,15 @@ int main()
             RotateSoft,
             ResizeSoft,
             MoveKinematicWaypoint,
-            MoveKinematicOrbitCenter
+            MoveKinematicOrbitCenter,
+            MoveFluid,
+            ResizeFluidCorner
         };
         GizmoDragMode gizmoDragMode = GizmoDragMode::None;
         PhysicsWorld::KinematicDriver* draggedKinematicDriver = nullptr;
         int draggedKinematicWaypointIndex = -1;
+        int draggedFluidCorner = -1; // 0=TL, 1=TR, 2=BR, 3=BL
+        WorldAABB fluidDragStartBounds;
         int gizmoMoveAxisLock = 0; // 0 = Free XY, 1 = X only, 2 = Y only
         bool gizmoScaleProportional = false;
         Vector2 gizmoDragStartWorld(0.0f, 0.0f);
@@ -1600,6 +1607,7 @@ int main()
             if (b != nullptr)
             {
                 selectedSoftBody = nullptr;
+                selectedFluidVolume = nullptr;
             }
         };
 
@@ -1609,7 +1617,34 @@ int main()
             if (sb != nullptr)
             {
                 selectedBody = nullptr;
+                selectedFluidVolume = nullptr;
             }
+        };
+
+        auto selectFluid = [&](PhysicsWorld::FluidVolume* fv)
+        {
+            selectedFluidVolume = fv;
+            if (fv != nullptr)
+            {
+                selectedBody = nullptr;
+                selectedSoftBody = nullptr;
+            }
+        };
+
+        auto findFluidVolumeAtPoint = [&](const Vector2& worldPt) -> PhysicsWorld::FluidVolume*
+        {
+            const auto& vols = world.getFluidVolumes();
+            for (auto it = vols.rbegin(); it != vols.rend(); ++it)
+            {
+                PhysicsWorld::FluidVolume* fv = *it;
+                if (fv != nullptr &&
+                    worldPt.x >= fv->bounds.min.x && worldPt.x <= fv->bounds.max.x &&
+                    worldPt.y >= fv->bounds.min.y && worldPt.y <= fv->bounds.max.y)
+                {
+                    return fv;
+                }
+            }
+            return nullptr;
         };
 
         auto applyRigidRotation = [&](RigidBody& body, float newAngleRad)
@@ -1978,6 +2013,9 @@ int main()
             pendingJointBodyA = nullptr;
             selectedBody = nullptr;
             selectedSoftBody = nullptr;
+            selectedFluidVolume = nullptr;
+            terrainSketchPoints.clear();
+            isSketchingFreehand = false;
             gizmoDragMode = GizmoDragMode::None;
             removedBodies.clear();
             removedSoftBodies.clear();
@@ -2080,6 +2118,9 @@ int main()
             pendingJointBodyA = nullptr;
             selectedBody = nullptr;
             selectedSoftBody = nullptr;
+            selectedFluidVolume = nullptr;
+            terrainSketchPoints.clear();
+            isSketchingFreehand = false;
             gizmoDragMode = GizmoDragMode::None;
             removedBodies.clear();
             removedSoftBodies.clear();
@@ -2641,6 +2682,46 @@ int main()
             }
         };
 
+        auto commitTerrainSketchPolyline = [&]() -> bool
+        {
+            if (terrainSketchPoints.size() < 2 || bodies.size() >= bodies.capacity())
+            {
+                terrainSketchPoints.clear();
+                isSketchingFreehand = false;
+                return false;
+            }
+
+            Vector2 center(0.0f, 0.0f);
+            for (const Vector2& pt : terrainSketchPoints)
+            {
+                center += pt;
+            }
+            center = center * (1.0f / static_cast<float>(terrainSketchPoints.size()));
+
+            std::vector<Vector2> localVerts;
+            localVerts.reserve(terrainSketchPoints.size());
+            for (const Vector2& pt : terrainSketchPoints)
+            {
+                localVerts.push_back(pt - center);
+            }
+
+            recordUndoSnapshot();
+            ChainCollider chain(
+                localVerts,
+                viewState.sketchClosedLoop,
+                viewState.sketchOneSided,
+                viewState.sketchEdgeRadius
+            );
+            bodies.emplace_back(0.0f, center, chain, 0.0f, 0.25f);
+            applySafeFriction(bodies.back(), 0.55f);
+            world.addBody(&bodies.back());
+            selectRigid(&bodies.back());
+            terrainSketchPoints.clear();
+            isSketchingFreehand = false;
+            setToast("Created Terrain Chain (" + std::to_string(localVerts.size()) + " pts)");
+            return true;
+        };
+
         loadPreset(ScenePreset::EmptySandbox);
         printControls();
 
@@ -2772,6 +2853,10 @@ int main()
                     case SDLK_w:
                         viewState.activeTool = WorkbenchTool::Drag;
                         setToast("Select / Drag Tool (W)");
+                        break;
+                    case SDLK_p:
+                        viewState.activeTool = WorkbenchTool::SketchTerrain;
+                        setToast("Terrain Sketch Tool (P)");
                         break;
                     case SDLK_g:
                         if ((event.key.keysym.mod & KMOD_ALT) != 0)
@@ -2992,9 +3077,19 @@ int main()
                             setToast("Deleted soft body");
                         }
                         break;
+                    case SDLK_RETURN:
+                    case SDLK_KP_ENTER:
+                        if (viewState.activeTool == WorkbenchTool::SketchTerrain &&
+                            terrainSketchPoints.size() >= 2)
+                        {
+                            commitTerrainSketchPolyline();
+                        }
+                        break;
                     case SDLK_ESCAPE:
                         pendingJointBodyA = nullptr;
                         viewState.pendingPrefab = PrefabPlacementType::None;
+                        terrainSketchPoints.clear();
+                        isSketchingFreehand = false;
                         isAimingLaunch = false;
                         isMeasuringRay = false;
                         break;
@@ -3240,6 +3335,12 @@ int main()
 
                     if (event.button.button == SDL_BUTTON_RIGHT)
                     {
+                        if (viewState.activeTool == WorkbenchTool::SketchTerrain &&
+                            terrainSketchPoints.size() >= 2)
+                        {
+                            commitTerrainSketchPolyline();
+                            continue;
+                        }
                         recordUndoSnapshot();
                         selectRigid(spawnConfiguredBody(
                             world,
@@ -3250,6 +3351,17 @@ int main()
                     }
                     else if (event.button.button == SDL_BUTTON_LEFT)
                     {
+                        if (viewState.activeTool == WorkbenchTool::SketchTerrain)
+                        {
+                            const Vector2 snapped = snapWorldIfEnabled(worldPos);
+                            isSketchingFreehand = true;
+                            if (terrainSketchPoints.empty() ||
+                                (snapped - terrainSketchPoints.back()).squaredMagnitude() >= 0.04f)
+                            {
+                                terrainSketchPoints.push_back(snapped);
+                            }
+                            continue;
+                        }
                         // 1) Check interactive on-canvas Transform Gizmo handles & dedicated Move/Rotate/Scale tools
                         bool handledGizmoClick = false;
                         const GizmoDragMode prevGizmoMode = gizmoDragMode;
@@ -3300,6 +3412,41 @@ int main()
                                     gizmoDragMode = GizmoDragMode::MoveKinematicOrbitCenter;
                                     draggedKinematicDriver = selKD;
                                     handledGizmoClick = true;
+                                }
+                            }
+                            if (!handledGizmoClick && selectedFluidVolume != nullptr)
+                            {
+                                const auto& activeFVs = world.getFluidVolumes();
+                                if (std::find(activeFVs.begin(), activeFVs.end(), selectedFluidVolume) != activeFVs.end())
+                                {
+                                    const Vector2 fMin = selectedFluidVolume->bounds.min;
+                                    const Vector2 fMax = selectedFluidVolume->bounds.max;
+                                    const Vector2 fMid = (fMin + fMax) * 0.5f;
+                                    const std::array<Vector2, 4> corners{
+                                        fMin,
+                                        Vector2(fMax.x, fMin.y),
+                                        fMax,
+                                        Vector2(fMin.x, fMax.y)
+                                    };
+                                    for (int ci = 0; ci < 4; ++ci)
+                                    {
+                                        if ((worldPos - corners[static_cast<std::size_t>(ci)]).squaredMagnitude() <= knobHitSq)
+                                        {
+                                            gizmoDragMode = GizmoDragMode::ResizeFluidCorner;
+                                            draggedFluidCorner = ci;
+                                            fluidDragStartBounds = selectedFluidVolume->bounds;
+                                            gizmoDragStartWorld = worldPos;
+                                            handledGizmoClick = true;
+                                            break;
+                                        }
+                                    }
+                                    if (!handledGizmoClick && (worldPos - fMid).squaredMagnitude() <= knobHitSq)
+                                    {
+                                        gizmoDragMode = GizmoDragMode::MoveFluid;
+                                        fluidDragStartBounds = selectedFluidVolume->bounds;
+                                        gizmoDragStartWorld = worldPos;
+                                        handledGizmoClick = true;
+                                    }
                                 }
                             }
                             if (!handledGizmoClick && selectedBody != nullptr && !removedBodies.contains(selectedBody))
@@ -3518,10 +3665,21 @@ int main()
                                     gizmoStartScale = softBodyScales.contains(sbHit) ? softBodyScales[sbHit] : 1.0f;
                                 }
                             }
+                            else if (PhysicsWorld::FluidVolume* fvHit = findFluidVolumeAtPoint(worldPos))
+                            {
+                                selectFluid(fvHit);
+                                if (viewState.activeTool == WorkbenchTool::Move)
+                                {
+                                    gizmoDragMode = GizmoDragMode::MoveFluid;
+                                    fluidDragStartBounds = fvHit->bounds;
+                                    gizmoDragStartWorld = worldPos;
+                                }
+                            }
                             else
                             {
                                 selectedBody = nullptr;
                                 selectedSoftBody = nullptr;
+                                selectedFluidVolume = nullptr;
                             }
                             handledGizmoClick = true;
                         }
@@ -3798,10 +3956,18 @@ int main()
                                 gizmoDragMode = GizmoDragMode::MoveSoft;
                                 gizmoLastWorld = worldPos;
                             }
+                            else if (PhysicsWorld::FluidVolume* fvHit = findFluidVolumeAtPoint(worldPos))
+                            {
+                                selectFluid(fvHit);
+                                gizmoDragMode = GizmoDragMode::MoveFluid;
+                                fluidDragStartBounds = fvHit->bounds;
+                                gizmoDragStartWorld = worldPos;
+                            }
                             else
                             {
                                 selectedBody = nullptr;
                                 selectedSoftBody = nullptr;
+                                selectedFluidVolume = nullptr;
                             }
                         }
 
@@ -3828,10 +3994,58 @@ int main()
                         event.motion.x,
                         event.motion.y
                     );
+                    if (isSketchingFreehand && viewState.activeTool == WorkbenchTool::SketchTerrain)
+                    {
+                        const Vector2 snapped = snapWorldIfEnabled(worldPos);
+                        if (terrainSketchPoints.empty() ||
+                            (snapped - terrainSketchPoints.back()).squaredMagnitude() >= (0.45f * 0.45f))
+                        {
+                            terrainSketchPoints.push_back(snapped);
+                        }
+                    }
                     if (gizmoDragMode != GizmoDragMode::None)
                     {
                         const bool snapActive = viewState.snapToGrid || ((SDL_GetModState() & KMOD_SHIFT) != 0);
-                        if (gizmoDragMode == GizmoDragMode::MoveKinematicWaypoint &&
+                        if (gizmoDragMode == GizmoDragMode::MoveFluid && selectedFluidVolume != nullptr)
+                        {
+                            Vector2 delta = worldPos - gizmoDragStartWorld;
+                            if (snapActive)
+                            {
+                                delta.x = std::round(delta.x * 2.0f) * 0.5f;
+                                delta.y = std::round(delta.y * 2.0f) * 0.5f;
+                            }
+                            selectedFluidVolume->bounds.min = fluidDragStartBounds.min + delta;
+                            selectedFluidVolume->bounds.max = fluidDragStartBounds.max + delta;
+                        }
+                        else if (gizmoDragMode == GizmoDragMode::ResizeFluidCorner && selectedFluidVolume != nullptr)
+                        {
+                            Vector2 p = worldPos;
+                            if (snapActive)
+                            {
+                                p.x = std::round(p.x * 2.0f) * 0.5f;
+                                p.y = std::round(p.y * 2.0f) * 0.5f;
+                            }
+                            constexpr float kMinExtent = 0.45f;
+                            WorldAABB next = fluidDragStartBounds;
+                            if (draggedFluidCorner == 0 || draggedFluidCorner == 3)
+                            {
+                                next.min.x = std::min(p.x, fluidDragStartBounds.max.x - kMinExtent);
+                            }
+                            else
+                            {
+                                next.max.x = std::max(p.x, fluidDragStartBounds.min.x + kMinExtent);
+                            }
+                            if (draggedFluidCorner == 0 || draggedFluidCorner == 1)
+                            {
+                                next.min.y = std::min(p.y, fluidDragStartBounds.max.y - kMinExtent);
+                            }
+                            else
+                            {
+                                next.max.y = std::max(p.y, fluidDragStartBounds.min.y + kMinExtent);
+                            }
+                            selectedFluidVolume->bounds = next;
+                        }
+                        else if (gizmoDragMode == GizmoDragMode::MoveKinematicWaypoint &&
                             draggedKinematicDriver != nullptr &&
                             draggedKinematicWaypointIndex >= 0 &&
                             static_cast<std::size_t>(draggedKinematicWaypointIndex) < draggedKinematicDriver->waypoints.size())
@@ -4017,6 +4231,15 @@ int main()
                 else if (event.type == SDL_MOUSEBUTTONUP &&
                          event.button.button == SDL_BUTTON_LEFT)
                 {
+                    if (isSketchingFreehand)
+                    {
+                        isSketchingFreehand = false;
+                        if (viewState.activeTool == WorkbenchTool::SketchTerrain &&
+                            terrainSketchPoints.size() >= 4)
+                        {
+                            commitTerrainSketchPolyline();
+                        }
+                    }
                     if (gizmoDragMode != GizmoDragMode::None && !pendingGizmoUndoJson.empty())
                     {
                         const std::string afterJson = SceneSerializer::serializeToJson(world, buildSurfaceTags());
@@ -4029,6 +4252,7 @@ int main()
                     gizmoDragMode = GizmoDragMode::None;
                     draggedKinematicDriver = nullptr;
                     draggedKinematicWaypointIndex = -1;
+                    draggedFluidCorner = -1;
                     gizmoMoveAxisLock = 0;
                     gizmoScaleProportional = false;
                     releaseDrag();
@@ -4261,7 +4485,24 @@ int main()
                 if (fluid != nullptr)
                 {
                     renderer.drawFluidVolume(*fluid, totalAnimSeconds);
+                    if (fluid == selectedFluidVolume)
+                    {
+                        renderer.drawFluidVolumeSelection(*fluid);
+                    }
                 }
+            }
+            if (viewState.activeTool == WorkbenchTool::SketchTerrain && !terrainSketchPoints.empty())
+            {
+                int mx = 0;
+                int my = 0;
+                SDL_GetMouseState(&mx, &my);
+                Vector2 cursorWorld = renderer.screenToWorld(mx, my);
+                const bool hoverCanvas = !editorUI.isPointerOverUI(mx, my) && !isSketchingFreehand;
+                renderer.drawTerrainSketchPreview(
+                    terrainSketchPoints,
+                    hoverCanvas ? &cursorWorld : nullptr,
+                    viewState.sketchClosedLoop
+                );
             }
 
             std::size_t activeBodyCount = 0;
@@ -5030,7 +5271,7 @@ int main()
                             reinterpret_cast<std::uintptr_t>(fv),
                             std::string(fv->enableBuoyancy ? "Water Pool #" : "Wind Zone #") + std::to_string(fIdx++),
                             std::to_string(static_cast<int>(std::round(fv->density))) + "d",
-                            false,
+                            selectedFluidVolume == fv,
                             true,
                             false,
                             true
@@ -5050,6 +5291,7 @@ int main()
                 activeThruster,
                 activeKinematicDriver,
                 activeGravityWell,
+                selectedFluidVolume,
                 pendingJointBodyA != nullptr,
                 world.getLastStepStats(),
                 linearKE,
@@ -5451,6 +5693,8 @@ int main()
             {
                 selectedBody = nullptr;
                 selectedSoftBody = nullptr;
+                selectedFluidVolume = nullptr;
+                terrainSketchPoints.clear();
             }
             if (actions.quickSpawnShape >= 0 && actions.quickSpawnShape <= 5)
             {
@@ -5529,6 +5773,7 @@ int main()
                     true
                 });
                 world.addFluidVolume(&fluidVolumes.back());
+                selectFluid(&fluidVolumes.back());
                 world.wakeAllBodies();
             }
             if (actions.spawnWindTunnel && fluidVolumes.size() < fluidVolumes.capacity())
@@ -5543,6 +5788,7 @@ int main()
                     false
                 });
                 world.addFluidVolume(&fluidVolumes.back());
+                selectFluid(&fluidVolumes.back());
                 world.wakeAllBodies();
             }
             if (actions.clearFluids)
@@ -5550,6 +5796,30 @@ int main()
                 recordUndoSnapshot();
                 world.clearFluidVolumes();
                 fluidVolumes.clear();
+                selectedFluidVolume = nullptr;
+            }
+            if (actions.commitTerrainSketch)
+            {
+                commitTerrainSketchPolyline();
+            }
+            if (actions.clearTerrainSketch)
+            {
+                terrainSketchPoints.clear();
+                isSketchingFreehand = false;
+                setToast("Cleared terrain draft");
+            }
+            if (actions.applyCollisionFilter && selectedBody != nullptr)
+            {
+                recordUndoSnapshot();
+                selectedBody->setCollisionFilter(actions.newCollisionFilter);
+                selectedBody->setAwake(true);
+            }
+            if (actions.deleteSelectedFluidVolume && selectedFluidVolume != nullptr)
+            {
+                recordUndoSnapshot();
+                world.removeFluidVolume(selectedFluidVolume);
+                selectedFluidVolume = nullptr;
+                setToast("Deleted Fluid Zone");
             }
             if (actions.toggleSelectedThruster &&
                 selectedBody != nullptr &&
@@ -5825,6 +6095,18 @@ int main()
                         }
                     }
                 }
+                else if (actions.outlinerSelectKind == OutlinerItemKind::Fluid)
+                {
+                    for (PhysicsWorld::FluidVolume* fv : world.getFluidVolumes())
+                    {
+                        if (reinterpret_cast<std::uintptr_t>(fv) == actions.outlinerSelectHandle)
+                        {
+                            selectFluid(fv);
+                            viewState.activeTab = StudioTab::Inspect;
+                            break;
+                        }
+                    }
+                }
                 else if (actions.outlinerSelectKind == OutlinerItemKind::Joint)
                 {
                     auto selectJointEndpoint = [&](RigidBody* a, RigidBody* b)
@@ -5924,6 +6206,7 @@ int main()
                         {
                             recordUndoSnapshot();
                             world.removeFluidVolume(fv);
+                            if (selectedFluidVolume == fv) selectedFluidVolume = nullptr;
                             setToast("Removed Fluid Zone");
                             break;
                         }

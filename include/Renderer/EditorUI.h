@@ -58,7 +58,8 @@ enum class WorkbenchTool : int
     Inspect = 8,
     Move = 9,
     Rotate = 10,
-    Scale = 11
+    Scale = 11,
+    SketchTerrain = 12
 };
 
 enum class JointBuildType : int
@@ -181,6 +182,10 @@ struct EditorViewState
     bool highlightSleepingBodies = true;
     bool drawOrbitPredictions = true;
 
+    bool sketchOneSided = false;
+    bool sketchClosedLoop = false;
+    float sketchEdgeRadius = 0.04f;
+
     Vector2 gravity = Vector2(0.0f, 9.8f);
     float cameraZoom = 1.0f;
     Vector2 cameraCenterWorld = Vector2(10.0f, 6.0f);
@@ -255,6 +260,11 @@ struct EditorActions
     bool toggleSelectedGravityWell = false;
     bool toggleSelectedDecoupler = false;
     int selectedDecouplerStage = 2;
+    bool commitTerrainSketch = false;
+    bool clearTerrainSketch = false;
+    bool deleteSelectedFluidVolume = false;
+    bool applyCollisionFilter = false;
+    CollisionFilter newCollisionFilter;
     bool spawnWaterPool = false;
     bool spawnWindTunnel = false;
     bool clearFluids = false;
@@ -488,6 +498,7 @@ private:
         PhysicsWorld::BodyThruster* selectedThruster,
         PhysicsWorld::KinematicDriver* selectedKinematicDriver,
         PhysicsWorld::GravityWell* selectedGravityWell,
+        PhysicsWorld::FluidVolume* selectedFluidVolume,
         const PhysicsWorld::StepStats& stats,
         float linearKE,
         float angularKE,
@@ -605,6 +616,7 @@ public:
         PhysicsWorld::BodyThruster* selectedThruster,
         PhysicsWorld::KinematicDriver* selectedKinematicDriver,
         PhysicsWorld::GravityWell* selectedGravityWell,
+        PhysicsWorld::FluidVolume* selectedFluidVolume,
         bool hasPendingJointAnchor,
         const PhysicsWorld::StepStats& stats,
         float linearKE,

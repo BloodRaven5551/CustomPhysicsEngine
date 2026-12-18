@@ -128,6 +128,7 @@ namespace
         case WorkbenchTool::Repel: return "Repel Field";
         case WorkbenchTool::Measure: return "Measure / Ray";
         case WorkbenchTool::Inspect: return "Inspect";
+        case WorkbenchTool::SketchTerrain: return "Terrain Sketch (P)";
         default: return "Tool";
         }
     }
@@ -724,25 +725,53 @@ int EditorUI::renderCreateTab(
     {
         state.activeTool = WorkbenchTool::Measure;
     }
-    sy += 32;
+    sy += 30;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Sketch Terrain (Freehand / Polyline)", state.activeTool == WorkbenchTool::SketchTerrain, SDL_Color{ 24, 165, 148, 255 }, true))
+    {
+        state.activeTool = WorkbenchTool::SketchTerrain;
+    }
+    sy += 29;
 
-    if (state.activeTool == WorkbenchTool::Launch)
+    if (state.activeTool == WorkbenchTool::SketchTerrain)
     {
-        drawGuideBox(sdl, sx, sy, sw, "1. Hold left click in arena  2. Pull back to aim.", "3. Release to fire body with trajectory arc.", SDL_Color{ 217, 130, 43, 255 });
-    }
-    else if (state.activeTool == WorkbenchTool::Spawn)
-    {
-        drawGuideBox(sdl, sx, sy, sw, "1. Pick a shape & properties below.", "2. Left-click anywhere in arena to place it.");
-    }
-    else if (state.activeTool == WorkbenchTool::Measure)
-    {
-        drawGuideBox(sdl, sx, sy, sw, "1. Click & drag between any two points.", "2. Read distance & surface raycast hit.", SDL_Color{ 48, 152, 116, 255 });
+        drawGuideBox(sdl, sx, sy, sw, "Freehand: hold Left-drag & release to build.", "Polyline: click points, then Right-click or Finish.", SDL_Color{ 24, 165, 148, 255 });
+        sy += 50;
+        drawSwitchRow(sdl, sx, sy, sw, "One-Sided Terrain Edge", state.sketchOneSided, "One-Sided Chain", "Solid from top side only vs solid on both sides.", SDL_Color{ 24, 165, 148, 255 });
+        sy += 22;
+        drawSwitchRow(sdl, sx, sy, sw, "Closed Loop Contour", state.sketchClosedLoop, "Closed Loop", "Connects the last drawn vertex back to the start point.", SDL_Color{ 46, 124, 246, 255 });
+        sy += 22;
+        drawSlider(sdl, 450, sx, sy, sw, "Edge Thickness", state.sketchEdgeRadius, 0.02f, 0.18f, " m", 2, true);
+        sy += 26;
+        if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 22 }, "Finish Chain", false, SDL_Color{ 24, 165, 148, 255 }, true))
+        {
+            actions.commitTerrainSketch = true;
+        }
+        if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 22 }, "Clear Draft", false, SDL_Color{ 192, 68, 68, 255 }, true))
+        {
+            actions.clearTerrainSketch = true;
+        }
+        sy += 28;
     }
     else
     {
-        drawGuideBox(sdl, sx, sy, sw, "1. Drag any shape to pull with a spring.", "2. Right-click empty space to quick-spawn.");
+        if (state.activeTool == WorkbenchTool::Launch)
+        {
+            drawGuideBox(sdl, sx, sy, sw, "1. Hold left click in arena  2. Pull back to aim.", "3. Release to fire body with trajectory arc.", SDL_Color{ 217, 130, 43, 255 });
+        }
+        else if (state.activeTool == WorkbenchTool::Spawn)
+        {
+            drawGuideBox(sdl, sx, sy, sw, "1. Pick a shape & properties below.", "2. Left-click anywhere in arena to place it.");
+        }
+        else if (state.activeTool == WorkbenchTool::Measure)
+        {
+            drawGuideBox(sdl, sx, sy, sw, "1. Click & drag between any two points.", "2. Read distance & surface raycast hit.", SDL_Color{ 48, 152, 116, 255 });
+        }
+        else
+        {
+            drawGuideBox(sdl, sx, sy, sw, "1. Drag any shape to pull with a spring.", "2. Right-click empty space to quick-spawn.");
+        }
+        sy += 50;
     }
-    sy += 50;
 
     // 2. Shape Picker
     drawSectionLabel(sdl, sx, sy, sw, "SHAPE");
@@ -1397,6 +1426,7 @@ int EditorUI::renderInspectTab(
     PhysicsWorld::BodyThruster* selectedThruster,
     PhysicsWorld::KinematicDriver* selectedKinematicDriver,
     PhysicsWorld::GravityWell* selectedGravityWell,
+    PhysicsWorld::FluidVolume* selectedFluidVolume,
     const PhysicsWorld::StepStats& stats,
     float linearKE,
     float angularKE,
@@ -1422,7 +1452,17 @@ int EditorUI::renderInspectTab(
 
     if (state.inspectSubMode == InspectSubMode::Properties)
     {
-        drawSectionLabel(sdl, sx, sy, sw, selectedBody != nullptr ? "SELECTED BODY" : (selectedSoftBody != nullptr ? "SELECTED SOFT BODY" : "SELECTION"));
+        drawSectionLabel(
+            sdl,
+            sx,
+            sy,
+            sw,
+            selectedBody != nullptr
+                ? "SELECTED BODY"
+                : (selectedSoftBody != nullptr
+                    ? "SELECTED SOFT BODY"
+                    : (selectedFluidVolume != nullptr ? "SELECTED FLUID ZONE" : "SELECTION"))
+        );
         sy += 21;
 
         if (selectedBody != nullptr)
@@ -1967,6 +2007,84 @@ int EditorUI::renderInspectTab(
                 sy += 26;
             }
 
+            // Collision Filter Layers (categoryBits, maskBits, groupIndex)
+            drawSectionLabel(
+                sdl,
+                sx,
+                sy,
+                sw,
+                "COLLISION LAYERS",
+                "Collision Filter Matrix",
+                "Assign category bits (what I am), mask bits (what I hit), and group index (- ignores, + forces)."
+            );
+            sy += 21;
+            {
+                CollisionFilter cf = selectedBody->getCollisionFilter();
+                const int bitW = (sw - 14) / 8;
+
+                textRenderer.drawText(sx, sy, "Category Bits (Identity 1..8):", SDL_Color{ 175, 192, 215, 255 }, TextStyle::Small);
+                sy += 15;
+                for (int bit = 0; bit < 8; ++bit)
+                {
+                    const std::uint16_t flag = static_cast<std::uint16_t>(1U << bit);
+                    const bool on = (cf.categoryBits & flag) != 0U;
+                    if (drawPillButton(sdl, SDL_Rect{ sx + bit * (bitW + 2), sy, bitW, 19 }, std::to_string(bit + 1), on, SDL_Color{ 46, 124, 246, 255 }, true))
+                    {
+                        cf.categoryBits ^= flag;
+                        actions.applyCollisionFilter = true;
+                        actions.newCollisionFilter = cf;
+                    }
+                }
+                sy += 22;
+
+                textRenderer.drawText(sx, sy, "Collides With Mask (1..8):", SDL_Color{ 175, 192, 215, 255 }, TextStyle::Small);
+                if (drawPillButton(sdl, SDL_Rect{ sx + sw - 74, sy - 1, 35, 16 }, "All", cf.maskBits == 0xFFFFU, SDL_Color{ 48, 152, 116, 255 }, true))
+                {
+                    cf.maskBits = 0xFFFFU;
+                    actions.applyCollisionFilter = true;
+                    actions.newCollisionFilter = cf;
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + sw - 36, sy - 1, 36, 16 }, "None", cf.maskBits == 0U, SDL_Color{ 192, 68, 68, 255 }, true))
+                {
+                    cf.maskBits = 0U;
+                    actions.applyCollisionFilter = true;
+                    actions.newCollisionFilter = cf;
+                }
+                sy += 16;
+                for (int bit = 0; bit < 8; ++bit)
+                {
+                    const std::uint16_t flag = static_cast<std::uint16_t>(1U << bit);
+                    const bool on = (cf.maskBits & flag) != 0U;
+                    if (drawPillButton(sdl, SDL_Rect{ sx + bit * (bitW + 2), sy, bitW, 19 }, std::to_string(bit + 1), on, SDL_Color{ 24, 165, 148, 255 }, true))
+                    {
+                        cf.maskBits ^= flag;
+                        actions.applyCollisionFilter = true;
+                        actions.newCollisionFilter = cf;
+                    }
+                }
+                sy += 22;
+
+                textRenderer.drawText(sx, sy, "Group Index (- ignore, + force):", SDL_Color{ 175, 192, 215, 255 }, TextStyle::Small);
+                sy += 15;
+                const int gValues[5] = { -2, -1, 0, 1, 2 };
+                const int fifthW = (sw - 12) / 5;
+                for (int gi = 0; gi < 5; ++gi)
+                {
+                    const int gv = gValues[gi];
+                    const std::string gLbl = (gv > 0) ? ("+" + std::to_string(gv)) : std::to_string(gv);
+                    const SDL_Color gCol = (gv < 0)
+                        ? SDL_Color{ 218, 138, 32, 255 }
+                        : ((gv > 0) ? SDL_Color{ 48, 152, 116, 255 } : SDL_Color{ 71, 114, 179, 255 });
+                    if (drawPillButton(sdl, SDL_Rect{ sx + gi * (fifthW + 3), sy, fifthW, 19 }, gLbl, cf.groupIndex == gv, gCol, true))
+                    {
+                        cf.groupIndex = static_cast<std::int16_t>(gv);
+                        actions.applyCollisionFilter = true;
+                        actions.newCollisionFilter = cf;
+                    }
+                }
+                sy += 24;
+            }
+
             if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 21 }, "Zero Velocity", false, blue, true))
             {
                 actions.zeroSelectedVelocity = true;
@@ -2050,44 +2168,6 @@ int EditorUI::renderInspectTab(
                 sy += 26;
             }
 
-            // Planet / Radial Gravity Well (available on any rigid body, typically Static planets)
-            drawSectionLabel(
-                sdl,
-                sx,
-                sy,
-                sw,
-                "PLANET GRAVITY WELL",
-                "Radial Gravity Well",
-                "Turns this body into a planet/moon exerting GM/r^2 gravity and an optional atmospheric shell."
-            );
-            sy += 21;
-            bool wellActive = (selectedGravityWell != nullptr && selectedGravityWell->enabled);
-            if (drawSwitchRow(
-                    sdl,
-                    sx,
-                    sy,
-                    sw,
-                    "Radial Gravity Well",
-                    wellActive,
-                    "Radial Gravity",
-                    "Applies radial inverse-square gravity around this body's center plus atmospheric drag.",
-                    SDL_Color{ 76, 175, 255, 255 }
-                ))
-            {
-                actions.toggleSelectedGravityWell = true;
-            }
-            sy += 22;
-            if (selectedGravityWell != nullptr)
-            {
-                drawSlider(sdl, 445, sx, sy, sw, "Gravity GM", selectedGravityWell->strengthMu, 25.0f, 900.0f, "", 0, true);
-                sy += 26;
-                drawSlider(sdl, 446, sx, sy, halfW, "Atmo R", selectedGravityWell->atmosphereRadius, 0.0f, 10.0f, " m", 1, true);
-                drawSlider(sdl, 447, sx + halfW + 6, sy, halfW, "Air Dens", selectedGravityWell->atmosphereDensity, 0.0f, 4.0f, "", 2, true);
-                sy += 26;
-                drawSlider(sdl, 448, sx, sy, sw, "SOI Radius", selectedGravityWell->maxRadius, 5.0f, 80.0f, " m", 0, true);
-                sy += 26;
-            }
-
             if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 23 }, "Delete Soft Body", false, SDL_Color{ 225, 85, 85, 255 }, true))
             {
                 actions.deleteSelectedSoftBody = true;
@@ -2097,6 +2177,80 @@ int EditorUI::renderInspectTab(
                 sx,
                 sy,
                 "Drag body to move, cyan knob rotates, green resizes",
+                SDL_Color{ 148, 166, 190, 255 },
+                TextStyle::Small
+            );
+            sy += 20;
+        }
+        else if (selectedFluidVolume != nullptr)
+        {
+            const float curW = std::max(0.4f, selectedFluidVolume->bounds.max.x - selectedFluidVolume->bounds.min.x);
+            const float curH = std::max(0.4f, selectedFluidVolume->bounds.max.y - selectedFluidVolume->bounds.min.y);
+            float cx = 0.5f * (selectedFluidVolume->bounds.min.x + selectedFluidVolume->bounds.max.x);
+            float cy = 0.5f * (selectedFluidVolume->bounds.min.y + selectedFluidVolume->bounds.max.y);
+            float w = curW;
+            float h = curH;
+
+            const std::string fHeader =
+                std::string(selectedFluidVolume->enableBuoyancy ? "Water Tank" : "Wind Zone") +
+                "  (" + fmtFloat(w, 1) + " x " + fmtFloat(h, 1) + " m)";
+            textRenderer.drawText(sx, sy, fHeader, SDL_Color{ 100, 215, 255, 255 }, TextStyle::Header);
+            sy += 22;
+
+            if (drawSlider(sdl, 451, sx, sy, halfW, "Pos X", cx, -20.0f, 40.0f, " m", 2, true))
+            {
+                selectedFluidVolume->bounds.min.x = cx - 0.5f * w;
+                selectedFluidVolume->bounds.max.x = cx + 0.5f * w;
+            }
+            if (drawSlider(sdl, 452, sx + halfW + 6, sy, halfW, "Pos Y", cy, -15.0f, 25.0f, " m", 2, true))
+            {
+                selectedFluidVolume->bounds.min.y = cy - 0.5f * h;
+                selectedFluidVolume->bounds.max.y = cy + 0.5f * h;
+            }
+            sy += 26;
+            if (drawSlider(sdl, 453, sx, sy, halfW, "Width", w, 0.4f, 30.0f, " m", 2, true))
+            {
+                selectedFluidVolume->bounds.min.x = cx - 0.5f * w;
+                selectedFluidVolume->bounds.max.x = cx + 0.5f * w;
+            }
+            if (drawSlider(sdl, 454, sx + halfW + 6, sy, halfW, "Height", h, 0.4f, 20.0f, " m", 2, true))
+            {
+                selectedFluidVolume->bounds.min.y = cy - 0.5f * h;
+                selectedFluidVolume->bounds.max.y = cy + 0.5f * h;
+            }
+            sy += 26;
+
+            drawSwitchRow(
+                sdl,
+                sx,
+                sy,
+                sw,
+                "Archimedes Buoyancy",
+                selectedFluidVolume->enableBuoyancy,
+                "Buoyancy Mode",
+                "ON = buoyant water tank; OFF = aerodynamic wind tunnel zone.",
+                SDL_Color{ 56, 175, 240, 255 }
+            );
+            sy += 22;
+
+            drawSlider(sdl, 455, sx, sy, sw, "Fluid Density", selectedFluidVolume->density, 0.1f, 8.0f, "", 2, selectedFluidVolume->enableBuoyancy);
+            sy += 26;
+            drawSlider(sdl, 456, sx, sy, halfW, "Lin Drag", selectedFluidVolume->linearDrag, 0.0f, 12.0f, "", 2, true);
+            drawSlider(sdl, 457, sx + halfW + 6, sy, halfW, "Ang Drag", selectedFluidVolume->angularDrag, 0.0f, 8.0f, "", 2, true);
+            sy += 26;
+            drawSlider(sdl, 458, sx, sy, halfW, "Flow X", selectedFluidVolume->flowVelocity.x, -25.0f, 25.0f, " m/s", 1, true);
+            drawSlider(sdl, 459, sx + halfW + 6, sy, halfW, "Flow Y", selectedFluidVolume->flowVelocity.y, -25.0f, 25.0f, " m/s", 1, true);
+            sy += 26;
+
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 23 }, "Delete Fluid Zone", false, SDL_Color{ 225, 85, 85, 255 }, true))
+            {
+                actions.deleteSelectedFluidVolume = true;
+            }
+            sy += 28;
+            textRenderer.drawText(
+                sx,
+                sy,
+                "Drag yellow center or cyan corner handles in canvas",
                 SDL_Color{ 148, 166, 190, 255 },
                 TextStyle::Small
             );
@@ -2363,6 +2517,16 @@ void EditorUI::drawToolIcon(
         line(2, -2, 3, 0);
         break;
 
+    case WorkbenchTool::SketchTerrain:
+        // Drawn terrain polyline curve + stylus nib
+        line(-7, 6, -2, 1);
+        line(-2, 1, 2, 4);
+        line(2, 4, 7, -1);
+        line(-1, -1, 5, -7);
+        line(-2, -2, 4, -8);
+        rect(-3, -2, 3, 3, true);
+        break;
+
     default:
         rect(-3, -3, 6, 6, false);
         break;
@@ -2401,8 +2565,9 @@ void EditorUI::renderLeftToolDock(
         { WorkbenchTool::Rotate,     "Rotate Tool (R)",     "Rotate any body/soft body around its center (hold Shift to snap 15 deg).",         blenderBlue,  -1 },
         { WorkbenchTool::Scale,      "Scale Tool (S)",      "Resize shapes or soft bodies directly from center or corner handle.",               blenderBlue,  -1 },
         { WorkbenchTool::Inspect,    "Inspect Properties",  "Click any body or soft body to open and edit all physical parameters.",            blenderBlue,   3 },
-        { WorkbenchTool::Spawn,      "Spawn Shape",         "Left-click open canvas to place the shape configured in Create.",                  blenderBlue,   0 },
-        { WorkbenchTool::Launch,     "Projectile Launch",   "Pull back like a slingshot and release to fire the selected shape.",               blenderAmber,  0 },
+        { WorkbenchTool::Spawn,        "Spawn Shape",         "Left-click open canvas to place the shape configured in Create.",                  blenderBlue,   0 },
+        { WorkbenchTool::SketchTerrain,"Terrain Sketch (P)",  "Drag freehand or click points to draw continuous ChainCollider terrain ridges.",        blenderTeal,   0 },
+        { WorkbenchTool::Launch,       "Projectile Launch",   "Pull back like a slingshot and release to fire the selected shape.",               blenderAmber,  0 },
         { WorkbenchTool::BuildJoint, "Joint Builder",       "Connect two bodies (or pin to world) with hinges, springs, welds, or sliders.",    blenderBlue,   1 },
         { WorkbenchTool::Blast,      "Blast Field",         "Trigger radial impulse waves at the cursor.",                                     blenderAmber,  1 },
         { WorkbenchTool::Vortex,     "Vortex Field",        "Swirl nearby dynamic bodies around the cursor while held.",                        blenderAmber,  1 },
@@ -3514,6 +3679,7 @@ EditorActions EditorUI::render(
     PhysicsWorld::BodyThruster* selectedThruster,
     PhysicsWorld::KinematicDriver* selectedKinematicDriver,
     PhysicsWorld::GravityWell* selectedGravityWell,
+    PhysicsWorld::FluidVolume* selectedFluidVolume,
     bool hasPendingJointAnchor,
     const PhysicsWorld::StepStats& stats,
     float linearKE,
@@ -3795,6 +3961,7 @@ EditorActions EditorUI::render(
                 selectedThruster,
                 selectedKinematicDriver,
                 selectedGravityWell,
+                selectedFluidVolume,
                 stats,
                 linearKE,
                 angularKE,
