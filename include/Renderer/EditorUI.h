@@ -88,6 +88,7 @@ struct SpawnConfig
     BodyType bodyType = BodyType::Dynamic;
     bool isBullet = false;
     bool isSensor = false;
+    bool fracturable = false;
     float mass = 1.5f;
     float restitution = 0.35f;
     float friction = 0.35f;
@@ -265,6 +266,7 @@ struct EditorActions
     bool deleteSelectedFluidVolume = false;
     bool applyCollisionFilter = false;
     CollisionFilter newCollisionFilter;
+    bool shatterSelectedBody = false;
     bool spawnWaterPool = false;
     bool spawnWindTunnel = false;
     bool clearFluids = false;

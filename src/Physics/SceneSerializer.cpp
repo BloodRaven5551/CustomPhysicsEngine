@@ -646,6 +646,11 @@ std::string SceneSerializer::serializeToJson(
             << ",\n      \"aeroLift\": " << fmtNum(b->getAeroLiftCoefficient())
             << ",\n      \"aeroDrag\": " << fmtNum(b->getAeroDragCoefficient())
             << ",\n      \"aeroMagnus\": " << fmtNum(b->getAeroMagnusCoefficient())
+            << ",\n      \"fracturable\": " << (b->isFracturable() ? "true" : "false")
+            << ",\n      \"fractureThreshold\": " << fmtNum(b->getFractureImpulseThreshold())
+            << ",\n      \"fractureShards\": " << b->getFractureShardCount()
+            << ",\n      \"fractureGen\": " << b->getFractureGeneration()
+            << ",\n      \"maxFractureDepth\": " << b->getMaxFractureDepth()
             << ",\n      \"filter\": ";
         writeFilter(oss, b->getCollisionFilter());
         oss << ",\n      \"shape\": " << escapeJsonString(colliderTypeToString(b->getColliderType())) << ",\n";
@@ -1245,6 +1250,11 @@ bool SceneSerializer::deserializeFromJson(
             body.setAeroLiftCoefficient(bv.asFloat("aeroLift", 1.4f));
             body.setAeroDragCoefficient(bv.asFloat("aeroDrag", 0.35f));
             body.setAeroMagnusCoefficient(bv.asFloat("aeroMagnus", 0.45f));
+            body.setFracturable(bv.asBool("fracturable", false));
+            body.setFractureImpulseThreshold(bv.asFloat("fractureThreshold", 14.0f));
+            body.setFractureShardCount(bv.asInt("fractureShards", 6));
+            body.setFractureGeneration(bv.asInt("fractureGen", 0));
+            body.setMaxFractureDepth(bv.asInt("maxFractureDepth", 2));
             body.setCollisionFilter(readFilter(bv, "filter"));
 
             if (bType != BodyType::Static)

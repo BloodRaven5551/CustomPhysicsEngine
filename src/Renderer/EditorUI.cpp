@@ -911,6 +911,18 @@ int EditorUI::renderCreateTab(
             "Detects overlaps without physically blocking or bouncing bodies (useful for updrafts and trigger zones).",
             SDL_Color{ 48, 152, 116, 255 }
         );
+        sy += 23;
+        drawSwitchRow(
+            sdl,
+            sx,
+            sy,
+            sw,
+            "Brittle / Shatterable",
+            state.spawn.fracturable,
+            "Voronoi Fracture",
+            "Splits Box / Polygon / Circle bodies into convex Voronoi shards upon heavy impact or blast.",
+            SDL_Color{ 235, 115, 70, 255 }
+        );
         sy += 25;
         drawSlider(sdl, 106, sx, sy, sw, "Initial Spin", state.spawn.initialSpin, -15.0f, 15.0f, " r/s", 1, state.spawn.bodyType != BodyType::Static);
         sy += 27;
@@ -2005,6 +2017,46 @@ int EditorUI::renderInspectTab(
                 sy += 26;
                 drawSlider(sdl, 448, sx, sy, sw, "SOI Radius", selectedGravityWell->maxRadius, 5.0f, 80.0f, " m", 0, true);
                 sy += 26;
+            }
+
+            // Voronoi Fracture (Destructible Shattering)
+            if (ctype == ColliderType::Polygon ||
+                ctype == ColliderType::OBB ||
+                ctype == ColliderType::AABB ||
+                ctype == ColliderType::Circle)
+            {
+                drawSectionLabel(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    "VORONOI FRACTURE",
+                    "Real-Time Voronoi Fracture",
+                    "Splits convex bodies into area/mass-conserving shards inheriting linear + angular (w x r) velocity."
+                );
+                sy += 21;
+                bool fracOn = selectedBody->isFracturable();
+                if (drawSwitchRow(sdl, sx, sy, sw, "Fracturable / Brittle", fracOn, "Fracturable", "Enables impact & explosion shattering.", SDL_Color{ 235, 115, 70, 255 }))
+                {
+                    selectedBody->setFracturable(fracOn);
+                }
+                sy += 22;
+                float brkImp = selectedBody->getFractureImpulseThreshold();
+                if (drawSlider(sdl, 460, sx, sy, halfW, "Break Imp", brkImp, 2.0f, 50.0f, "", 1, fracOn))
+                {
+                    selectedBody->setFractureImpulseThreshold(brkImp);
+                }
+                float sCntF = static_cast<float>(selectedBody->getFractureShardCount());
+                if (drawSlider(sdl, 461, sx + halfW + 6, sy, halfW, "Shards", sCntF, 3.0f, 12.0f, "", 0, fracOn))
+                {
+                    selectedBody->setFractureShardCount(static_cast<int>(std::round(sCntF)));
+                }
+                sy += 26;
+                if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 20 }, "Shatter Now (Voronoi Split)", false, SDL_Color{ 225, 92, 65, 255 }, true))
+                {
+                    actions.shatterSelectedBody = true;
+                }
+                sy += 25;
             }
 
             // Collision Filter Layers (categoryBits, maskBits, groupIndex)

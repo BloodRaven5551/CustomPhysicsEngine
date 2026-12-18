@@ -989,6 +989,14 @@ void PhysicsWorld::removeBody(RigidBody* body)
         }
     );
 
+    std::erase_if(
+        pendingFractures,
+        [body](const PendingFracture& pf)
+        {
+            return pf.body == nullptr || pf.body == body;
+        }
+    );
+
     std::erase(bodies, body);
 }
 
@@ -1458,6 +1466,536 @@ PhysicsWorld::OrbitPrediction PhysicsWorld::computeOrbitPrediction(
     return pred;
 }
 
+namespace
+{
+    Vector2 rotateLocalVec(const Vector2& v, float cosTheta, float sinTheta)
+    {
+        return Vector2(
+            v.x * cosTheta - v.y * sinTheta,
+            v.x * sinTheta + v.y * cosTheta
+        );
+    }
+
+    std::vector<Vector2> extractLocalConvexVertices(const RigidBody& body)
+    {
+        switch (body.getColliderType())
+        {
+        case ColliderType::Polygon:
+            return body.getPolygonCollider().getVertices();
+        case ColliderType::OBB:
+        {
+            const float hw = body.getOBBCollider().getHalfWidth();
+            const float hh = body.getOBBCollider().getHalfHeight();
+            return {
+                Vector2(-hw, -hh),
+                Vector2(hw, -hh),
+                Vector2(hw, hh),
+                Vector2(-hw, hh)
+            };
+        }
+        case ColliderType::AABB:
+        {
+            const float hw = body.getAABBCollider().getHalfWidth();
+            const float hh = body.getAABBCollider().getHalfHeight();
+            return {
+                Vector2(-hw, -hh),
+                Vector2(hw, -hh),
+                Vector2(hw, hh),
+                Vector2(-hw, hh)
+            };
+        }
+        case ColliderType::Circle:
+        {
+            const float r = body.getCollider().getRadius();
+            if (r >= 0.20f)
+            {
+                return PolygonCollider::makeRegular(10, r).getVertices();
+            }
+            return {};
+        }
+        default:
+            return {};
+        }
+    }
+
+    bool computePolyAreaAndCentroid(
+        const std::vector<Vector2>& pts,
+        float& outArea,
+        Vector2& outCentroid
+    )
+    {
+        outArea = 0.0f;
+        outCentroid = Vector2(0.0f, 0.0f);
+        if (pts.size() < 3)
+        {
+            return false;
+        }
+
+        const Vector2 origin = pts[0];
+        float twiceArea = 0.0f;
+        Vector2 centAccum(0.0f, 0.0f);
+        for (std::size_t i = 1; i + 1 < pts.size(); ++i)
+        {
+            const Vector2 a = pts[i] - origin;
+            const Vector2 b = pts[i + 1] - origin;
+            const float triTwice = a.cross(b);
+            twiceArea += triTwice;
+            centAccum += (a + b) * triTwice;
+        }
+
+        if (std::fabs(twiceArea) <= 1e-6f)
+        {
+            return false;
+        }
+
+        outArea = 0.5f * std::fabs(twiceArea);
+        outCentroid = origin + centAccum / (3.0f * twiceArea);
+        return true;
+    }
+
+    std::vector<Vector2> clipPolygonHalfPlane(
+        const std::vector<Vector2>& poly,
+        const Vector2& planePoint,
+        const Vector2& outwardNormal
+    )
+    {
+        std::vector<Vector2> out;
+        if (poly.size() < 3)
+        {
+            return out;
+        }
+        out.reserve(poly.size() + 1);
+
+        const std::size_t n = poly.size();
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const Vector2& a = poly[i];
+            const Vector2& b = poly[(i + 1) % n];
+            const float dA = (a - planePoint).dot(outwardNormal);
+            const float dB = (b - planePoint).dot(outwardNormal);
+            const bool inA = (dA <= 0.0f);
+            const bool inB = (dB <= 0.0f);
+
+            if (inA)
+            {
+                if (inB)
+                {
+                    out.push_back(b);
+                }
+                else if (std::fabs(dA - dB) > 1e-7f)
+                {
+                    const float t = std::clamp(dA / (dA - dB), 0.0f, 1.0f);
+                    out.push_back(a + (b - a) * t);
+                }
+            }
+            else if (inB && std::fabs(dA - dB) > 1e-7f)
+            {
+                const float t = std::clamp(dA / (dA - dB), 0.0f, 1.0f);
+                out.push_back(a + (b - a) * t);
+                out.push_back(b);
+            }
+        }
+        return out;
+    }
+
+    bool sanitizeConvexCell(
+        std::vector<Vector2>& pts,
+        float& outArea,
+        Vector2& outCentroid
+    )
+    {
+        if (pts.size() < 3)
+        {
+            return false;
+        }
+
+        // Remove near-duplicate vertices cleanly.
+        constexpr float kMinEdgeSq = 3.0e-3f * 3.0e-3f;
+        std::vector<Vector2> dedup;
+        dedup.reserve(pts.size());
+        for (const Vector2& p : pts)
+        {
+            if (dedup.empty() || (p - dedup.back()).squaredMagnitude() > kMinEdgeSq)
+            {
+                dedup.push_back(p);
+            }
+        }
+        if (dedup.size() >= 2 && (dedup.front() - dedup.back()).squaredMagnitude() <= kMinEdgeSq)
+        {
+            dedup.pop_back();
+        }
+        pts = std::move(dedup);
+        if (pts.size() < 3)
+        {
+            return false;
+        }
+
+        // Ensure CCW winding before convexity check.
+        float areaTmp = 0.0f;
+        Vector2 centTmp;
+        if (!computePolyAreaAndCentroid(pts, areaTmp, centTmp))
+        {
+            return false;
+        }
+        {
+            const Vector2 origin = pts[0];
+            float signedTwice = 0.0f;
+            for (std::size_t i = 1; i + 1 < pts.size(); ++i)
+            {
+                signedTwice += (pts[i] - origin).cross(pts[i + 1] - origin);
+            }
+            if (signedTwice < 0.0f)
+            {
+                std::reverse(pts.begin(), pts.end());
+            }
+        }
+
+        // Prune collinear or nearly-degenerate chamfer vertices so PolygonCollider never throws.
+        bool changed = true;
+        while (changed && pts.size() >= 3)
+        {
+            changed = false;
+            const std::size_t n = pts.size();
+            for (std::size_t i = 0; i < n; ++i)
+            {
+                const Vector2& prev = pts[(i + n - 1) % n];
+                const Vector2& cur = pts[i];
+                const Vector2& next = pts[(i + 1) % n];
+                const Vector2 e1 = cur - prev;
+                const Vector2 e2 = next - cur;
+                const float l1 = e1.magnitude();
+                const float l2 = e2.magnitude();
+                if (l1 < 3.0e-3f || l2 < 3.0e-3f || e1.cross(e2) <= 2.5e-4f)
+                {
+                    pts.erase(pts.begin() + static_cast<std::ptrdiff_t>(i));
+                    changed = true;
+                    break;
+                }
+            }
+        }
+        if (pts.size() < 3)
+        {
+            return false;
+        }
+
+        if (!computePolyAreaAndCentroid(pts, outArea, outCentroid) || outArea < 0.015f)
+        {
+            return false;
+        }
+
+        // Exact PolygonCollider precondition verification.
+        const std::size_t n = pts.size();
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const Vector2 edge = pts[(i + 1) % n] - pts[i];
+            const Vector2 nextEdge = pts[(i + 2) % n] - pts[(i + 1) % n];
+            if (edge.squaredMagnitude() <= 1e-6f || edge.cross(nextEdge) <= 1e-5f)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+void PhysicsWorld::queueFracture(
+    RigidBody* body,
+    const Vector2& impactPoint,
+    const Vector2& impactNormal,
+    float impulse
+)
+{
+    if (body == nullptr ||
+        !body->isFracturable() ||
+        body->getFractureGeneration() >= body->getMaxFractureDepth() ||
+        body->isSensor())
+    {
+        return;
+    }
+    if (std::find(bodies.begin(), bodies.end(), body) == bodies.end())
+    {
+        return;
+    }
+
+    for (PendingFracture& existing : pendingFractures)
+    {
+        if (existing.body == body)
+        {
+            if (impulse > existing.impactImpulse)
+            {
+                existing.impactPoint = impactPoint;
+                existing.impactNormal = impactNormal;
+                existing.impactImpulse = impulse;
+            }
+            return;
+        }
+    }
+
+    pendingFractures.push_back(PendingFracture{
+        body,
+        impactPoint,
+        impactNormal,
+        impulse
+    });
+}
+
+const std::vector<PhysicsWorld::PendingFracture>& PhysicsWorld::getPendingFractures() const
+{
+    return pendingFractures;
+}
+
+std::size_t PhysicsWorld::processPendingFractures(
+    std::vector<RigidBody>& shardStorage,
+    std::vector<FractureResult>* outResults
+)
+{
+    if (pendingFractures.empty())
+    {
+        return 0;
+    }
+
+    std::vector<PendingFracture> work = std::move(pendingFractures);
+    pendingFractures.clear();
+
+    std::size_t fracturedParents = 0;
+    for (const PendingFracture& pf : work)
+    {
+        RigidBody* parent = pf.body;
+        if (parent == nullptr ||
+            !parent->isFracturable() ||
+            parent->getFractureGeneration() >= parent->getMaxFractureDepth() ||
+            std::find(bodies.begin(), bodies.end(), parent) == bodies.end())
+        {
+            continue;
+        }
+
+        const std::vector<Vector2> polyVerts = extractLocalConvexVertices(*parent);
+        float parentArea = 0.0f;
+        Vector2 parentCentroid(0.0f, 0.0f);
+        if (polyVerts.size() < 3 || !computePolyAreaAndCentroid(polyVerts, parentArea, parentCentroid) || parentArea < 0.06f)
+        {
+            continue;
+        }
+
+        Vector2 bbMin = polyVerts[0];
+        Vector2 bbMax = polyVerts[0];
+        for (const Vector2& v : polyVerts)
+        {
+            bbMin.x = std::min(bbMin.x, v.x);
+            bbMin.y = std::min(bbMin.y, v.y);
+            bbMax.x = std::max(bbMax.x, v.x);
+            bbMax.y = std::max(bbMax.y, v.y);
+        }
+        const float halfW = std::max(0.15f, 0.5f * (bbMax.x - bbMin.x));
+        const float halfH = std::max(0.15f, 0.5f * (bbMax.y - bbMin.y));
+
+        const float rot = parent->getRotation();
+        const float cosR = std::cos(rot);
+        const float sinR = std::sin(rot);
+        const Vector2 parentPos = parent->getPosition();
+        const Vector2 parentVel = parent->getVelocity();
+        const float parentOmega = parent->getAngularVelocity();
+
+        Vector2 localImpact = rotateLocalVec(pf.impactPoint - parentPos, cosR, -sinR);
+        localImpact.x = std::clamp(localImpact.x, bbMin.x * 0.85f, bbMax.x * 0.85f);
+        localImpact.y = std::clamp(localImpact.y, bbMin.y * 0.85f, bbMax.y * 0.85f);
+
+        const int targetShards = std::clamp(parent->getFractureShardCount(), 2, 14);
+        std::vector<Vector2> sites;
+        sites.reserve(static_cast<std::size_t>(targetShards));
+        constexpr float kGoldenAngle = 2.39996323f;
+        const float phase = std::fmod(std::fabs(pf.impactPoint.x * 1.7f + pf.impactPoint.y * 2.3f), 6.283185f);
+
+        for (int i = 0; i < targetShards; ++i)
+        {
+            const float rFrac = std::sqrt((static_cast<float>(i) + 0.35f) / static_cast<float>(targetShards));
+            const float theta = phase + static_cast<float>(i) * kGoldenAngle;
+            Vector2 site = (i == 0)
+                ? (localImpact * 0.65f + Vector2(std::cos(theta) * 0.08f, std::sin(theta) * 0.08f))
+                : Vector2(
+                    localImpact.x * (1.0f - rFrac * 0.7f) + std::cos(theta) * halfW * rFrac * 0.92f,
+                    localImpact.y * (1.0f - rFrac * 0.7f) + std::sin(theta) * halfH * rFrac * 0.92f
+                );
+            site.x = std::clamp(site.x, bbMin.x * 0.94f, bbMax.x * 0.94f);
+            site.y = std::clamp(site.y, bbMin.y * 0.94f, bbMax.y * 0.94f);
+
+            bool tooClose = false;
+            for (const Vector2& existingSite : sites)
+            {
+                if ((site - existingSite).squaredMagnitude() < 0.015f)
+                {
+                    tooClose = true;
+                    break;
+                }
+            }
+            if (!tooClose)
+            {
+                sites.push_back(site);
+            }
+        }
+
+        struct ShardCandidate
+        {
+            std::vector<Vector2> localVerts;
+            float area = 0.0f;
+            Vector2 centroid;
+        };
+        std::vector<ShardCandidate> validShards;
+        validShards.reserve(sites.size());
+
+        for (std::size_t i = 0; i < sites.size(); ++i)
+        {
+            std::vector<Vector2> cell = polyVerts;
+            for (std::size_t j = 0; j < sites.size() && cell.size() >= 3; ++j)
+            {
+                if (i == j)
+                {
+                    continue;
+                }
+                const Vector2 diff = sites[j] - sites[i];
+                if (diff.squaredMagnitude() <= 1e-8f)
+                {
+                    continue;
+                }
+                const Vector2 mid = (sites[i] + sites[j]) * 0.5f;
+                cell = clipPolygonHalfPlane(cell, mid, diff);
+            }
+
+            float cellArea = 0.0f;
+            Vector2 cellCent;
+            if (sanitizeConvexCell(cell, cellArea, cellCent))
+            {
+                validShards.push_back(ShardCandidate{ std::move(cell), cellArea, cellCent });
+            }
+        }
+
+        // Guaranteed binary split fallback for ultra-thin beams if radial Voronoi collapsed.
+        if (validShards.size() < 2)
+        {
+            validShards.clear();
+            Vector2 splitDir = rotateLocalVec(pf.impactNormal, cosR, -sinR);
+            if (splitDir.squaredMagnitude() <= 1e-6f)
+            {
+                splitDir = Vector2(1.0f, 0.2f);
+            }
+            splitDir = splitDir.normalized();
+            std::vector<Vector2> sideA = clipPolygonHalfPlane(polyVerts, parentCentroid, splitDir);
+            std::vector<Vector2> sideB = clipPolygonHalfPlane(polyVerts, parentCentroid, splitDir * -1.0f);
+            float a1 = 0.0f, a2 = 0.0f;
+            Vector2 c1, c2;
+            if (sanitizeConvexCell(sideA, a1, c1) && sanitizeConvexCell(sideB, a2, c2))
+            {
+                validShards.push_back(ShardCandidate{ std::move(sideA), a1, c1 });
+                validShards.push_back(ShardCandidate{ std::move(sideB), a2, c2 });
+            }
+        }
+
+        if (validShards.size() < 2)
+        {
+            continue;
+        }
+        if (shardStorage.size() + validShards.size() > shardStorage.capacity())
+        {
+            continue;
+        }
+
+        float totalShardArea = 0.0f;
+        for (const ShardCandidate& sc : validShards)
+        {
+            totalShardArea += sc.area;
+        }
+        if (totalShardArea <= 1e-5f)
+        {
+            continue;
+        }
+
+        const float parentMass = parent->isDynamic()
+            ? std::max(0.05f, parent->getMass())
+            : std::max(0.6f, parentArea * 2.0f);
+        const int nextGen = parent->getFractureGeneration() + 1;
+        const int nextMaxDepth = parent->getMaxFractureDepth();
+        const float nextThreshold = std::max(2.0f, parent->getFractureImpulseThreshold() * 0.85f);
+        const int nextShardCount = std::max(3, parent->getFractureShardCount() - 1);
+        const float scatterMag = std::clamp(0.45f + pf.impactImpulse * 0.04f, 0.4f, 3.4f);
+
+        // Snapshot parent attributes before removeBody().
+        const Material parentMat = parent->getMaterial();
+        const CollisionFilter parentFilter = parent->getCollisionFilter();
+        const float parentLinDamp = parent->getLinearDamping();
+        const float parentAngDamp = parent->getAngularDamping();
+        const bool parentAero = parent->isAerodynamicsEnabled();
+        const float parentLift = parent->getAeroLiftCoefficient();
+        const float parentDrag = parent->getAeroDragCoefficient();
+        const float parentMagnus = parent->getAeroMagnusCoefficient();
+
+        removeBody(parent);
+        fracturedParents++;
+
+        FractureResult rec;
+        rec.parentBody = parent;
+        rec.impactPoint = pf.impactPoint;
+        rec.shards.reserve(validShards.size());
+
+        for (std::size_t k = 0; k < validShards.size(); ++k)
+        {
+            const ShardCandidate& sc = validShards[k];
+            const float shardMass = std::max(0.02f, parentMass * (sc.area / totalShardArea));
+            const Vector2 worldOffset = rotateLocalVec(sc.centroid, cosR, sinR);
+            const Vector2 shardPos = parentPos + worldOffset;
+
+            const Vector2 rotationalVel(-parentOmega * worldOffset.y, parentOmega * worldOffset.x);
+            Vector2 outFromHit = shardPos - pf.impactPoint;
+            if (outFromHit.squaredMagnitude() <= 1e-6f)
+            {
+                outFromHit = worldOffset;
+            }
+            const Vector2 scatterVel = (outFromHit.squaredMagnitude() > 1e-6f)
+                ? (outFromHit.normalized() * scatterMag)
+                : Vector2(0.0f, 0.0f);
+
+            const float tumble = ((k % 2) == 0 ? 1.0f : -1.0f) * (0.6f + 0.35f * static_cast<float>(k % 3));
+
+            shardStorage.emplace_back(
+                shardMass,
+                shardPos,
+                PolygonCollider(sc.localVerts),
+                rot,
+                parentMat.getRestitution()
+            );
+            RigidBody& shard = shardStorage.back();
+            shard.getMaterial().setDynamicFriction(0.0f);
+            shard.getMaterial().setStaticFriction(parentMat.getStaticFriction());
+            shard.getMaterial().setDynamicFriction(parentMat.getDynamicFriction());
+            shard.getMaterial().setRollingResistance(parentMat.getRollingResistance());
+            shard.setCollisionFilter(parentFilter);
+            shard.setLinearDamping(parentLinDamp);
+            shard.setAngularDamping(parentAngDamp);
+            shard.setAerodynamicsEnabled(parentAero);
+            shard.setAeroLiftCoefficient(parentLift);
+            shard.setAeroDragCoefficient(parentDrag);
+            shard.setAeroMagnusCoefficient(parentMagnus);
+            shard.setVelocity(parentVel + rotationalVel + scatterVel);
+            shard.setAngularVelocity(parentOmega + tumble);
+            shard.setFractureGeneration(nextGen);
+            shard.setMaxFractureDepth(nextMaxDepth);
+            shard.setFractureImpulseThreshold(nextThreshold);
+            shard.setFractureShardCount(nextShardCount);
+            shard.setFracturable(nextGen < nextMaxDepth && sc.area >= 0.14f);
+            shard.setAwake(true);
+
+            addBody(&shard);
+            rec.shards.push_back(&shard);
+        }
+
+        if (outResults != nullptr)
+        {
+            outResults->push_back(std::move(rec));
+        }
+    }
+
+    return fracturedParents;
+}
+
 void PhysicsWorld::addKinematicDriver(KinematicDriver* driver)
 {
     if (driver != nullptr)
@@ -1537,6 +2075,10 @@ std::size_t PhysicsWorld::applyExplosion(
                 body->getPosition() +
                 tangent * (angularScatter * std::min(radius, 0.35f));
             body->applyImpulseAtPoint(impulse, hitPoint);
+            if (body->isFracturable() && impulse.magnitude() >= body->getFractureImpulseThreshold())
+            {
+                queueFracture(body, hitPoint, dir, impulse.magnitude());
+            }
             ++affected;
             return true;
         }
@@ -5046,6 +5588,28 @@ void PhysicsWorld::update(float deltaTime)
         }
     }
     activeCollisionEvents = std::move(currentCollisionEvents);
+
+    // Queue Voronoi fracture on destructible bodies experiencing severe impacts.
+    for (const CollisionEvent& ev : activeCollisionEvents)
+    {
+        const float imp = std::fabs(ev.normalImpulse);
+        if (imp <= 0.0f)
+        {
+            continue;
+        }
+        if (ev.bodyA != nullptr &&
+            ev.bodyA->isFracturable() &&
+            imp >= ev.bodyA->getFractureImpulseThreshold())
+        {
+            queueFracture(ev.bodyA, ev.contactPoint, ev.normal * -1.0f, imp);
+        }
+        if (ev.bodyB != nullptr &&
+            ev.bodyB->isFracturable() &&
+            imp >= ev.bodyB->getFractureImpulseThreshold())
+        {
+            queueFracture(ev.bodyB, ev.contactPoint, ev.normal, imp);
+        }
+    }
 
     // Keep BVH synchronized with final post-step positions for external spatial queries.
     syncSpatialProxies(0.0f);

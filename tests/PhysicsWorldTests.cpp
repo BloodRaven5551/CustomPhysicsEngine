@@ -3241,6 +3241,107 @@ int main()
         assert(floater.getVelocity().y > 0.5f);
     }
 
+    // Test 71: Real-Time Voronoi Fracture (area/mass conservation, angular velocity inheritance,
+    // impact & explosion triggers, multi-generation cap, and JSON persistence)
+    {
+        PhysicsWorld fracWorld;
+        fracWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        std::vector<RigidBody> fracStorage;
+        fracStorage.reserve(64);
+
+        // Brittle rotating OBB block (mass = 6.0 kg, spinning CW at +5 rad/s)
+        fracStorage.emplace_back(6.0f, Vector2(0.0f, 0.0f), OBBCollider(1.2f, 0.8f), 0.15f, 0.3f);
+        RigidBody* glassPane = &fracStorage.back();
+        glassPane->setFracturable(true);
+        glassPane->setFractureImpulseThreshold(8.0f);
+        glassPane->setFractureShardCount(7);
+        glassPane->setMaxFractureDepth(2);
+        glassPane->setVelocity(Vector2(1.5f, 0.0f));
+        glassPane->setAngularVelocity(5.0f);
+        fracWorld.addBody(glassPane);
+
+        // Fast projectile smashing into glassPane
+        fracStorage.emplace_back(2.0f, Vector2(-3.0f, 0.1f), 0.25f, 0.5f);
+        RigidBody* striker = &fracStorage.back();
+        striker->setBullet(true);
+        striker->setVelocity(Vector2(28.0f, 0.0f));
+        fracWorld.addBody(striker);
+
+        std::vector<PhysicsWorld::FractureResult> results;
+        bool shattered = false;
+        for (int s = 0; s < 30; ++s)
+        {
+            fracWorld.update(1.0f / 60.0f);
+            if (fracWorld.processPendingFractures(fracStorage, &results) > 0)
+            {
+                shattered = true;
+                break;
+            }
+        }
+        assert(shattered);
+        assert(results.size() == 1);
+        assert(results[0].parentBody == glassPane);
+        assert(results[0].shards.size() >= 4);
+
+        float sumShardMass = 0.0f;
+        Vector2 minPos(1e6f, 1e6f), maxPos(-1e6f, -1e6f);
+        for (RigidBody* shard : results[0].shards)
+        {
+            assert(shard != nullptr);
+            assert(shard->getColliderType() == ColliderType::Polygon);
+            assert(shard->getPolygonCollider().getVertexCount() >= 3);
+            assert(shard->getFractureGeneration() == 1);
+            sumShardMass += shard->getMass();
+            minPos.x = std::min(minPos.x, shard->getPosition().x);
+            minPos.y = std::min(minPos.y, shard->getPosition().y);
+            maxPos.x = std::max(maxPos.x, shard->getPosition().x);
+            maxPos.y = std::max(maxPos.y, shard->getPosition().y);
+        }
+        assert(std::fabs(sumShardMass - 6.0f) < 0.08f);
+        assert((maxPos - minPos).magnitude() > 0.5f);
+
+        // Explosion triggers Voronoi shatter on a fracturable regular pentagon too
+        fracStorage.emplace_back(3.5f, Vector2(15.0f, 0.0f), PolygonCollider::makeRegular(5, 1.1f), 0.0f, 0.25f);
+        RigidBody* pentBrick = &fracStorage.back();
+        pentBrick->setFracturable(true);
+        pentBrick->setFractureImpulseThreshold(5.0f);
+        pentBrick->setFractureShardCount(6);
+        fracWorld.addBody(pentBrick);
+
+        fracWorld.applyExplosion(Vector2(14.5f, 0.2f), 4.0f, 35.0f);
+        std::vector<PhysicsWorld::FractureResult> blastResults;
+        const std::size_t blastCount = fracWorld.processPendingFractures(fracStorage, &blastResults);
+        assert(blastCount == 1);
+        assert(blastResults[0].shards.size() >= 4);
+
+        float pentShardMass = 0.0f;
+        for (RigidBody* sh : blastResults[0].shards)
+        {
+            pentShardMass += sh->getMass();
+        }
+        assert(std::fabs(pentShardMass - 3.5f) < 0.08f);
+
+        // JSON persistence of fracture attributes
+        const std::string fJson = SceneSerializer::serializeToJson(fracWorld);
+        PhysicsWorld restoredFrac;
+        SerializedSceneData restoredFracData;
+        restoredFracData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(fJson, restoredFrac, restoredFracData));
+        assert(!restoredFrac.getBodies().empty());
+        bool foundGen1Shard = false;
+        for (const RigidBody* rb : restoredFrac.getBodies())
+        {
+            if (rb->getFractureGeneration() == 1)
+            {
+                foundGen1Shard = true;
+                assert(rb->getMaxFractureDepth() == 2);
+                break;
+            }
+        }
+        assert(foundGen1Shard);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

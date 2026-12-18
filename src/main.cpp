@@ -1199,6 +1199,7 @@ namespace
         created.setAngularDamping(0.25f);
         created.setBullet(cfg.isBullet);
         created.setSensor(cfg.isSensor);
+        created.setFracturable(cfg.fracturable);
         if (targetType != BodyType::Static)
         {
             created.setVelocity(initialVelocity);
@@ -1467,6 +1468,10 @@ int main()
             float angularDamping = 0.0f;
             bool isBullet = false;
             bool isSensor = false;
+            bool fracturable = false;
+            float fractureImpulseThreshold = 14.0f;
+            int fractureShardCount = 6;
+            int maxFractureDepth = 2;
             CollisionFilter filter;
             Vector2 originalPos{ 0.0f, 0.0f };
             float scaleFactor = 1.0f;
@@ -2440,6 +2445,10 @@ int main()
             dst.angularDamping = src.getAngularDamping();
             dst.isBullet = src.isBullet();
             dst.isSensor = src.isSensor();
+            dst.fracturable = src.isFracturable();
+            dst.fractureImpulseThreshold = src.getFractureImpulseThreshold();
+            dst.fractureShardCount = src.getFractureShardCount();
+            dst.maxFractureDepth = src.getMaxFractureDepth();
             dst.filter = src.getCollisionFilter();
             dst.originalPos = src.getPosition();
             dst.scaleFactor = rigidScaleFactors.contains(&src) ? rigidScaleFactors[&src] : 1.0f;
@@ -2496,6 +2505,10 @@ int main()
             copy.setAngularDamping(src.angularDamping);
             copy.setBullet(src.isBullet);
             copy.setSensor(src.isSensor);
+            copy.setFracturable(src.fracturable);
+            copy.setFractureImpulseThreshold(src.fractureImpulseThreshold);
+            copy.setFractureShardCount(src.fractureShardCount);
+            copy.setMaxFractureDepth(src.maxFractureDepth);
             copy.setCollisionFilter(src.filter);
             if (src.bodyType == BodyType::Kinematic)
             {
@@ -2679,6 +2692,38 @@ int main()
             if (selectedSoftBody == target)
             {
                 selectedSoftBody = nullptr;
+            }
+        };
+
+        auto flushPendingFractures = [&]()
+        {
+            std::vector<PhysicsWorld::FractureResult> fractured;
+            if (world.processPendingFractures(bodies, &fractured) > 0)
+            {
+                for (const PhysicsWorld::FractureResult& res : fractured)
+                {
+                    if (res.parentBody == nullptr)
+                    {
+                        continue;
+                    }
+                    if (dragJoint && dragJoint->getBodyB() == res.parentBody)
+                    {
+                        releaseDrag();
+                    }
+                    if (pendingJointBodyA == res.parentBody)
+                    {
+                        pendingJointBodyA = nullptr;
+                    }
+                    conveyorSpeeds.erase(res.parentBody);
+                    oneWayPlatforms.erase(res.parentBody);
+                    rigidScaleFactors.erase(res.parentBody);
+                    removedBodies.insert(res.parentBody);
+                    if (selectedBody == res.parentBody)
+                    {
+                        selectRigid(res.shards.empty() ? nullptr : res.shards[0]);
+                    }
+                }
+                setToast("Shattered into Voronoi shards!");
             }
         };
 
@@ -4400,6 +4445,7 @@ int main()
                     }
 
                     world.update(kFixedDt);
+                    flushPendingFractures();
                     totalSimSeconds += kFixedDt;
                     recorder.pushTelemetry(world, totalSimSeconds);
                     if (recorder.isRecording())
@@ -4421,6 +4467,7 @@ int main()
                 }
             }
 
+            flushPendingFractures();
             syncRendererOptions();
             const SDL_Rect canvasRect = syncCanvasLayout();
 
@@ -5813,6 +5860,19 @@ int main()
                 recordUndoSnapshot();
                 selectedBody->setCollisionFilter(actions.newCollisionFilter);
                 selectedBody->setAwake(true);
+            }
+            if (actions.shatterSelectedBody && selectedBody != nullptr)
+            {
+                recordUndoSnapshot();
+                selectedBody->setFracturable(true);
+                selectedBody->setMaxFractureDepth(std::max(selectedBody->getMaxFractureDepth(), selectedBody->getFractureGeneration() + 1));
+                world.queueFracture(
+                    selectedBody,
+                    selectedBody->getPosition(),
+                    Vector2(0.0f, -1.0f),
+                    selectedBody->getFractureImpulseThreshold() + 2.0f
+                );
+                flushPendingFractures();
             }
             if (actions.deleteSelectedFluidVolume && selectedFluidVolume != nullptr)
             {

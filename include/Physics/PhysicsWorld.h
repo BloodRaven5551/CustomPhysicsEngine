@@ -217,6 +217,27 @@ public:
         std::vector<Vector2> points;
     };
 
+    /**
+     * @brief Queued Voronoi shatter event produced by exceeding body fracture threshold.
+     */
+    struct PendingFracture
+    {
+        RigidBody* body = nullptr;
+        Vector2 impactPoint = Vector2(0.0f, 0.0f);
+        Vector2 impactNormal = Vector2(0.0f, -1.0f);
+        float impactImpulse = 0.0f;
+    };
+
+    /**
+     * @brief Output summary from processing one fractured RigidBody into convex shards.
+     */
+    struct FractureResult
+    {
+        RigidBody* parentBody = nullptr;
+        Vector2 impactPoint = Vector2(0.0f, 0.0f);
+        std::vector<RigidBody*> shards;
+    };
+
     enum class KinematicMotionMode : int
     {
         ManualVelocity = 0,
@@ -273,6 +294,7 @@ private:
     std::vector<GravityWell*> gravityWells;
     std::vector<StageDecoupler*> stageDecouplers;
     std::vector<KinematicDriver*> kinematicDrivers;
+    std::vector<PendingFracture> pendingFractures;
     mutable DynamicAABBTree broadPhaseTree;
     mutable std::unordered_map<RigidBody*, int> bodyProxies;
 
@@ -325,6 +347,17 @@ public:
         const RigidBody& body,
         std::size_t sampleCount = 72
     ) const;
+    void queueFracture(
+        RigidBody* body,
+        const Vector2& impactPoint,
+        const Vector2& impactNormal,
+        float impulse
+    );
+    const std::vector<PendingFracture>& getPendingFractures() const;
+    std::size_t processPendingFractures(
+        std::vector<RigidBody>& shardStorage,
+        std::vector<FractureResult>* outResults = nullptr
+    );
     void addKinematicDriver(KinematicDriver* driver);
     void removeKinematicDriver(KinematicDriver* driver);
     void clearKinematicDrivers();

@@ -708,6 +708,56 @@ void RigidBody::setAeroMagnusCoefficient(float magnusCoeff)
     aeroMagnusCoefficient = std::max(0.0f, magnusCoeff);
 }
 
+bool RigidBody::isFracturable() const
+{
+    return fracturable;
+}
+
+void RigidBody::setFracturable(bool enabled)
+{
+    fracturable = enabled;
+}
+
+float RigidBody::getFractureImpulseThreshold() const
+{
+    return fractureImpulseThreshold;
+}
+
+void RigidBody::setFractureImpulseThreshold(float impulseThreshold)
+{
+    fractureImpulseThreshold = std::max(0.5f, impulseThreshold);
+}
+
+int RigidBody::getFractureShardCount() const
+{
+    return fractureShardCount;
+}
+
+void RigidBody::setFractureShardCount(int count)
+{
+    fractureShardCount = std::clamp(count, 2, 16);
+}
+
+int RigidBody::getFractureGeneration() const
+{
+    return fractureGeneration;
+}
+
+void RigidBody::setFractureGeneration(int generation)
+{
+    fractureGeneration = std::max(0, generation);
+}
+
+int RigidBody::getMaxFractureDepth() const
+{
+    return maxFractureDepth;
+}
+
+void RigidBody::setMaxFractureDepth(int depth)
+{
+    maxFractureDepth = std::clamp(depth, 1, 4);
+}
+
 const CollisionFilter& RigidBody::getCollisionFilter() const
 {
     return filter;

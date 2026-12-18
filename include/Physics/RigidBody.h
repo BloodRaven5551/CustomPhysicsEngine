@@ -70,6 +70,12 @@ private:
     float aeroDragCoefficient = 0.35f;
     float aeroMagnusCoefficient = 0.45f;
 
+    bool fracturable = false;
+    float fractureImpulseThreshold = 14.0f;
+    int fractureShardCount = 6;
+    int fractureGeneration = 0;
+    int maxFractureDepth = 2;
+
     Material material;
     CollisionFilter filter;
 
@@ -230,6 +236,17 @@ public:
     void setAeroDragCoefficient(float dragCoeff);
     float getAeroMagnusCoefficient() const;
     void setAeroMagnusCoefficient(float magnusCoeff);
+
+    bool isFracturable() const;
+    void setFracturable(bool enabled);
+    float getFractureImpulseThreshold() const;
+    void setFractureImpulseThreshold(float impulseThreshold);
+    int getFractureShardCount() const;
+    void setFractureShardCount(int count);
+    int getFractureGeneration() const;
+    void setFractureGeneration(int generation);
+    int getMaxFractureDepth() const;
+    void setMaxFractureDepth(int depth);
 
     const CollisionFilter& getCollisionFilter() const;
     void setCollisionFilter(const CollisionFilter& newFilter);

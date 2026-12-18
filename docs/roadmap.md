@@ -75,7 +75,7 @@
 - [x] **3. Interactive Fluids, Terrain Sketching &amp; Collision Layers:** Selectable/resizable `FluidVolume` tanks &amp; wind zones in `Inspect`/viewport (with center &amp; 4-corner handles + Scene Outliner selection), freehand/polyline `ChainCollider` terrain drawing tool (`WorkbenchTool::SketchTerrain` / `P`), and interactive `CollisionFilter` (`categoryBits`, `maskBits`, `groupIndex`) matrix UI.
 
 ### Tier 2 — Destructible Physics &amp; Soft-Material Mechanics
-- [ ] **4. Real-Time Voronoi Fracture:** Impact-triggered convex shard splitting on `PolygonCollider`/`OBBCollider` bodies conserving total area/mass and inheriting linear + rotational ($\boldsymbol{\omega} \times \mathbf{r}$) shard velocities.
+- [x] **4. Real-Time Voronoi Fracture:** Impact- &amp; explosion-triggered Sutherland–Hodgman convex Voronoi shard splitting on `Polygon`/`OBB`/`AABB`/`Circle` bodies conserving total area/mass, inheriting linear + rotational ($\boldsymbol{\omega} \times \mathbf{r}$) velocities, with multi-generation depth control, JSON serialization, and `Brittle / Shatterable` + `Shatter Now` studio controls.
 - [ ] **5. Interactive Slicer Tool &amp; Tearable Soft Bodies:** Tearable `SoftBody` cloth/ropes past `maxStretchRatio`/`tearForce` plus real-time viewport laser/blade slicing across ropes, cloth, joints, and convex polygons.
 - [ ] **6. Sticky / Adhesive Materials &amp; Breakable Contact Welds:** Toggleable contact adhesion (`stickyThreshold`) so projectiles/slime/magnets latch dynamically onto targets until pulled past break strength.
 
