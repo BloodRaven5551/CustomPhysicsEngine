@@ -92,6 +92,28 @@
         </div>
       </div>
 
+      <h2 id="tiers">Advanced 2D Capabilities Roadmap (Tiers 1–4 · Items 1–13)</h2>
+      <table>
+        <thead>
+          <tr><th width="14%">Tier &amp; ID</th><th width="28%">Capability</th><th>Scope</th><th width="14%">Status</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>Tier 1 · #1</code></td><td><strong>Advanced Kinematics &amp; Animator</strong></td><td>Velocity-coupled <code>KinematicDriver</code>s (<code>PingPongPath</code>, <code>LoopPath</code>, <code>CircularOrbit</code>, <code>SwingPendulum</code>) with <code>EaseInOut</code>, dwell waits, path/handle viewport dragging, and JSON persistence.</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><code>Tier 1 · #2</code></td><td><strong>Multi-Stage Rockets &amp; Orbits</strong></td><td>Radial <code>GravityWell</code> planets + atmospheres, multi-thruster/RCS mounts, staging, decouplers, lift, conic orbit predictor.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 1 · #3</code></td><td><strong>Interactive Fluids, Terrain &amp; Layers</strong></td><td>Editable/movable <code>FluidVolume</code>s, polyline <code>ChainCollider</code> draw tool, UI <code>CollisionFilter</code> masks.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 2 · #4</code></td><td><strong>Real-Time Voronoi Fracture</strong></td><td>Impact shattering into convex shards conserving mass/area and rotational shard velocities.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 2 · #5</code></td><td><strong>Slicer Tool &amp; Tearable Cloth</strong></td><td>Constraint tearing past stretch limits + live blade slicing across ropes, cloth, joints, and polygons.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 2 · #6</code></td><td><strong>Sticky / Adhesive Surfaces</strong></td><td>Dynamic contact latching with configurable break thresholds for slime, magnets, and sticky attachments.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 3 · #7</code></td><td><strong>2D SPH Liquid &amp; Granular Solver</strong></td><td>Spatial-hash pourable Water, Oil, Lava, and Sand with two-way rigid coupling.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 3 · #8</code></td><td><strong>Electromagnetism</strong></td><td>Coulomb charges (<code>q</code>) and Lorentz magnetic zones (<code>B</code>) curving particle/body paths.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 3 · #9</code></td><td><strong>Portals &amp; Time-Dilation Zones</strong></td><td>Linked momentum-transforming portals and localized slow-mo / fast-forward bubbles.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 3 · #10</code></td><td><strong>Thermodynamics &amp; Explosives</strong></td><td>Frictional/re-entry heating, ignition, and cascading fuel/explosive chain reactions.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 4 · #11</code></td><td><strong>Trigger Wiring &amp; Game Mode</strong></td><td>No-code Sensor/Impact/Timer/Keyboard rules driving stages, motors, portals, and spawners.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 4 · #12</code></td><td><strong>Ragdoll, Robotics &amp; IK Builder</strong></td><td>1-click Ragdoll, Rover, Rocket, and Robotic Arm templates with inverse kinematics.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><code>Tier 4 · #13</code></td><td><strong>VFX Particles, Trails &amp; Lock-On</strong></td><td>Exhaust/sparks/splash emitters, orbit ribbon trails, Camera Follow, and telemetry CSV export.</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+        </tbody>
+      </table>
+
       <h2 id="next">Next Horizon: Phase 16 (3D Engine Expansion)</h2>
       <ul>
         <li>Refresh standalone Release packaging via <code>scripts/package_release.ps1 -ToDesktop</code>.</li>

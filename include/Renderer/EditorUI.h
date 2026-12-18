@@ -269,6 +269,12 @@ struct EditorActions
     bool toggleSelectedOneWay = false;
     bool conveyorSpeedChanged = false;
 
+    int kinematicModeRequested = -1;
+    bool kinematicAddWaypoint = false;
+    bool kinematicPopWaypoint = false;
+    bool kinematicResetProgress = false;
+    bool kinematicPresetSpanX = false;
+
     bool toggleRecord = false;
     bool scrubReplay = false;
     bool toggleReplayPlay = false;
@@ -473,6 +479,7 @@ private:
         RigidBody* selectedBody,
         SoftBody* selectedSoftBody,
         bool selectedHasThruster,
+        PhysicsWorld::KinematicDriver* selectedKinematicDriver,
         const PhysicsWorld::StepStats& stats,
         float linearKE,
         float angularKE,
@@ -588,6 +595,7 @@ public:
         RigidBody* selectedBody,
         SoftBody* selectedSoftBody,
         bool selectedHasThruster,
+        PhysicsWorld::KinematicDriver* selectedKinematicDriver,
         bool hasPendingJointAnchor,
         const PhysicsWorld::StepStats& stats,
         float linearKE,

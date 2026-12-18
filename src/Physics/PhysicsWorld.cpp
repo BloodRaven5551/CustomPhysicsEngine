@@ -962,6 +962,14 @@ void PhysicsWorld::removeBody(RigidBody* body)
         }
     );
 
+    std::erase_if(
+        kinematicDrivers,
+        [body](const KinematicDriver* driver)
+        {
+            return driver == nullptr || driver->body == body;
+        }
+    );
+
     std::erase(bodies, body);
 }
 
@@ -1150,6 +1158,32 @@ void PhysicsWorld::clearThrusters()
 const std::vector<PhysicsWorld::BodyThruster*>& PhysicsWorld::getThrusters() const
 {
     return thrusters;
+}
+
+void PhysicsWorld::addKinematicDriver(KinematicDriver* driver)
+{
+    if (driver != nullptr)
+    {
+        kinematicDrivers.push_back(driver);
+    }
+}
+
+void PhysicsWorld::removeKinematicDriver(KinematicDriver* driver)
+{
+    if (driver != nullptr)
+    {
+        std::erase(kinematicDrivers, driver);
+    }
+}
+
+void PhysicsWorld::clearKinematicDrivers()
+{
+    kinematicDrivers.clear();
+}
+
+const std::vector<PhysicsWorld::KinematicDriver*>& PhysicsWorld::getKinematicDrivers() const
+{
+    return kinematicDrivers;
 }
 
 std::size_t PhysicsWorld::applyExplosion(
@@ -1668,6 +1702,194 @@ namespace
     }
 }
 
+void PhysicsWorld::applyKinematicDrivers(float deltaTime)
+{
+    if (deltaTime <= 1e-6f || kinematicDrivers.empty())
+    {
+        return;
+    }
+
+    const float invDt = 1.0f / deltaTime;
+    constexpr float kTwoPiFloat = 6.28318530717958647692f;
+    auto shortestAngleDelta = [](float fromRad, float toRad) -> float
+    {
+        float d = std::fmod(toRad - fromRad + kPiFloat, kTwoPiFloat);
+        if (d < 0.0f) d += kTwoPiFloat;
+        return d - kPiFloat;
+    };
+
+    for (KinematicDriver* driver : kinematicDrivers)
+    {
+        if (driver == nullptr ||
+            driver->body == nullptr ||
+            !driver->enabled ||
+            !driver->body->isKinematic() ||
+            driver->mode == KinematicMotionMode::ManualVelocity)
+        {
+            continue;
+        }
+
+        RigidBody* body = driver->body;
+        if (driver->mode == KinematicMotionMode::PingPongPath ||
+            driver->mode == KinematicMotionMode::LoopPath)
+        {
+            const std::size_t n = driver->waypoints.size();
+            if (n < 2)
+            {
+                body->setVelocity(Vector2(0.0f, 0.0f));
+                body->setAngularVelocity(driver->targetSpinRate);
+                continue;
+            }
+
+            const bool isLoop = (driver->mode == KinematicMotionMode::LoopPath);
+            const std::size_t segCount = isLoop ? n : (n - 1);
+            std::vector<float> segLens(segCount, 0.0f);
+            float totalLen = 0.0f;
+            for (std::size_t s = 0; s < segCount; ++s)
+            {
+                const Vector2& pA = driver->waypoints[s];
+                const Vector2& pB = driver->waypoints[(s + 1) % n];
+                segLens[s] = (pB - pA).magnitude();
+                totalLen += segLens[s];
+            }
+            if (totalLen <= 1e-5f)
+            {
+                body->setVelocity(Vector2(0.0f, 0.0f));
+                body->setAngularVelocity(driver->targetSpinRate);
+                continue;
+            }
+
+            if (driver->dwellTimer > 0.0f)
+            {
+                driver->dwellTimer = std::max(0.0f, driver->dwellTimer - deltaTime);
+                body->setVelocity(Vector2(0.0f, 0.0f));
+                body->setAngularVelocity(driver->orientAlongPath ? 0.0f : driver->targetSpinRate);
+                continue;
+            }
+
+            float d = driver->distanceTraveled;
+            const float stepDist = std::max(0.0f, driver->speed) * deltaTime;
+            if (isLoop)
+            {
+                d = std::fmod(d + stepDist, totalLen);
+                if (d < 0.0f) d += totalLen;
+            }
+            else
+            {
+                d += (driver->forward ? 1.0f : -1.0f) * stepDist;
+                if (d >= totalLen)
+                {
+                    d = totalLen;
+                    driver->forward = false;
+                    driver->dwellTimer = std::max(0.0f, driver->waitTime);
+                }
+                else if (d <= 0.0f)
+                {
+                    d = 0.0f;
+                    driver->forward = true;
+                    driver->dwellTimer = std::max(0.0f, driver->waitTime);
+                }
+            }
+            driver->distanceTraveled = d;
+
+            float sampleD = d;
+            if (!isLoop && driver->easing == KinematicEasing::EaseInOut)
+            {
+                const float u = std::clamp(d / totalLen, 0.0f, 1.0f);
+                sampleD = totalLen * 0.5f * (1.0f - std::cos(kPiFloat * u));
+            }
+
+            float accum = 0.0f;
+            std::size_t segIdx = 0;
+            float localT = 0.0f;
+            for (std::size_t s = 0; s < segCount; ++s)
+            {
+                if (sampleD <= accum + segLens[s] || s + 1 == segCount)
+                {
+                    segIdx = s;
+                    localT = (segLens[s] > 1e-6f)
+                        ? std::clamp((sampleD - accum) / segLens[s], 0.0f, 1.0f)
+                        : 0.0f;
+                    break;
+                }
+                accum += segLens[s];
+            }
+
+            if (isLoop && driver->easing == KinematicEasing::EaseInOut)
+            {
+                localT = 0.5f * (1.0f - std::cos(kPiFloat * localT));
+            }
+
+            const Vector2& pA = driver->waypoints[segIdx];
+            const Vector2& pB = driver->waypoints[(segIdx + 1) % n];
+            const Vector2 targetPos = pA + (pB - pA) * localT;
+            body->setVelocity((targetPos - body->getPosition()) * invDt);
+
+            if (driver->orientAlongPath)
+            {
+                const Vector2 dir = pB - pA;
+                if (dir.squaredMagnitude() > 1e-8f)
+                {
+                    const float targetAngle = std::atan2(dir.y, dir.x);
+                    body->setAngularVelocity(
+                        shortestAngleDelta(body->getRotation(), targetAngle) * invDt
+                    );
+                }
+            }
+            else
+            {
+                body->setAngularVelocity(driver->targetSpinRate);
+            }
+        }
+        else if (driver->mode == KinematicMotionMode::CircularOrbit)
+        {
+            float th = std::fmod(
+                driver->distanceTraveled + driver->angularSpeed * deltaTime,
+                kTwoPiFloat
+            );
+            driver->distanceTraveled = th;
+
+            const float rad = std::max(0.05f, driver->orbitRadius);
+            const Vector2 targetPos =
+                driver->orbitCenter + Vector2(std::cos(th), std::sin(th)) * rad;
+            body->setVelocity((targetPos - body->getPosition()) * invDt);
+
+            if (driver->orientAlongPath)
+            {
+                const float tangentAngle = th + 0.5f * kPiFloat;
+                body->setAngularVelocity(
+                    shortestAngleDelta(body->getRotation(), tangentAngle) * invDt
+                );
+            }
+            else
+            {
+                body->setAngularVelocity(driver->targetSpinRate);
+            }
+        }
+        else if (driver->mode == KinematicMotionMode::SwingPendulum)
+        {
+            if (!driver->waypoints.empty())
+            {
+                body->setVelocity((driver->waypoints[0] - body->getPosition()) * invDt);
+            }
+            else
+            {
+                body->setVelocity(Vector2(0.0f, 0.0f));
+            }
+            float phase = std::fmod(
+                driver->distanceTraveled + driver->angularSpeed * deltaTime,
+                kTwoPiFloat
+            );
+            driver->distanceTraveled = phase;
+            const float targetAngle =
+                driver->baseAngle + driver->swingAmplitudeRad * std::sin(phase);
+            body->setAngularVelocity(
+                shortestAngleDelta(body->getRotation(), targetAngle) * invDt
+            );
+        }
+    }
+}
+
 void PhysicsWorld::applyFluidsAndThrusters(float deltaTime)
 {
     for (BodyThruster* thruster : thrusters)
@@ -1782,6 +2004,7 @@ void PhysicsWorld::applyFluidsAndThrusters(float deltaTime)
 
 void PhysicsWorld::update(float deltaTime)
 {
+    applyKinematicDrivers(deltaTime);
     syncSpatialProxies(0.0f);
 
     // Wake any body with an active thruster before propagating sleep islands.
@@ -1807,8 +2030,30 @@ void PhysicsWorld::update(float deltaTime)
 
         auto wakePair = [](RigidBody* bodyA, RigidBody* bodyB) -> bool
         {
-            if (bodyA == nullptr || bodyB == nullptr ||
-                bodyA->getInverseMass() <= 0.0f ||
+            if (bodyA == nullptr || bodyB == nullptr)
+            {
+                return false;
+            }
+
+            const bool movingKinA = bodyA->isKinematic() &&
+                (bodyA->getVelocity().squaredMagnitude() > 1e-6f ||
+                 std::fabs(bodyA->getAngularVelocity()) > 1e-5f);
+            const bool movingKinB = bodyB->isKinematic() &&
+                (bodyB->getVelocity().squaredMagnitude() > 1e-6f ||
+                 std::fabs(bodyB->getAngularVelocity()) > 1e-5f);
+
+            if (movingKinA && bodyB->getInverseMass() > 0.0f && !bodyB->isAwake())
+            {
+                bodyB->setAwake(true);
+                return true;
+            }
+            if (movingKinB && bodyA->getInverseMass() > 0.0f && !bodyA->isAwake())
+            {
+                bodyA->setAwake(true);
+                return true;
+            }
+
+            if (bodyA->getInverseMass() <= 0.0f ||
                 bodyB->getInverseMass() <= 0.0f)
             {
                 return false;
@@ -2829,7 +3074,8 @@ void PhysicsWorld::update(float deltaTime)
 
                     RigidBody probeB = *bodyB;
                     const bool bDynamicAwake =
-                        bodyB->getInverseMass() > 0.0f && bodyB->isAwake();
+                        (bodyB->getInverseMass() > 0.0f && bodyB->isAwake()) ||
+                        bodyB->isKinematic();
                     if (bDynamicAwake && tStart > bodyTime[j])
                     {
                         probeB.integratePositions((tStart - bodyTime[j]) * deltaTime);

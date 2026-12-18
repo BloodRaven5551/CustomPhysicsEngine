@@ -801,6 +801,7 @@ namespace
         std::vector<SoftBody>& softBodies,
         std::vector<PhysicsWorld::FluidVolume>& fluidVolumes,
         std::vector<PhysicsWorld::BodyThruster>& thrusters,
+        std::vector<PhysicsWorld::KinematicDriver>& kinematicDrivers,
         PlaneCollider& floor,
         PlaneCollider& leftWall,
         PlaneCollider& rightWall,
@@ -836,6 +837,8 @@ namespace
         fluidVolumes.reserve(32);
         thrusters.clear();
         thrusters.reserve(128);
+        kinematicDrivers.clear();
+        kinematicDrivers.reserve(128);
 
         bodies.clear();
         bodies.reserve(512);
@@ -1286,6 +1289,8 @@ int main()
             bool oneWayPlatform = false;
             bool hasThruster = false;
             float thrusterForce = 28.0f;
+            bool hasKinematicDriver = false;
+            PhysicsWorld::KinematicDriver kinematicDriver;
 
             // Soft payload
             SoftBody softBody;
@@ -1336,6 +1341,7 @@ int main()
         auto& softBodies = studioScene.softBodies;
         auto& fluidVolumes = studioScene.fluidVolumes;
         auto& thrusters = studioScene.thrusters;
+        auto& kinematicDrivers = studioScene.kinematicDrivers;
         std::unordered_set<const RigidBody*> removedBodies;
         std::unordered_map<const RigidBody*, float> conveyorSpeeds;
         std::unordered_set<const RigidBody*> oneWayPlatforms;
@@ -1368,9 +1374,13 @@ int main()
             ResizeRigid,
             MoveSoft,
             RotateSoft,
-            ResizeSoft
+            ResizeSoft,
+            MoveKinematicWaypoint,
+            MoveKinematicOrbitCenter
         };
         GizmoDragMode gizmoDragMode = GizmoDragMode::None;
+        PhysicsWorld::KinematicDriver* draggedKinematicDriver = nullptr;
+        int draggedKinematicWaypointIndex = -1;
         int gizmoMoveAxisLock = 0; // 0 = Free XY, 1 = X only, 2 = Y only
         bool gizmoScaleProportional = false;
         Vector2 gizmoDragStartWorld(0.0f, 0.0f);
@@ -1912,6 +1922,7 @@ int main()
                 softBodies,
                 fluidVolumes,
                 thrusters,
+                kinematicDrivers,
                 floor,
                 leftWall,
                 rightWall,
@@ -2207,6 +2218,17 @@ int main()
                     break;
                 }
             }
+            dst.hasKinematicDriver = false;
+            dst.kinematicDriver = PhysicsWorld::KinematicDriver{};
+            for (const PhysicsWorld::KinematicDriver& kd : kinematicDrivers)
+            {
+                if (kd.body == &src && !removedBodies.contains(kd.body))
+                {
+                    dst.hasKinematicDriver = true;
+                    dst.kinematicDriver = kd;
+                    break;
+                }
+            }
         };
 
         auto spawnRigidFromClipboard = [&](const ClipboardData& src, const Vector2& spawnPos) -> RigidBody*
@@ -2264,6 +2286,21 @@ int main()
                     true
                 });
                 world.addThruster(&thrusters.back());
+            }
+            if (src.hasKinematicDriver &&
+                copy.isKinematic() &&
+                kinematicDrivers.size() < kinematicDrivers.capacity())
+            {
+                PhysicsWorld::KinematicDriver cloned = src.kinematicDriver;
+                cloned.body = &copy;
+                const Vector2 delta = spawnPos - src.originalPos;
+                for (Vector2& wp : cloned.waypoints)
+                {
+                    wp += delta;
+                }
+                cloned.orbitCenter += delta;
+                kinematicDrivers.push_back(cloned);
+                world.addKinematicDriver(&kinematicDrivers.back());
             }
             return &copy;
         };
@@ -2991,6 +3028,42 @@ int main()
                             preClickSnapshot = SceneSerializer::serializeToJson(world, buildSurfaceTags());
                             if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
                             {
+                                PhysicsWorld::KinematicDriver* selKD = nullptr;
+                                for (PhysicsWorld::KinematicDriver& kd : kinematicDrivers)
+                                {
+                                    if (kd.body == selectedBody && !removedBodies.contains(kd.body))
+                                    {
+                                        selKD = &kd;
+                                        break;
+                                    }
+                                }
+                                if (selKD != nullptr &&
+                                    (selKD->mode == PhysicsWorld::KinematicMotionMode::PingPongPath ||
+                                     selKD->mode == PhysicsWorld::KinematicMotionMode::LoopPath))
+                                {
+                                    for (std::size_t wi = 0; wi < selKD->waypoints.size(); ++wi)
+                                    {
+                                        if ((worldPos - selKD->waypoints[wi]).squaredMagnitude() <= knobHitSq)
+                                        {
+                                            gizmoDragMode = GizmoDragMode::MoveKinematicWaypoint;
+                                            draggedKinematicDriver = selKD;
+                                            draggedKinematicWaypointIndex = static_cast<int>(wi);
+                                            handledGizmoClick = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                                else if (selKD != nullptr &&
+                                         selKD->mode == PhysicsWorld::KinematicMotionMode::CircularOrbit &&
+                                         (worldPos - selKD->orbitCenter).squaredMagnitude() <= knobHitSq)
+                                {
+                                    gizmoDragMode = GizmoDragMode::MoveKinematicOrbitCenter;
+                                    draggedKinematicDriver = selKD;
+                                    handledGizmoClick = true;
+                                }
+                            }
+                            if (!handledGizmoClick && selectedBody != nullptr && !removedBodies.contains(selectedBody))
+                            {
                                 Vector2 rotH, resH;
                                 Renderer::getBodyGizmoHandles(*selectedBody, rotH, resH);
                                 const Vector2 centerW = selectedBody->getPosition();
@@ -3518,7 +3591,31 @@ int main()
                     if (gizmoDragMode != GizmoDragMode::None)
                     {
                         const bool snapActive = viewState.snapToGrid || ((SDL_GetModState() & KMOD_SHIFT) != 0);
-                        if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
+                        if (gizmoDragMode == GizmoDragMode::MoveKinematicWaypoint &&
+                            draggedKinematicDriver != nullptr &&
+                            draggedKinematicWaypointIndex >= 0 &&
+                            static_cast<std::size_t>(draggedKinematicWaypointIndex) < draggedKinematicDriver->waypoints.size())
+                        {
+                            Vector2 nextWP = worldPos;
+                            if (snapActive)
+                            {
+                                nextWP.x = std::round(nextWP.x * 2.0f) * 0.5f;
+                                nextWP.y = std::round(nextWP.y * 2.0f) * 0.5f;
+                            }
+                            draggedKinematicDriver->waypoints[static_cast<std::size_t>(draggedKinematicWaypointIndex)] = nextWP;
+                        }
+                        else if (gizmoDragMode == GizmoDragMode::MoveKinematicOrbitCenter &&
+                                 draggedKinematicDriver != nullptr)
+                        {
+                            Vector2 nextCenter = worldPos;
+                            if (snapActive)
+                            {
+                                nextCenter.x = std::round(nextCenter.x * 2.0f) * 0.5f;
+                                nextCenter.y = std::round(nextCenter.y * 2.0f) * 0.5f;
+                            }
+                            draggedKinematicDriver->orbitCenter = nextCenter;
+                        }
+                        else if (selectedBody != nullptr && !removedBodies.contains(selectedBody))
                         {
                             if (gizmoDragMode == GizmoDragMode::MoveRigid)
                             {
@@ -3690,6 +3787,8 @@ int main()
                         pendingGizmoUndoJson.clear();
                     }
                     gizmoDragMode = GizmoDragMode::None;
+                    draggedKinematicDriver = nullptr;
+                    draggedKinematicWaypointIndex = -1;
                     gizmoMoveAxisLock = 0;
                     gizmoScaleProportional = false;
                     releaseDrag();
@@ -3899,6 +3998,16 @@ int main()
                         const float xEnd = std::min(box.max.x, x + 0.28f);
                         renderer.drawLineWorld(Vector2(x, box.min.y - 0.03f), Vector2(xEnd, box.min.y - 0.03f), SDL_Color{ 70, 235, 160, 240 });
                     }
+                }
+            }
+
+            for (const PhysicsWorld::KinematicDriver* kd : world.getKinematicDrivers())
+            {
+                if (kd != nullptr &&
+                    kd->body != nullptr &&
+                    !removedBodies.contains(kd->body))
+                {
+                    renderer.drawKinematicDriverPath(*kd, kd->body == selectedBody);
                 }
             }
 
@@ -4213,6 +4322,22 @@ int main()
                 return nullptr;
             };
             PhysicsWorld::BodyThruster* activeThruster = findSelectedThruster(selectedBody);
+            auto findSelectedKinematicDriver = [&](RigidBody* target) -> PhysicsWorld::KinematicDriver*
+            {
+                if (target == nullptr)
+                {
+                    return nullptr;
+                }
+                for (PhysicsWorld::KinematicDriver& kd : kinematicDrivers)
+                {
+                    if (kd.body == target && !removedBodies.contains(kd.body))
+                    {
+                        return &kd;
+                    }
+                }
+                return nullptr;
+            };
+            PhysicsWorld::KinematicDriver* activeKinematicDriver = findSelectedKinematicDriver(selectedBody);
             if (activeThruster != nullptr && activeThruster->enabled)
             {
                 viewState.selectedThrusterForce = activeThruster->thrustForce;
@@ -4590,6 +4715,7 @@ int main()
                 selectedBody,
                 selectedSoftBody,
                 activeThruster != nullptr && activeThruster->enabled,
+                activeKinematicDriver,
                 pendingJointBodyA != nullptr,
                 world.getLastStepStats(),
                 linearKE,
@@ -5121,6 +5247,121 @@ int main()
                     });
                     world.addThruster(&thrusters.back());
                     selectedBody->setAwake(true);
+                }
+            }
+            if (actions.kinematicModeRequested >= 0 &&
+                selectedBody != nullptr &&
+                selectedBody->isKinematic())
+            {
+                recordUndoSnapshot();
+                PhysicsWorld::KinematicDriver* existing = findSelectedKinematicDriver(selectedBody);
+                if (actions.kinematicModeRequested == 0)
+                {
+                    if (existing != nullptr)
+                    {
+                        existing->mode = PhysicsWorld::KinematicMotionMode::ManualVelocity;
+                        existing->enabled = false;
+                    }
+                    setToast("Kinematic: Manual Velocity");
+                }
+                else
+                {
+                    if (existing == nullptr)
+                    {
+                        if (kinematicDrivers.size() >= kinematicDrivers.capacity())
+                        {
+                            setToast("Kinematic driver limit reached");
+                        }
+                        else
+                        {
+                            PhysicsWorld::KinematicDriver fresh;
+                            fresh.body = selectedBody;
+                            kinematicDrivers.push_back(fresh);
+                            world.addKinematicDriver(&kinematicDrivers.back());
+                            existing = &kinematicDrivers.back();
+                        }
+                    }
+                    if (existing != nullptr)
+                    {
+                        const auto newMode = static_cast<PhysicsWorld::KinematicMotionMode>(actions.kinematicModeRequested);
+                        if ((newMode == PhysicsWorld::KinematicMotionMode::PingPongPath ||
+                             newMode == PhysicsWorld::KinematicMotionMode::LoopPath) &&
+                            existing->waypoints.size() < 2)
+                        {
+                            const Vector2 p = selectedBody->getPosition();
+                            existing->waypoints = { p, p + Vector2(3.5f, 0.0f) };
+                            existing->distanceTraveled = 0.0f;
+                            existing->forward = true;
+                            existing->dwellTimer = 0.0f;
+                        }
+                        else if (newMode == PhysicsWorld::KinematicMotionMode::CircularOrbit &&
+                                 (existing->mode != PhysicsWorld::KinematicMotionMode::CircularOrbit ||
+                                  existing->orbitRadius < 0.2f))
+                        {
+                            existing->orbitRadius = std::clamp(existing->orbitRadius, 0.5f, 12.0f);
+                            existing->orbitCenter = selectedBody->getPosition() - Vector2(existing->orbitRadius, 0.0f);
+                        }
+                        else if (newMode == PhysicsWorld::KinematicMotionMode::SwingPendulum &&
+                                 existing->mode != PhysicsWorld::KinematicMotionMode::SwingPendulum)
+                        {
+                            existing->baseAngle = selectedBody->getRotation();
+                            existing->distanceTraveled = 0.0f;
+                        }
+                        existing->mode = newMode;
+                        existing->enabled = true;
+                    }
+                }
+            }
+            if (activeKinematicDriver != nullptr && selectedBody != nullptr && selectedBody->isKinematic())
+            {
+                if (actions.kinematicAddWaypoint)
+                {
+                    recordUndoSnapshot();
+                    const Vector2 anchor = activeKinematicDriver->waypoints.empty()
+                        ? selectedBody->getPosition()
+                        : activeKinematicDriver->waypoints.back();
+                    activeKinematicDriver->waypoints.push_back(anchor + Vector2(2.0f, 0.0f));
+                    setToast("Added kinematic waypoint");
+                }
+                if (actions.kinematicPopWaypoint)
+                {
+                    if (activeKinematicDriver->waypoints.size() > 2)
+                    {
+                        recordUndoSnapshot();
+                        activeKinematicDriver->waypoints.pop_back();
+                        activeKinematicDriver->distanceTraveled = 0.0f;
+                        activeKinematicDriver->forward = true;
+                        setToast("Removed last waypoint");
+                    }
+                    else
+                    {
+                        setToast("Minimum 2 waypoints required");
+                    }
+                }
+                if (actions.kinematicPresetSpanX)
+                {
+                    recordUndoSnapshot();
+                    const Vector2 p = selectedBody->getPosition();
+                    activeKinematicDriver->waypoints = { p, p + Vector2(4.0f, 0.0f) };
+                    activeKinematicDriver->distanceTraveled = 0.0f;
+                    activeKinematicDriver->forward = true;
+                    activeKinematicDriver->dwellTimer = 0.0f;
+                    setToast("Reset track to 4 m horizontal span");
+                }
+                if (actions.kinematicResetProgress)
+                {
+                    recordUndoSnapshot();
+                    activeKinematicDriver->distanceTraveled = 0.0f;
+                    activeKinematicDriver->forward = true;
+                    activeKinematicDriver->dwellTimer = 0.0f;
+                    if ((activeKinematicDriver->mode == PhysicsWorld::KinematicMotionMode::PingPongPath ||
+                         activeKinematicDriver->mode == PhysicsWorld::KinematicMotionMode::LoopPath) &&
+                        !activeKinematicDriver->waypoints.empty())
+                    {
+                        selectedBody->setPosition(activeKinematicDriver->waypoints.front());
+                        selectedBody->setVelocity(Vector2(0.0f, 0.0f));
+                    }
+                    setToast("Reset kinematic progress");
                 }
             }
             if (actions.deleteSelectedBody && selectedBody != nullptr)

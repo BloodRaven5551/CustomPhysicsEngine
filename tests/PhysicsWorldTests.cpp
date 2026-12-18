@@ -2876,6 +2876,129 @@ int main()
         assert(roller.getPosition().x < 9.5f);
     }
 
+    // Test 68: Advanced Kinematics & Keyframe Animator (PingPongPath, LoopPath,
+    // CircularOrbit, SwingPendulum, friction carry/wake, and SceneSerializer round-trip)
+    {
+        PhysicsWorld kinWorld;
+        kinWorld.setGravity(Vector2(0.0f, 9.8f));
+        kinWorld.setSleepingEnabled(true);
+
+        // 1) PingPongPath carrying a sleeping dynamic crate via velocity-based friction
+        RigidBody elevator(0.0f, Vector2(0.0f, 5.0f), OBBCollider(1.6f, 0.25f), 0.0f, 0.0f);
+        elevator.setBodyType(BodyType::Kinematic);
+        elevator.getMaterial().setDynamicFriction(0.0f);
+        elevator.getMaterial().setStaticFriction(0.85f);
+        elevator.getMaterial().setDynamicFriction(0.85f);
+        kinWorld.addBody(&elevator);
+
+        RigidBody crate(1.0f, Vector2(0.0f, 4.46f), OBBCollider(0.30f, 0.30f), 0.0f, 0.0f);
+        crate.getMaterial().setDynamicFriction(0.0f);
+        crate.getMaterial().setStaticFriction(0.85f);
+        crate.getMaterial().setDynamicFriction(0.85f);
+        crate.setAwake(false); // verify moving kinematic body wakes resting crate
+        kinWorld.addBody(&crate);
+
+        PhysicsWorld::KinematicDriver pingPongDriver;
+        pingPongDriver.body = &elevator;
+        pingPongDriver.mode = PhysicsWorld::KinematicMotionMode::PingPongPath;
+        pingPongDriver.easing = PhysicsWorld::KinematicEasing::Linear;
+        pingPongDriver.waypoints = { Vector2(0.0f, 5.0f), Vector2(4.0f, 5.0f) };
+        pingPongDriver.speed = 3.0f;
+        pingPongDriver.waitTime = 0.0f;
+        kinWorld.addKinematicDriver(&pingPongDriver);
+
+        // Step 60 frames (1.0s -> elevator moves ~3.0m along +X)
+        for (int s = 0; s < 60; ++s)
+        {
+            kinWorld.update(1.0f / 60.0f);
+        }
+        assert(elevator.getPosition().x > 2.8f && elevator.getPosition().x < 3.2f);
+        assert(crate.isAwake());
+        assert(crate.getPosition().x > 1.5f); // carried rightward by contact friction
+
+        // Step more frames so PingPong reaches x=4 and reverses back leftward
+        for (int s = 0; s < 60; ++s)
+        {
+            kinWorld.update(1.0f / 60.0f);
+        }
+        assert(!pingPongDriver.forward);
+        assert(elevator.getPosition().x < 3.2f);
+
+        // 2) LoopPath cycling across triangle waypoints
+        RigidBody loopBody(0.0f, Vector2(10.0f, 0.0f), 0.3f, 0.1f);
+        loopBody.setBodyType(BodyType::Kinematic);
+        kinWorld.addBody(&loopBody);
+
+        PhysicsWorld::KinematicDriver loopDriver;
+        loopDriver.body = &loopBody;
+        loopDriver.mode = PhysicsWorld::KinematicMotionMode::LoopPath;
+        loopDriver.easing = PhysicsWorld::KinematicEasing::EaseInOut;
+        loopDriver.waypoints = {
+            Vector2(10.0f, 0.0f),
+            Vector2(12.0f, 0.0f),
+            Vector2(11.0f, 2.0f)
+        };
+        loopDriver.speed = 4.0f;
+        kinWorld.addKinematicDriver(&loopDriver);
+
+        // 3) CircularOrbit maintaining fixed radius
+        RigidBody orbitBody(0.0f, Vector2(22.0f, 4.0f), 0.35f, 0.1f);
+        orbitBody.setBodyType(BodyType::Kinematic);
+        kinWorld.addBody(&orbitBody);
+
+        PhysicsWorld::KinematicDriver orbitDriver;
+        orbitDriver.body = &orbitBody;
+        orbitDriver.mode = PhysicsWorld::KinematicMotionMode::CircularOrbit;
+        orbitDriver.orbitCenter = Vector2(20.0f, 4.0f);
+        orbitDriver.orbitRadius = 2.0f;
+        orbitDriver.angularSpeed = 2.0f;
+        orbitDriver.orientAlongPath = true;
+        kinWorld.addKinematicDriver(&orbitDriver);
+
+        // 4) SwingPendulum oscillating smoothly
+        RigidBody swingBar(0.0f, Vector2(-6.0f, 4.0f), OBBCollider(1.2f, 0.15f), 0.25f, 0.1f);
+        swingBar.setBodyType(BodyType::Kinematic);
+        kinWorld.addBody(&swingBar);
+
+        PhysicsWorld::KinematicDriver swingDriver;
+        swingDriver.body = &swingBar;
+        swingDriver.mode = PhysicsWorld::KinematicMotionMode::SwingPendulum;
+        swingDriver.baseAngle = 0.25f;
+        swingDriver.swingAmplitudeRad = 0.8f;
+        swingDriver.angularSpeed = 3.0f;
+        kinWorld.addKinematicDriver(&swingDriver);
+
+        float minSwingAngle = 10.0f;
+        float maxSwingAngle = -10.0f;
+        for (int s = 0; s < 120; ++s)
+        {
+            kinWorld.update(1.0f / 60.0f);
+            const float orbitDist = (orbitBody.getPosition() - orbitDriver.orbitCenter).magnitude();
+            assert(std::fabs(orbitDist - 2.0f) < 0.08f);
+            minSwingAngle = std::min(minSwingAngle, swingBar.getRotation());
+            maxSwingAngle = std::max(maxSwingAngle, swingBar.getRotation());
+        }
+        assert(minSwingAngle < 0.25f - 0.5f);
+        assert(maxSwingAngle > 0.25f + 0.5f);
+
+        // 5) JSON serialization round-trip preserves all KinematicDrivers
+        const std::string json = SceneSerializer::serializeToJson(kinWorld);
+        PhysicsWorld restoredWorld;
+        SerializedSceneData restoredScene;
+        restoredScene.clearAndReserve();
+        const bool loaded = SceneSerializer::deserializeFromJson(json, restoredWorld, restoredScene);
+        assert(loaded);
+        assert(restoredWorld.getKinematicDrivers().size() == 4);
+        assert(restoredScene.kinematicDrivers[0].mode == PhysicsWorld::KinematicMotionMode::PingPongPath);
+        assert(restoredScene.kinematicDrivers[0].waypoints.size() == 2);
+        assert(restoredScene.kinematicDrivers[1].mode == PhysicsWorld::KinematicMotionMode::LoopPath);
+        assert(restoredScene.kinematicDrivers[1].easing == PhysicsWorld::KinematicEasing::EaseInOut);
+        assert(restoredScene.kinematicDrivers[2].mode == PhysicsWorld::KinematicMotionMode::CircularOrbit);
+        assert(nearlyEqual(restoredScene.kinematicDrivers[2].orbitRadius, 2.0f));
+        assert(restoredScene.kinematicDrivers[3].mode == PhysicsWorld::KinematicMotionMode::SwingPendulum);
+        assert(nearlyEqual(restoredScene.kinematicDrivers[3].swingAmplitudeRad, 0.8f));
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

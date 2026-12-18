@@ -161,6 +161,46 @@ public:
         bool enabled = true;
     };
 
+    enum class KinematicMotionMode : int
+    {
+        ManualVelocity = 0,
+        PingPongPath = 1,
+        LoopPath = 2,
+        CircularOrbit = 3,
+        SwingPendulum = 4
+    };
+
+    enum class KinematicEasing : int
+    {
+        Linear = 0,
+        EaseInOut = 1
+    };
+
+    /**
+     * @brief Procedural keyframe/path/oscillator controller driving a Kinematic RigidBody
+     *        via exact per-step velocity & angular velocity targets for physical contact friction.
+     */
+    struct KinematicDriver
+    {
+        RigidBody* body = nullptr;
+        KinematicMotionMode mode = KinematicMotionMode::PingPongPath;
+        KinematicEasing easing = KinematicEasing::EaseInOut;
+        std::vector<Vector2> waypoints;
+        float speed = 2.5f;
+        float distanceTraveled = 0.0f; // meters along path or radians for orbit/swing
+        float waitTime = 0.0f;
+        float dwellTimer = 0.0f;
+        bool forward = true;
+        Vector2 orbitCenter = Vector2(0.0f, 0.0f);
+        float orbitRadius = 3.0f;
+        float angularSpeed = 1.4f;
+        bool orientAlongPath = false;
+        float baseAngle = 0.0f;
+        float swingAmplitudeRad = 0.785398f;
+        float targetSpinRate = 0.0f;
+        bool enabled = true;
+    };
+
 private:
     StepStats lastStepStats;
     std::vector<ContactDebugInfo> lastContactDebugInfo;
@@ -174,10 +214,12 @@ private:
     PreSolveCallback preSolveCallback;
     std::vector<FluidVolume*> fluidVolumes;
     std::vector<BodyThruster*> thrusters;
+    std::vector<KinematicDriver*> kinematicDrivers;
     mutable DynamicAABBTree broadPhaseTree;
     mutable std::unordered_map<RigidBody*, int> bodyProxies;
 
     void syncSpatialProxies(float velocityLeadTime = 0.0f) const;
+    void applyKinematicDrivers(float deltaTime);
     void applyFluidsAndThrusters(float deltaTime);
 
     void applyRollingResistance(
@@ -212,6 +254,10 @@ public:
     void removeThruster(BodyThruster* thruster);
     void clearThrusters();
     const std::vector<BodyThruster*>& getThrusters() const;
+    void addKinematicDriver(KinematicDriver* driver);
+    void removeKinematicDriver(KinematicDriver* driver);
+    void clearKinematicDrivers();
+    const std::vector<KinematicDriver*>& getKinematicDrivers() const;
     std::size_t applyExplosion(
         const Vector2& center,
         float radius,

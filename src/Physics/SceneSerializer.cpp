@@ -17,7 +17,8 @@ void SerializedSceneData::clearAndReserve(
     std::size_t minSoft,
     std::size_t minFluids,
     std::size_t minThrusters,
-    std::size_t minPlanes
+    std::size_t minPlanes,
+    std::size_t minDrivers
 )
 {
     bodies.clear();
@@ -44,6 +45,8 @@ void SerializedSceneData::clearAndReserve(
     fluidVolumes.reserve(minFluids);
     thrusters.clear();
     thrusters.reserve(minThrusters);
+    kinematicDrivers.clear();
+    kinematicDrivers.reserve(minDrivers);
     surfaceTags.clear();
 }
 
@@ -936,6 +939,39 @@ std::string SceneSerializer::serializeToJson(
     }
     oss << "  ],\n";
 
+    // Kinematic drivers
+    oss << "  \"kinematicDrivers\": [\n";
+    const auto& kDrivers = world.getKinematicDrivers();
+    for (std::size_t i = 0; i < kDrivers.size(); ++i)
+    {
+        const PhysicsWorld::KinematicDriver* kd = kDrivers[i];
+        oss << "    {\"body\": " << indexOfBody(kd->body)
+            << ", \"mode\": " << static_cast<int>(kd->mode)
+            << ", \"easing\": " << static_cast<int>(kd->easing)
+            << ", \"speed\": " << fmtNum(kd->speed)
+            << ", \"distanceTraveled\": " << fmtNum(kd->distanceTraveled)
+            << ", \"waitTime\": " << fmtNum(kd->waitTime)
+            << ", \"dwellTimer\": " << fmtNum(kd->dwellTimer)
+            << ", \"forward\": " << (kd->forward ? "true" : "false")
+            << ", \"orbitCenter\": ";
+        writeVec2(oss, kd->orbitCenter);
+        oss << ", \"orbitRadius\": " << fmtNum(kd->orbitRadius)
+            << ", \"angularSpeed\": " << fmtNum(kd->angularSpeed)
+            << ", \"orientAlongPath\": " << (kd->orientAlongPath ? "true" : "false")
+            << ", \"baseAngle\": " << fmtNum(kd->baseAngle)
+            << ", \"swingAmplitudeRad\": " << fmtNum(kd->swingAmplitudeRad)
+            << ", \"targetSpinRate\": " << fmtNum(kd->targetSpinRate)
+            << ", \"enabled\": " << (kd->enabled ? "true" : "false")
+            << ", \"waypoints\": [";
+        for (std::size_t w = 0; w < kd->waypoints.size(); ++w)
+        {
+            if (w > 0) oss << ", ";
+            writeVec2(oss, kd->waypoints[w]);
+        }
+        oss << "]}" << ((i + 1 < kDrivers.size()) ? "," : "") << "\n";
+    }
+    oss << "  ],\n";
+
     // Surface tags (conveyor / one-way platform)
     oss << "  \"surfaceTags\": [\n";
     for (std::size_t i = 0; i < surfaceTags.size(); ++i)
@@ -983,6 +1019,7 @@ bool SceneSerializer::deserializeFromJson(
     const JsonValue* softArr = root.find("softBodies");
     const JsonValue* fluidArr = root.find("fluidVolumes");
     const JsonValue* thrArr = root.find("thrusters");
+    const JsonValue* kinArr = root.find("kinematicDrivers");
     const JsonValue* surfArr = root.find("surfaceTags");
 
     const std::size_t bodyCap = std::max<std::size_t>(512, bodiesArr ? bodiesArr->arrVal.size() + 64 : 512);
@@ -1003,7 +1040,8 @@ bool SceneSerializer::deserializeFromJson(
         std::max<std::size_t>(64, softArr ? softArr->arrVal.size() + 16 : 64),
         std::max<std::size_t>(32, fluidArr ? fluidArr->arrVal.size() + 8 : 32),
         std::max<std::size_t>(128, thrArr ? thrArr->arrVal.size() + 16 : 128),
-        std::max<std::size_t>(16, planesArr ? planesArr->arrVal.size() + 8 : 16)
+        std::max<std::size_t>(16, planesArr ? planesArr->arrVal.size() + 8 : 16),
+        std::max<std::size_t>(128, kinArr ? kinArr->arrVal.size() + 16 : 128)
     );
 
     // 1. World config
@@ -1458,6 +1496,50 @@ bool SceneSerializer::deserializeFromJson(
                 tv.asBool("enabled", true)
             });
             outWorld.addThruster(&outData.thrusters.back());
+        }
+    }
+
+    // 7b. Kinematic drivers
+    if (kinArr != nullptr && kinArr->type == JsonValue::Type::Array)
+    {
+        for (const JsonValue& kv : kinArr->arrVal)
+        {
+            RigidBody* target = resolveBody(kv.asInt("body", -1));
+            if (target == nullptr || target == externalGroundBody)
+            {
+                continue;
+            }
+            PhysicsWorld::KinematicDriver kd;
+            kd.body = target;
+            kd.mode = static_cast<PhysicsWorld::KinematicMotionMode>(
+                std::clamp(kv.asInt("mode", 1), 0, 4)
+            );
+            kd.easing = static_cast<PhysicsWorld::KinematicEasing>(
+                std::clamp(kv.asInt("easing", 1), 0, 1)
+            );
+            kd.speed = kv.asFloat("speed", 2.5f);
+            kd.distanceTraveled = kv.asFloat("distanceTraveled", 0.0f);
+            kd.waitTime = kv.asFloat("waitTime", 0.0f);
+            kd.dwellTimer = kv.asFloat("dwellTimer", 0.0f);
+            kd.forward = kv.asBool("forward", true);
+            kd.orbitCenter = readVec2(kv, "orbitCenter");
+            kd.orbitRadius = kv.asFloat("orbitRadius", 3.0f);
+            kd.angularSpeed = kv.asFloat("angularSpeed", 1.4f);
+            kd.orientAlongPath = kv.asBool("orientAlongPath", false);
+            kd.baseAngle = kv.asFloat("baseAngle", 0.0f);
+            kd.swingAmplitudeRad = kv.asFloat("swingAmplitudeRad", 0.785398f);
+            kd.targetSpinRate = kv.asFloat("targetSpinRate", 0.0f);
+            kd.enabled = kv.asBool("enabled", true);
+            if (const JsonValue* wpArr = kv.find("waypoints");
+                wpArr != nullptr && wpArr->type == JsonValue::Type::Array)
+            {
+                for (const JsonValue& wv : wpArr->arrVal)
+                {
+                    kd.waypoints.push_back(readVec2Elem(wv));
+                }
+            }
+            outData.kinematicDrivers.push_back(kd);
+            outWorld.addKinematicDriver(&outData.kinematicDrivers.back());
         }
     }
 

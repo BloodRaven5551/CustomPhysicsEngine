@@ -1340,6 +1340,134 @@ void Renderer::drawThruster(
     drawLineWorld(mount, innerTip, SDL_Color{ 255, 248, 195, 240 });
 }
 
+void Renderer::drawKinematicDriverPath(
+    const PhysicsWorld::KinematicDriver& driver,
+    bool selected
+) const
+{
+    if (driver.body == nullptr ||
+        driver.mode == PhysicsWorld::KinematicMotionMode::ManualVelocity)
+    {
+        return;
+    }
+
+    const Uint8 baseAlpha = driver.enabled ? (selected ? 230 : 120) : (selected ? 115 : 55);
+    const SDL_Color trackColor = driver.enabled
+        ? SDL_Color{ 96, 196, 255, baseAlpha }
+        : SDL_Color{ 140, 152, 168, baseAlpha };
+
+    auto drawDashedSegment = [&](const Vector2& a, const Vector2& b, SDL_Color col)
+    {
+        const Vector2 delta = b - a;
+        const float len = delta.magnitude();
+        if (len <= 1e-4f)
+        {
+            return;
+        }
+        const Vector2 dir = delta / len;
+        constexpr float kDashLen = 0.22f;
+        constexpr float kGapLen = 0.14f;
+        const float stride = kDashLen + kGapLen;
+        for (float d = 0.0f; d < len; d += stride)
+        {
+            const float dEnd = std::min(d + kDashLen, len);
+            drawLineWorld(a + dir * d, a + dir * dEnd, col);
+        }
+    };
+
+    if (driver.mode == PhysicsWorld::KinematicMotionMode::PingPongPath ||
+        driver.mode == PhysicsWorld::KinematicMotionMode::LoopPath)
+    {
+        if (driver.waypoints.size() >= 2)
+        {
+            for (std::size_t i = 0; i + 1 < driver.waypoints.size(); ++i)
+            {
+                drawDashedSegment(driver.waypoints[i], driver.waypoints[i + 1], trackColor);
+            }
+            if (driver.mode == PhysicsWorld::KinematicMotionMode::LoopPath)
+            {
+                drawDashedSegment(driver.waypoints.back(), driver.waypoints.front(), trackColor);
+            }
+        }
+
+        for (std::size_t i = 0; i < driver.waypoints.size(); ++i)
+        {
+            const float r = selected ? 0.11f : 0.06f;
+            if (selected)
+            {
+                drawFilledCircle(driver.waypoints[i], r + 0.03f, SDL_Color{ 20, 24, 32, 235 });
+            }
+            const SDL_Color nodeCol = (i == 0)
+                ? SDL_Color{ 72, 224, 168, baseAlpha }
+                : SDL_Color{ 96, 196, 255, baseAlpha };
+            drawFilledCircle(driver.waypoints[i], r, nodeCol);
+        }
+        return;
+    }
+
+    if (driver.mode == PhysicsWorld::KinematicMotionMode::CircularOrbit)
+    {
+        const float r = std::max(0.05f, driver.orbitRadius);
+        constexpr int kSegments = 48;
+        for (int i = 0; i < kSegments; ++i)
+        {
+            if ((i % 2) != 0)
+            {
+                continue;
+            }
+            const float t0 = (kTwoPi * static_cast<float>(i)) / kSegments;
+            const float t1 = (kTwoPi * static_cast<float>(i + 1)) / kSegments;
+            const Vector2 p0 = driver.orbitCenter + Vector2(std::cos(t0), std::sin(t0)) * r;
+            const Vector2 p1 = driver.orbitCenter + Vector2(std::cos(t1), std::sin(t1)) * r;
+            drawLineWorld(p0, p1, trackColor);
+        }
+
+        drawDashedSegment(
+            driver.orbitCenter,
+            driver.body->getPosition(),
+            SDL_Color{ 140, 210, 255, static_cast<Uint8>(baseAlpha / 2) }
+        );
+
+        const float centerR = selected ? 0.115f : 0.065f;
+        if (selected)
+        {
+            drawFilledCircle(driver.orbitCenter, centerR + 0.03f, SDL_Color{ 20, 24, 32, 235 });
+        }
+        drawFilledCircle(driver.orbitCenter, centerR, SDL_Color{ 255, 196, 86, baseAlpha });
+        return;
+    }
+
+    if (driver.mode == PhysicsWorld::KinematicMotionMode::SwingPendulum)
+    {
+        const Vector2 center = driver.body->getPosition();
+        const float amp = std::max(0.05f, std::abs(driver.swingAmplitudeRad));
+        const float arcRadius = 0.95f;
+        constexpr int kArcSteps = 20;
+        for (int i = 0; i < kArcSteps; ++i)
+        {
+            const float f0 = -1.0f + 2.0f * (static_cast<float>(i) / kArcSteps);
+            const float f1 = -1.0f + 2.0f * (static_cast<float>(i + 1) / kArcSteps);
+            const float a0 = driver.baseAngle + f0 * amp;
+            const float a1 = driver.baseAngle + f1 * amp;
+            drawLineWorld(
+                center + Vector2(std::cos(a0), std::sin(a0)) * arcRadius,
+                center + Vector2(std::cos(a1), std::sin(a1)) * arcRadius,
+                trackColor
+            );
+        }
+        drawLineWorld(
+            center,
+            center + Vector2(std::cos(driver.baseAngle - amp), std::sin(driver.baseAngle - amp)) * arcRadius,
+            SDL_Color{ 255, 196, 86, baseAlpha }
+        );
+        drawLineWorld(
+            center,
+            center + Vector2(std::cos(driver.baseAngle + amp), std::sin(driver.baseAngle + amp)) * arcRadius,
+            SDL_Color{ 255, 196, 86, baseAlpha }
+        );
+    }
+}
+
 void Renderer::drawContactGizmos(
     const std::vector<PhysicsWorld::ContactDebugInfo>& contacts
 ) const

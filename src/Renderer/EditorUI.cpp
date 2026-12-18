@@ -1374,6 +1374,7 @@ int EditorUI::renderInspectTab(
     RigidBody* selectedBody,
     SoftBody* selectedSoftBody,
     bool selectedHasThruster,
+    PhysicsWorld::KinematicDriver* selectedKinematicDriver,
     const PhysicsWorld::StepStats& stats,
     float linearKE,
     float angularKE,
@@ -1595,6 +1596,175 @@ int EditorUI::renderInspectTab(
                 sy += 22;
                 drawSlider(sdl, 406, sx, sy, sw, "Thrust Force", state.selectedThrusterForce, 5.0f, 120.0f, " N", 0, thrusterActive);
                 sy += 26;
+
+                if (selectedBody->isKinematic())
+                {
+                    drawSectionLabel(
+                        sdl,
+                        sx,
+                        sy,
+                        sw,
+                        "KINEMATIC MOTION DRIVER",
+                        "Kinematic Keyframe Driver",
+                        "Animates kinematic bodies along waypoints, circular orbits, or pendulum swings while transferring surface friction to resting objects."
+                    );
+                    sy += 21;
+
+                    const int currentMode = (selectedKinematicDriver != nullptr)
+                        ? static_cast<int>(selectedKinematicDriver->mode)
+                        : 0;
+                    const SDL_Color teal{ 24, 165, 148, 255 };
+                    const int thirdW = (sw - 8) / 3;
+
+                    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 21 }, "Manual", currentMode == 0, blue, true))
+                    {
+                        actions.kinematicModeRequested = 0;
+                    }
+                    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 21 }, "Ping-Pong", currentMode == 1, teal, true))
+                    {
+                        actions.kinematicModeRequested = 1;
+                    }
+                    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 21 }, "Loop", currentMode == 2, teal, true))
+                    {
+                        actions.kinematicModeRequested = 2;
+                    }
+                    sy += 24;
+
+                    if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 21 }, "Orbit", currentMode == 3, teal, true))
+                    {
+                        actions.kinematicModeRequested = 3;
+                    }
+                    if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 21 }, "Swing", currentMode == 4, teal, true))
+                    {
+                        actions.kinematicModeRequested = 4;
+                    }
+                    sy += 25;
+
+                    if (selectedKinematicDriver != nullptr &&
+                        selectedKinematicDriver->mode != PhysicsWorld::KinematicMotionMode::ManualVelocity)
+                    {
+                        drawSwitchRow(
+                            sdl,
+                            sx,
+                            sy,
+                            sw,
+                            "Driver Active",
+                            selectedKinematicDriver->enabled,
+                            "Enable Kinematic Driver",
+                            "Pauses or resumes the automated keyframe trajectory without deleting its waypoints.",
+                            teal
+                        );
+                        sy += 22;
+
+                        if (selectedKinematicDriver->mode == PhysicsWorld::KinematicMotionMode::PingPongPath ||
+                            selectedKinematicDriver->mode == PhysicsWorld::KinematicMotionMode::LoopPath)
+                        {
+                            drawSlider(sdl, 430, sx, sy, sw, "Move Speed", selectedKinematicDriver->speed, 0.2f, 15.0f, " m/s", 1, true);
+                            sy += 26;
+                            drawSlider(sdl, 431, sx, sy, halfW, "Wait", selectedKinematicDriver->waitTime, 0.0f, 4.0f, " s", 2, true);
+                            drawSlider(sdl, 432, sx + halfW + 6, sy, halfW, "Spin", selectedKinematicDriver->targetSpinRate, -8.0f, 8.0f, " r/s", 1, true);
+                            sy += 26;
+
+                            bool smoothEase = (selectedKinematicDriver->easing == PhysicsWorld::KinematicEasing::EaseInOut);
+                            if (drawSwitchRow(
+                                    sdl,
+                                    sx,
+                                    sy,
+                                    sw,
+                                    "Smooth Ease",
+                                    smoothEase,
+                                    "Segment Easing",
+                                    "Smoothstep acceleration/deceleration across waypoints vs constant speed.",
+                                    blue
+                                ))
+                            {
+                                selectedKinematicDriver->easing = smoothEase
+                                    ? PhysicsWorld::KinematicEasing::EaseInOut
+                                    : PhysicsWorld::KinematicEasing::Linear;
+                            }
+                            sy += 22;
+
+                            drawSwitchRow(
+                                sdl,
+                                sx,
+                                sy,
+                                sw,
+                                "Face Travel Dir",
+                                selectedKinematicDriver->orientAlongPath,
+                                "Auto-Orient",
+                                "Aligns the kinematic body angle to the current path direction.",
+                                blue
+                            );
+                            sy += 22;
+
+                            if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 21 }, "+ Waypoint", false, teal, true))
+                            {
+                                actions.kinematicAddWaypoint = true;
+                            }
+                            if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 21 }, "- Pop WP", false, SDL_Color{ 150, 72, 72, 255 }, true))
+                            {
+                                actions.kinematicPopWaypoint = true;
+                            }
+                            if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 21 }, "Span X", false, blue, true))
+                            {
+                                actions.kinematicPresetSpanX = true;
+                            }
+                            sy += 24;
+
+                            const std::string wpInfo =
+                                "Waypoints: " + std::to_string(selectedKinematicDriver->waypoints.size()) +
+                                "  (Drag dots in canvas)";
+                            textRenderer.drawText(sx, sy, wpInfo, SDL_Color{ 165, 195, 225, 255 }, TextStyle::Small);
+                            sy += 17;
+
+                            if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 21 }, "Reset Path Progress", false, blue, true))
+                            {
+                                actions.kinematicResetProgress = true;
+                            }
+                            sy += 26;
+                        }
+                        else if (selectedKinematicDriver->mode == PhysicsWorld::KinematicMotionMode::CircularOrbit)
+                        {
+                            drawSlider(sdl, 433, sx, sy, sw, "Orbit Radius", selectedKinematicDriver->orbitRadius, 0.4f, 12.0f, " m", 2, true);
+                            sy += 26;
+                            drawSlider(sdl, 434, sx, sy, halfW, "Orbit Speed", selectedKinematicDriver->angularSpeed, -8.0f, 8.0f, " r/s", 2, true);
+                            drawSlider(sdl, 432, sx + halfW + 6, sy, halfW, "Spin", selectedKinematicDriver->targetSpinRate, -8.0f, 8.0f, " r/s", 1, true);
+                            sy += 26;
+                            drawSwitchRow(
+                                sdl,
+                                sx,
+                                sy,
+                                sw,
+                                "Face Orbit Tangent",
+                                selectedKinematicDriver->orientAlongPath,
+                                "Tangent Facing",
+                                "Aligns the orbiting body orientation with its circular tangent.",
+                                blue
+                            );
+                            sy += 22;
+                            textRenderer.drawText(sx, sy, "Tip: Drag orange center handle in canvas", SDL_Color{ 225, 195, 130, 255 }, TextStyle::Small);
+                            sy += 18;
+                        }
+                        else if (selectedKinematicDriver->mode == PhysicsWorld::KinematicMotionMode::SwingPendulum)
+                        {
+                            constexpr float kRadToDeg = 57.2957795f;
+                            constexpr float kDegToRad = 0.0174532925f;
+                            float ampDeg = selectedKinematicDriver->swingAmplitudeRad * kRadToDeg;
+                            if (drawSlider(sdl, 435, sx, sy, sw, "Swing Angle", ampDeg, 5.0f, 175.0f, " deg", 0, true))
+                            {
+                                selectedKinematicDriver->swingAmplitudeRad = ampDeg * kDegToRad;
+                            }
+                            sy += 26;
+                            drawSlider(sdl, 434, sx, sy, halfW, "Frequency", selectedKinematicDriver->angularSpeed, 0.2f, 8.0f, " r/s", 2, true);
+                            float baseDeg = selectedKinematicDriver->baseAngle * kRadToDeg;
+                            if (drawSlider(sdl, 436, sx + halfW + 6, sy, halfW, "Center", baseDeg, -180.0f, 180.0f, " deg", 0, true))
+                            {
+                                selectedKinematicDriver->baseAngle = baseDeg * kDegToRad;
+                            }
+                            sy += 26;
+                        }
+                    }
+                }
             }
             else
             {
@@ -3144,6 +3314,7 @@ EditorActions EditorUI::render(
     RigidBody* selectedBody,
     SoftBody* selectedSoftBody,
     bool selectedHasThruster,
+    PhysicsWorld::KinematicDriver* selectedKinematicDriver,
     bool hasPendingJointAnchor,
     const PhysicsWorld::StepStats& stats,
     float linearKE,
@@ -3422,6 +3593,7 @@ EditorActions EditorUI::render(
                 selectedBody,
                 selectedSoftBody,
                 selectedHasThruster,
+                selectedKinematicDriver,
                 stats,
                 linearKE,
                 angularKE,

@@ -67,6 +67,31 @@
 
 ---
 
+## Advanced 2D Capabilities Roadmap (Tiers 1–4 · Items 1–13)
+
+### Tier 1 — Foundation Upgrades
+- [x] **1. Advanced Kinematics &amp; Keyframe Animator:** Velocity-coupled `KinematicDriver`s (`ManualVelocity`, `PingPongPath`, `LoopPath`, `CircularOrbit`, `SwingPendulum`) with `Linear`/`EaseInOut` timing, endpoint dwell timers, auto-orientation &amp; spin, automatic waking of sleeping contacts, interactive viewport waypoint/center gizmo dragging, JSON serialization, and `Inspect` UI controls.
+- [ ] **2. Multi-Stage Rocketry, Aerodynamics &amp; Planetary Orbits:** Radial `GravityWell` planets/moons ($GM/r^2$) + atmospheric shells, multi-thruster &amp; RCS mounts (staging `1..4`, burn delays, fuel depletion), breakable stage decouplers, aerodynamic lift / Magnus effect, and live Keplerian orbit conic prediction.
+- [ ] **3. Interactive Fluids, Terrain Sketching &amp; Collision Layers:** Selectable/resizable `FluidVolume` tanks &amp; wind zones in `Inspect`/viewport, freehand/polyline `ChainCollider` terrain drawing tool, and UI `CollisionFilter` (`categoryBits`, `maskBits`, `groupIndex`) matrix.
+
+### Tier 2 — Destructible Physics &amp; Soft-Material Mechanics
+- [ ] **4. Real-Time Voronoi Fracture:** Impact-triggered convex shard splitting on `PolygonCollider`/`OBBCollider` bodies conserving total area/mass and inheriting linear + rotational ($\boldsymbol{\omega} \times \mathbf{r}$) shard velocities.
+- [ ] **5. Interactive Slicer Tool &amp; Tearable Soft Bodies:** Tearable `SoftBody` cloth/ropes past `maxStretchRatio`/`tearForce` plus real-time viewport laser/blade slicing across ropes, cloth, joints, and convex polygons.
+- [ ] **6. Sticky / Adhesive Materials &amp; Breakable Contact Welds:** Toggleable contact adhesion (`stickyThreshold`) so projectiles/slime/magnets latch dynamically onto targets until pulled past break strength.
+
+### Tier 3 — Field Physics, Pourable Liquids &amp; Thermodynamics
+- [ ] **7. 2D SPH Fluid &amp; Granular Particle Solver:** $O(N)$ spatial-hash Smoothed-Particle Hydrodynamics for pourable Water, Oil, Lava, and granular Sand interacting two-way with rigid terrain and bodies.
+- [ ] **8. Electromagnetism (Charge, Coulomb &amp; Lorentz Forces):** Per-body electric charge $q$ for $1/r^2$ attraction/repulsion plus magnetic field zones $\mathbf{B}$ curving moving charges via $\mathbf{F} = q\,\mathbf{v}\times\mathbf{B}$.
+- [ ] **9. Portals &amp; Time-Dilation Zones:** Linked portal segment pairs transforming position and momentum cleanly across exit frames, plus localized slow-motion/fast-forward time-dilation regions.
+- [ ] **10. Temperature, Ignition &amp; Chain-Reaction Explosives:** Frictional/re-entry/exhaust heating, flammable ignition, and cascading fuel-tank / explosive-barrel blast reactions.
+
+### Tier 4 — Playable Game Logic, Robotics &amp; VFX Studio
+- [ ] **11. No-Code Trigger Wiring &amp; Playable Game Mode:** Wire `Sensor` triggers, impact thresholds, timers, and keyboard inputs (`WASD`/Arrows/`Space`) directly to thrusters, decouplers, motors, portals, spawners, and blasts.
+- [ ] **12. Ragdoll / Articulated Robot &amp; IK Builder:** 1-click Ragdoll, Rover, Rocket Assembly, and Robotic Arm templates with motorized limits and target Inverse Kinematics.
+- [ ] **13. Multi-Layer VFX Particles, Orbit Trails &amp; Camera Tracking:** Exhaust plumes, shock diamonds, sparks, splashes, shatter dust, persistent motion/orbit ribbon trails, Camera Lock-On (`Track Selected`), and CSV/frame export.
+
+---
+
 ## Next Up: Future 3D Expansion (Phase 16)
 
 - [ ] **Release Package Refresh:** Re-run `scripts/package_release.ps1 -ToDesktop` to publish updated Stage 6–7 standalone binaries.

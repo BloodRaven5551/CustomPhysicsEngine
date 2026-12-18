@@ -46,6 +46,7 @@ struct SerializedSceneData
     std::vector<SoftBody> softBodies;
     std::vector<PhysicsWorld::FluidVolume> fluidVolumes;
     std::vector<PhysicsWorld::BodyThruster> thrusters;
+    std::vector<PhysicsWorld::KinematicDriver> kinematicDrivers;
     std::vector<SceneSurfaceTag> surfaceTags;
 
     void clearAndReserve(
@@ -54,7 +55,8 @@ struct SerializedSceneData
         std::size_t minSoft = 64,
         std::size_t minFluids = 32,
         std::size_t minThrusters = 128,
-        std::size_t minPlanes = 16
+        std::size_t minPlanes = 16,
+        std::size_t minDrivers = 128
     );
 };
 

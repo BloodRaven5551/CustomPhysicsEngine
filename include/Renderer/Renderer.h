@@ -114,6 +114,10 @@ public:
         const PhysicsWorld::BodyThruster& thruster,
         float animTimeSeconds = 0.0f
     ) const;
+    void drawKinematicDriverPath(
+        const PhysicsWorld::KinematicDriver& driver,
+        bool selected = false
+    ) const;
     void drawContactGizmos(
         const std::vector<PhysicsWorld::ContactDebugInfo>& contacts
     ) const;
