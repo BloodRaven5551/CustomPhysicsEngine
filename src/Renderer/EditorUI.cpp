@@ -935,6 +935,15 @@ int EditorUI::renderCreateTab(
     {
         togglePrefab(PrefabPlacementType::OneWayPlatform);
     }
+    sy += 28;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "+ Planet Well", state.pendingPrefab == PrefabPlacementType::PlanetWell, SDL_Color{ 70, 145, 235, 255 }, true))
+    {
+        togglePrefab(PrefabPlacementType::PlanetWell);
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "+ 2-Stage Rocket", state.pendingPrefab == PrefabPlacementType::TwoStageRocket, SDL_Color{ 235, 130, 45, 255 }, true))
+    {
+        togglePrefab(PrefabPlacementType::TwoStageRocket);
+    }
     return sy + 30;
 }
 
@@ -1325,6 +1334,18 @@ int EditorUI::renderWorldTab(
         sx,
         sy,
         sw,
+        "Kepler Orbit Conics",
+        state.drawOrbitPredictions,
+        "Orbit Prediction",
+        "Plots analytical Keplerian ellipses/hyperbolas plus Periapsis/Apoapsis markers around GravityWells.",
+        SDL_Color{ 76, 210, 195, 255 }
+    );
+    sy += 21;
+    drawSwitchRow(
+        sdl,
+        sx,
+        sy,
+        sw,
         "Cursor Laser Raycast",
         state.raycastLaserEnabled,
         "Raycast Laser",
@@ -1373,8 +1394,9 @@ int EditorUI::renderInspectTab(
     EditorActions& actions,
     RigidBody* selectedBody,
     SoftBody* selectedSoftBody,
-    bool selectedHasThruster,
+    PhysicsWorld::BodyThruster* selectedThruster,
     PhysicsWorld::KinematicDriver* selectedKinematicDriver,
+    PhysicsWorld::GravityWell* selectedGravityWell,
     const PhysicsWorld::StepStats& stats,
     float linearKE,
     float angularKE,
@@ -1578,7 +1600,7 @@ int EditorUI::renderInspectTab(
 
             if (canMove)
             {
-                bool thrusterActive = selectedHasThruster;
+                bool thrusterActive = (selectedThruster != nullptr && selectedThruster->enabled);
                 if (drawSwitchRow(
                         sdl,
                         sx,
@@ -1594,8 +1616,108 @@ int EditorUI::renderInspectTab(
                     actions.toggleSelectedThruster = true;
                 }
                 sy += 22;
-                drawSlider(sdl, 406, sx, sy, sw, "Thrust Force", state.selectedThrusterForce, 5.0f, 120.0f, " N", 0, thrusterActive);
+                drawSlider(sdl, 406, sx, sy, sw, "Thrust Force", state.selectedThrusterForce, 5.0f, 120.0f, " N", 0, thrusterActive || selectedThruster != nullptr);
                 sy += 26;
+
+                if (selectedThruster != nullptr)
+                {
+                    const SDL_Color stageCol{ 235, 130, 45, 255 };
+                    for (int st = 1; st <= 4; ++st)
+                    {
+                        const std::string sLbl = "S" + std::to_string(st);
+                        if (drawPillButton(sdl, SDL_Rect{ sx + (st - 1) * (quarterW + 4), sy, quarterW, 20 }, sLbl, selectedThruster->stage == st, stageCol, true))
+                        {
+                            selectedThruster->stage = st;
+                        }
+                    }
+                    sy += 24;
+
+                    drawSlider(sdl, 440, sx, sy, halfW, "Fuel Cap", selectedThruster->fuelCapacity, 0.0f, 20.0f, " s", 1, true);
+                    drawSlider(sdl, 441, sx + halfW + 6, sy, halfW, "Delay", selectedThruster->burnDelay, 0.0f, 3.0f, " s", 2, true);
+                    sy += 26;
+
+                    if (selectedThruster->fuelCapacity > 0.0f)
+                    {
+                        selectedThruster->fuelRemaining = std::clamp(selectedThruster->fuelRemaining, 0.0f, selectedThruster->fuelCapacity);
+                        const std::string fTxt = "Fuel Left: " + fmtFloat(selectedThruster->fuelRemaining, 1) + " / " + fmtFloat(selectedThruster->fuelCapacity, 1);
+                        textRenderer.drawText(sx, sy, fTxt, SDL_Color{ 245, 195, 120, 255 }, TextStyle::Small);
+                        if (drawPillButton(sdl, SDL_Rect{ sx + sw - 64, sy - 2, 64, 17 }, "Refuel", false, SDL_Color{ 48, 152, 116, 255 }, true))
+                        {
+                            selectedThruster->fuelRemaining = selectedThruster->fuelCapacity;
+                            selectedThruster->enabled = true;
+                        }
+                        sy += 19;
+                    }
+
+                    drawSwitchRow(
+                        sdl,
+                        sx,
+                        sy,
+                        sw,
+                        "RCS Attitude Jet",
+                        selectedThruster->isRCS,
+                        "RCS Jet",
+                        "Marks thruster as an attitude jet driven manually instead of stage auto-burn.",
+                        SDL_Color{ 96, 196, 255, 255 }
+                    );
+                    sy += 22;
+                }
+
+                // Stage Fire & Decouple bar
+                textRenderer.drawText(sx, sy, "Trigger Stage:", SDL_Color{ 185, 198, 215, 255 }, TextStyle::Small);
+                sy += 16;
+                for (int st = 1; st <= 4; ++st)
+                {
+                    if (drawPillButton(sdl, SDL_Rect{ sx + (st - 1) * (quarterW + 4), sy, quarterW, 20 }, "Fire S" + std::to_string(st), false, SDL_Color{ 225, 110, 42, 255 }, true))
+                    {
+                        actions.triggerRocketStage = st;
+                    }
+                }
+                sy += 24;
+                if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 20 }, "Flag Attached Weld as S2 Decoupler", false, SDL_Color{ 218, 138, 32, 255 }, true))
+                {
+                    actions.toggleSelectedDecoupler = true;
+                    actions.selectedDecouplerStage = 2;
+                }
+                sy += 25;
+
+                // Aerodynamics (Lift, Form Drag, Magnus Spin)
+                drawSectionLabel(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    "AERODYNAMICS",
+                    "Lift & Magnus Spin",
+                    "Enables angle-of-attack airfoil lift, streamlined drag, and Magnus curve from spin in atmospheres/air."
+                );
+                sy += 21;
+                bool aeroOn = selectedBody->isAerodynamicsEnabled();
+                if (drawSwitchRow(sdl, sx, sy, sw, "Aero Lift & Magnus", aeroOn, "Aerodynamics", "Computes dynamic airfoil lift and Magnus spin curvature inside atmospheres or air.", SDL_Color{ 76, 195, 240, 255 }))
+                {
+                    selectedBody->setAerodynamicsEnabled(aeroOn);
+                }
+                sy += 22;
+                if (aeroOn)
+                {
+                    float liftC = selectedBody->getAeroLiftCoefficient();
+                    float magC = selectedBody->getAeroMagnusCoefficient();
+                    float dragC = selectedBody->getAeroDragCoefficient();
+                    if (drawSlider(sdl, 442, sx, sy, halfW, "Lift", liftC, 0.0f, 4.0f, "", 2, true))
+                    {
+                        selectedBody->setAeroLiftCoefficient(liftC);
+                    }
+                    if (drawSlider(sdl, 443, sx + halfW + 6, sy, halfW, "Magnus", magC, 0.0f, 2.0f, "", 2, true))
+                    {
+                        selectedBody->setAeroMagnusCoefficient(magC);
+                    }
+                    sy += 26;
+                    if (drawSlider(sdl, 444, sx, sy, sw, "Aero Drag", dragC, 0.0f, 2.0f, "", 2, true))
+                    {
+                        selectedBody->setAeroDragCoefficient(dragC);
+                    }
+                    sy += 26;
+                }
 
                 if (selectedBody->isKinematic())
                 {
@@ -1807,6 +1929,44 @@ int EditorUI::renderInspectTab(
                 sy += 26;
             }
 
+            // Planet / Radial Gravity Well (available on any rigid body, typically Static planets)
+            drawSectionLabel(
+                sdl,
+                sx,
+                sy,
+                sw,
+                "PLANET GRAVITY WELL",
+                "Radial Gravity Well",
+                "Turns this body into a planet/moon exerting GM/r^2 gravity and an optional atmospheric shell."
+            );
+            sy += 21;
+            bool wellActive = (selectedGravityWell != nullptr && selectedGravityWell->enabled);
+            if (drawSwitchRow(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    "Radial Gravity Well",
+                    wellActive,
+                    "Radial Gravity",
+                    "Applies radial inverse-square gravity around this body's center plus atmospheric drag.",
+                    SDL_Color{ 76, 175, 255, 255 }
+                ))
+            {
+                actions.toggleSelectedGravityWell = true;
+            }
+            sy += 22;
+            if (selectedGravityWell != nullptr)
+            {
+                drawSlider(sdl, 445, sx, sy, sw, "Gravity GM", selectedGravityWell->strengthMu, 25.0f, 900.0f, "", 0, true);
+                sy += 26;
+                drawSlider(sdl, 446, sx, sy, halfW, "Atmo R", selectedGravityWell->atmosphereRadius, 0.0f, 10.0f, " m", 1, true);
+                drawSlider(sdl, 447, sx + halfW + 6, sy, halfW, "Air Dens", selectedGravityWell->atmosphereDensity, 0.0f, 4.0f, "", 2, true);
+                sy += 26;
+                drawSlider(sdl, 448, sx, sy, sw, "SOI Radius", selectedGravityWell->maxRadius, 5.0f, 80.0f, " m", 0, true);
+                sy += 26;
+            }
+
             if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 21 }, "Zero Velocity", false, blue, true))
             {
                 actions.zeroSelectedVelocity = true;
@@ -1887,6 +2047,44 @@ int EditorUI::renderInspectTab(
                 {
                     selectedSoftBody->setPressure(state.softPressure);
                 }
+                sy += 26;
+            }
+
+            // Planet / Radial Gravity Well (available on any rigid body, typically Static planets)
+            drawSectionLabel(
+                sdl,
+                sx,
+                sy,
+                sw,
+                "PLANET GRAVITY WELL",
+                "Radial Gravity Well",
+                "Turns this body into a planet/moon exerting GM/r^2 gravity and an optional atmospheric shell."
+            );
+            sy += 21;
+            bool wellActive = (selectedGravityWell != nullptr && selectedGravityWell->enabled);
+            if (drawSwitchRow(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    "Radial Gravity Well",
+                    wellActive,
+                    "Radial Gravity",
+                    "Applies radial inverse-square gravity around this body's center plus atmospheric drag.",
+                    SDL_Color{ 76, 175, 255, 255 }
+                ))
+            {
+                actions.toggleSelectedGravityWell = true;
+            }
+            sy += 22;
+            if (selectedGravityWell != nullptr)
+            {
+                drawSlider(sdl, 445, sx, sy, sw, "Gravity GM", selectedGravityWell->strengthMu, 25.0f, 900.0f, "", 0, true);
+                sy += 26;
+                drawSlider(sdl, 446, sx, sy, halfW, "Atmo R", selectedGravityWell->atmosphereRadius, 0.0f, 10.0f, " m", 1, true);
+                drawSlider(sdl, 447, sx + halfW + 6, sy, halfW, "Air Dens", selectedGravityWell->atmosphereDensity, 0.0f, 4.0f, "", 2, true);
+                sy += 26;
+                drawSlider(sdl, 448, sx, sy, sw, "SOI Radius", selectedGravityWell->maxRadius, 5.0f, 80.0f, " m", 0, true);
                 sy += 26;
             }
 
@@ -3313,8 +3511,9 @@ EditorActions EditorUI::render(
     EditorViewState& state,
     RigidBody* selectedBody,
     SoftBody* selectedSoftBody,
-    bool selectedHasThruster,
+    PhysicsWorld::BodyThruster* selectedThruster,
     PhysicsWorld::KinematicDriver* selectedKinematicDriver,
+    PhysicsWorld::GravityWell* selectedGravityWell,
     bool hasPendingJointAnchor,
     const PhysicsWorld::StepStats& stats,
     float linearKE,
@@ -3370,13 +3569,14 @@ EditorActions EditorUI::render(
         int width;
     };
     const SceneItem scenes[] = {
-        { 0, "Blank", 50 },
-        { 1, "F1", 28 },
-        { 2, "F2", 28 },
-        { 3, "F3", 28 },
-        { 4, "F4", 28 },
-        { 5, "F5", 28 },
-        { 6, "F6", 28 }
+        { 0, "Blank", 48 },
+        { 1, "F1", 26 },
+        { 2, "F2", 26 },
+        { 3, "F3", 26 },
+        { 4, "F4", 26 },
+        { 5, "F5", 26 },
+        { 6, "F6", 26 },
+        { 7, "F7 Orbit", 60 }
     };
     for (const SceneItem& item : scenes)
     {
@@ -3592,8 +3792,9 @@ EditorActions EditorUI::render(
                 actions,
                 selectedBody,
                 selectedSoftBody,
-                selectedHasThruster,
+                selectedThruster,
                 selectedKinematicDriver,
+                selectedGravityWell,
                 stats,
                 linearKE,
                 angularKE,

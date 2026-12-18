@@ -18,7 +18,9 @@ void SerializedSceneData::clearAndReserve(
     std::size_t minFluids,
     std::size_t minThrusters,
     std::size_t minPlanes,
-    std::size_t minDrivers
+    std::size_t minDrivers,
+    std::size_t minWells,
+    std::size_t minDecouplers
 )
 {
     bodies.clear();
@@ -47,6 +49,10 @@ void SerializedSceneData::clearAndReserve(
     thrusters.reserve(minThrusters);
     kinematicDrivers.clear();
     kinematicDrivers.reserve(minDrivers);
+    gravityWells.clear();
+    gravityWells.reserve(minWells);
+    stageDecouplers.clear();
+    stageDecouplers.reserve(minDecouplers);
     surfaceTags.clear();
 }
 
@@ -636,6 +642,10 @@ std::string SceneSerializer::serializeToJson(
             << ",\n      \"canSleep\": " << (b->canSleep() ? "true" : "false")
             << ",\n      \"isBullet\": " << (b->isBullet() ? "true" : "false")
             << ",\n      \"isSensor\": " << (b->isSensor() ? "true" : "false")
+            << ",\n      \"aeroEnabled\": " << (b->isAerodynamicsEnabled() ? "true" : "false")
+            << ",\n      \"aeroLift\": " << fmtNum(b->getAeroLiftCoefficient())
+            << ",\n      \"aeroDrag\": " << fmtNum(b->getAeroDragCoefficient())
+            << ",\n      \"aeroMagnus\": " << fmtNum(b->getAeroMagnusCoefficient())
             << ",\n      \"filter\": ";
         writeFilter(oss, b->getCollisionFilter());
         oss << ",\n      \"shape\": " << escapeJsonString(colliderTypeToString(b->getColliderType())) << ",\n";
@@ -741,12 +751,14 @@ std::string SceneSerializer::serializeToJson(
     }
     oss << "  ],\n";
 
-    // Weld joints
+    // Weld joints (map pointers for StageDecoupler references)
+    std::unordered_map<const WeldJoint*, int> weldMap;
     oss << "  \"weldJoints\": [\n";
     const auto& weldJ = world.getWeldJoints();
     for (std::size_t i = 0; i < weldJ.size(); ++i)
     {
         const WeldJoint* j = weldJ[i];
+        weldMap[j] = static_cast<int>(i);
         oss << "    {\"bodyA\": " << indexOfBody(j->getBodyA())
             << ", \"bodyB\": " << indexOfBody(j->getBodyB())
             << ", \"anchor\": ";
@@ -935,7 +947,49 @@ std::string SceneSerializer::serializeToJson(
         writeVec2(oss, t->localDirection);
         oss << ", \"thrustForce\": " << fmtNum(t->thrustForce)
             << ", \"enabled\": " << (t->enabled ? "true" : "false")
+            << ", \"stage\": " << t->stage
+            << ", \"fuelCapacity\": " << fmtNum(t->fuelCapacity)
+            << ", \"fuelRemaining\": " << fmtNum(t->fuelRemaining)
+            << ", \"burnRate\": " << fmtNum(t->burnRate)
+            << ", \"burnDelay\": " << fmtNum(t->burnDelay)
+            << ", \"ignitionTimer\": " << fmtNum(t->ignitionTimer)
+            << ", \"isRCS\": " << (t->isRCS ? "true" : "false")
             << "}" << ((i + 1 < thrusters.size()) ? "," : "") << "\n";
+    }
+    oss << "  ],\n";
+
+    // Gravity wells (planets/moons + atmospheric shells)
+    oss << "  \"gravityWells\": [\n";
+    const auto& wells = world.getGravityWells();
+    for (std::size_t i = 0; i < wells.size(); ++i)
+    {
+        const PhysicsWorld::GravityWell* gw = wells[i];
+        oss << "    {\"body\": " << indexOfBody(gw->body)
+            << ", \"center\": ";
+        writeVec2(oss, gw->center);
+        oss << ", \"strengthMu\": " << fmtNum(gw->strengthMu)
+            << ", \"minRadius\": " << fmtNum(gw->minRadius)
+            << ", \"maxRadius\": " << fmtNum(gw->maxRadius)
+            << ", \"atmosphereRadius\": " << fmtNum(gw->atmosphereRadius)
+            << ", \"atmosphereDensity\": " << fmtNum(gw->atmosphereDensity)
+            << ", \"enabled\": " << (gw->enabled ? "true" : "false")
+            << "}" << ((i + 1 < wells.size()) ? "," : "") << "\n";
+    }
+    oss << "  ],\n";
+
+    // Stage decouplers
+    oss << "  \"stageDecouplers\": [\n";
+    const auto& decouplers = world.getStageDecouplers();
+    for (std::size_t i = 0; i < decouplers.size(); ++i)
+    {
+        const PhysicsWorld::StageDecoupler* sd = decouplers[i];
+        auto it = weldMap.find(sd->weldJoint);
+        const int wIdx = (it != weldMap.end()) ? it->second : -1;
+        oss << "    {\"weldJoint\": " << wIdx
+            << ", \"stage\": " << sd->stage
+            << ", \"separationImpulse\": " << fmtNum(sd->separationImpulse)
+            << ", \"triggered\": " << (sd->triggered ? "true" : "false")
+            << "}" << ((i + 1 < decouplers.size()) ? "," : "") << "\n";
     }
     oss << "  ],\n";
 
@@ -1019,6 +1073,8 @@ bool SceneSerializer::deserializeFromJson(
     const JsonValue* softArr = root.find("softBodies");
     const JsonValue* fluidArr = root.find("fluidVolumes");
     const JsonValue* thrArr = root.find("thrusters");
+    const JsonValue* gwArr = root.find("gravityWells");
+    const JsonValue* decArr = root.find("stageDecouplers");
     const JsonValue* kinArr = root.find("kinematicDrivers");
     const JsonValue* surfArr = root.find("surfaceTags");
 
@@ -1041,7 +1097,9 @@ bool SceneSerializer::deserializeFromJson(
         std::max<std::size_t>(32, fluidArr ? fluidArr->arrVal.size() + 8 : 32),
         std::max<std::size_t>(128, thrArr ? thrArr->arrVal.size() + 16 : 128),
         std::max<std::size_t>(16, planesArr ? planesArr->arrVal.size() + 8 : 16),
-        std::max<std::size_t>(128, kinArr ? kinArr->arrVal.size() + 16 : 128)
+        std::max<std::size_t>(128, kinArr ? kinArr->arrVal.size() + 16 : 128),
+        std::max<std::size_t>(32, gwArr ? gwArr->arrVal.size() + 8 : 32),
+        std::max<std::size_t>(64, decArr ? decArr->arrVal.size() + 16 : 64)
     );
 
     // 1. World config
@@ -1183,6 +1241,10 @@ bool SceneSerializer::deserializeFromJson(
             body.setCanSleep(bv.asBool("canSleep", true));
             body.setBullet(bv.asBool("isBullet", false));
             body.setSensor(bv.asBool("isSensor", false));
+            body.setAerodynamicsEnabled(bv.asBool("aeroEnabled", false));
+            body.setAeroLiftCoefficient(bv.asFloat("aeroLift", 1.4f));
+            body.setAeroDragCoefficient(bv.asFloat("aeroDrag", 0.35f));
+            body.setAeroMagnusCoefficient(bv.asFloat("aeroMagnus", 0.45f));
             body.setCollisionFilter(readFilter(bv, "filter"));
 
             if (bType != BodyType::Static)
@@ -1252,10 +1314,13 @@ bool SceneSerializer::deserializeFromJson(
         }
     }
 
+    std::vector<WeldJoint*> weldList;
     if (weldArr != nullptr && weldArr->type == JsonValue::Type::Array)
     {
-        for (const JsonValue& jv : weldArr->arrVal)
+        weldList.resize(weldArr->arrVal.size(), nullptr);
+        for (std::size_t wi = 0; wi < weldArr->arrVal.size(); ++wi)
         {
+            const JsonValue& jv = weldArr->arrVal[wi];
             if (jv.asBool("broken", false)) continue;
             RigidBody* a = resolveBody(jv.asInt("bodyA", -1));
             RigidBody* b = resolveBody(jv.asInt("bodyB", -1));
@@ -1270,6 +1335,7 @@ bool SceneSerializer::deserializeFromJson(
             outData.weldJoints.back().setMaxForce(jv.asFloat("maxForce", 0.0f));
             outData.weldJoints.back().setMaxTorque(jv.asFloat("maxTorque", 0.0f));
             outWorld.addWeldJoint(&outData.weldJoints.back());
+            weldList[wi] = &outData.weldJoints.back();
         }
     }
 
@@ -1488,14 +1554,70 @@ bool SceneSerializer::deserializeFromJson(
             {
                 continue;
             }
-            outData.thrusters.push_back(PhysicsWorld::BodyThruster{
-                target,
-                readVec2(tv, "localPoint"),
-                readVec2(tv, "localDirection", Vector2(0.0f, -1.0f)),
-                tv.asFloat("thrustForce", 25.0f),
-                tv.asBool("enabled", true)
-            });
+            PhysicsWorld::BodyThruster thr;
+            thr.body = target;
+            thr.localPoint = readVec2(tv, "localPoint");
+            thr.localDirection = readVec2(tv, "localDirection", Vector2(0.0f, -1.0f));
+            thr.thrustForce = tv.asFloat("thrustForce", 25.0f);
+            thr.enabled = tv.asBool("enabled", true);
+            thr.stage = std::clamp(tv.asInt("stage", 1), 1, 4);
+            thr.fuelCapacity = tv.asFloat("fuelCapacity", 0.0f);
+            thr.fuelRemaining = tv.asFloat("fuelRemaining", thr.fuelCapacity);
+            thr.burnRate = tv.asFloat("burnRate", 1.0f);
+            thr.burnDelay = tv.asFloat("burnDelay", 0.0f);
+            thr.ignitionTimer = tv.asFloat("ignitionTimer", 0.0f);
+            thr.isRCS = tv.asBool("isRCS", false);
+            outData.thrusters.push_back(thr);
             outWorld.addThruster(&outData.thrusters.back());
+        }
+    }
+
+    // 7a2. Gravity wells & Stage decouplers
+    if (gwArr != nullptr && gwArr->type == JsonValue::Type::Array)
+    {
+        for (const JsonValue& gwv : gwArr->arrVal)
+        {
+            const int bodyIdx = gwv.asInt("body", -1);
+            RigidBody* attached = (bodyIdx >= 0) ? resolveBody(bodyIdx) : nullptr;
+            if (attached == externalGroundBody)
+            {
+                attached = nullptr;
+            }
+            PhysicsWorld::GravityWell gw;
+            gw.body = attached;
+            gw.center = readVec2(gwv, "center");
+            gw.strengthMu = gwv.asFloat("strengthMu", 260.0f);
+            gw.minRadius = gwv.asFloat("minRadius", 2.0f);
+            gw.maxRadius = gwv.asFloat("maxRadius", 45.0f);
+            gw.atmosphereRadius = gwv.asFloat("atmosphereRadius", 3.4f);
+            gw.atmosphereDensity = gwv.asFloat("atmosphereDensity", 1.2f);
+            gw.enabled = gwv.asBool("enabled", true);
+            outData.gravityWells.push_back(gw);
+            outWorld.addGravityWell(&outData.gravityWells.back());
+        }
+    }
+
+    if (decArr != nullptr && decArr->type == JsonValue::Type::Array)
+    {
+        for (const JsonValue& dv : decArr->arrVal)
+        {
+            const int wIdx = dv.asInt("weldJoint", -1);
+            if (wIdx < 0 || static_cast<std::size_t>(wIdx) >= weldList.size())
+            {
+                continue;
+            }
+            WeldJoint* wj = weldList[static_cast<std::size_t>(wIdx)];
+            if (wj == nullptr || wj->isBroken())
+            {
+                continue;
+            }
+            PhysicsWorld::StageDecoupler sd;
+            sd.weldJoint = wj;
+            sd.stage = std::clamp(dv.asInt("stage", 2), 1, 4);
+            sd.separationImpulse = dv.asFloat("separationImpulse", 4.5f);
+            sd.triggered = dv.asBool("triggered", false);
+            outData.stageDecouplers.push_back(sd);
+            outWorld.addStageDecoupler(&outData.stageDecouplers.back());
         }
     }
 

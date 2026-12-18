@@ -521,6 +521,14 @@ void WeldJoint::addExternalImpactImpulse(float impulse)
 }
 bool WeldJoint::isBroken() const { return broken; }
 
+void WeldJoint::breakJoint()
+{
+    broken = true;
+    accumulatedLinearImpulse = Vector2(0.0f, 0.0f);
+    accumulatedAngularImpulse = 0.0f;
+    externalImpactImpulse = 0.0f;
+}
+
 void WeldJoint::resetBroken()
 {
     broken = false;

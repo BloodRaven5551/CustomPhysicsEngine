@@ -30,7 +30,8 @@ namespace
         JointsShowcase = 4,
         CompoundAndSoft = 5,
         FluidAndRocketLab = 6,
-        Count = 7
+        OrbitalRocketLab = 7,
+        Count = 8
     };
 
     const char* getPresetName(ScenePreset preset)
@@ -51,6 +52,8 @@ namespace
             return "Compound Shapes & Soft Bodies";
         case ScenePreset::FluidAndRocketLab:
             return "Buoyancy, Wind & Thrusters";
+        case ScenePreset::OrbitalRocketLab:
+            return "Orbital Rockets & Aerodynamics";
         default:
             return "Unknown Preset";
         }
@@ -787,6 +790,172 @@ namespace
         world.addThruster(&thrusters.back());
     }
 
+    RigidBody* spawnTwoStageRocketAt(
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies,
+        std::vector<WeldJoint>& weldJoints,
+        std::vector<PhysicsWorld::BodyThruster>& thrusters,
+        std::vector<PhysicsWorld::StageDecoupler>& stageDecouplers,
+        const Vector2& origin,
+        float angleRad,
+        const Vector2& initialVelocity,
+        bool autoIgniteStage1
+    )
+    {
+        if (bodies.size() + 2 > bodies.capacity() ||
+            weldJoints.size() >= weldJoints.capacity() ||
+            thrusters.size() + 4 > thrusters.capacity() ||
+            stageDecouplers.size() >= stageDecouplers.capacity())
+        {
+            return nullptr;
+        }
+
+        const Vector2 fwd(std::cos(angleRad), std::sin(angleRad));
+
+        // Stage 1 Booster
+        bodies.emplace_back(1.4f, origin, OBBCollider(0.46f, 0.22f), angleRad, 0.2f);
+        RigidBody* booster = &bodies.back();
+        booster->setAngularDamping(0.35f);
+        booster->setLinearDamping(0.01f);
+        booster->setAerodynamicsEnabled(true);
+        booster->setAeroLiftCoefficient(0.8f);
+        booster->setAeroDragCoefficient(0.25f);
+        booster->setVelocity(initialVelocity);
+        world.addBody(booster);
+
+        PhysicsWorld::BodyThruster s1;
+        s1.body = booster;
+        s1.localPoint = Vector2(-0.46f, 0.0f);
+        s1.localDirection = Vector2(1.0f, 0.0f);
+        s1.thrustForce = 68.0f;
+        s1.enabled = autoIgniteStage1;
+        s1.stage = 1;
+        s1.fuelCapacity = 3.2f;
+        s1.fuelRemaining = 3.2f;
+        s1.burnRate = 1.0f;
+        thrusters.push_back(s1);
+        world.addThruster(&thrusters.back());
+
+        // Stage 2 Orbital Payload Capsule
+        const Vector2 stage2Pos = origin + fwd * 1.02f;
+        bodies.emplace_back(0.75f, stage2Pos, CapsuleCollider(0.20f, 0.30f), angleRad, 0.2f);
+        RigidBody* upper = &bodies.back();
+        upper->setAngularDamping(0.35f);
+        upper->setLinearDamping(0.01f);
+        upper->setAerodynamicsEnabled(true);
+        upper->setAeroLiftCoefficient(1.1f);
+        upper->setAeroDragCoefficient(0.20f);
+        upper->setVelocity(initialVelocity);
+        world.addBody(upper);
+
+        PhysicsWorld::BodyThruster s2;
+        s2.body = upper;
+        s2.localPoint = Vector2(-0.30f, 0.0f);
+        s2.localDirection = Vector2(1.0f, 0.0f);
+        s2.thrustForce = 32.0f;
+        s2.enabled = false;
+        s2.stage = 2;
+        s2.fuelCapacity = 6.0f;
+        s2.fuelRemaining = 6.0f;
+        s2.burnRate = 1.0f;
+        s2.burnDelay = 0.25f;
+        thrusters.push_back(s2);
+        world.addThruster(&thrusters.back());
+
+        // Nose RCS Attitude Jets (CCW / CW pairs driven by A/D)
+        PhysicsWorld::BodyThruster rcsCCW;
+        rcsCCW.body = upper;
+        rcsCCW.localPoint = Vector2(0.34f, -0.14f);
+        rcsCCW.localDirection = Vector2(0.0f, -1.0f);
+        rcsCCW.thrustForce = 4.5f;
+        rcsCCW.enabled = false;
+        rcsCCW.isRCS = true;
+        thrusters.push_back(rcsCCW);
+        world.addThruster(&thrusters.back());
+
+        PhysicsWorld::BodyThruster rcsCW;
+        rcsCW.body = upper;
+        rcsCW.localPoint = Vector2(0.34f, 0.14f);
+        rcsCW.localDirection = Vector2(0.0f, 1.0f);
+        rcsCW.thrustForce = 4.5f;
+        rcsCW.enabled = false;
+        rcsCW.isRCS = true;
+        thrusters.push_back(rcsCW);
+        world.addThruster(&thrusters.back());
+
+        const Vector2 jointAnchor = origin + fwd * 0.48f;
+        weldJoints.emplace_back(booster, upper, jointAnchor, 0.0f, 0.0f, false);
+        WeldJoint* decoupleWeld = &weldJoints.back();
+        world.addWeldJoint(decoupleWeld);
+
+        PhysicsWorld::StageDecoupler dec;
+        dec.weldJoint = decoupleWeld;
+        dec.stage = 2;
+        dec.separationImpulse = 3.2f;
+        dec.triggered = false;
+        stageDecouplers.push_back(dec);
+        world.addStageDecoupler(&stageDecouplers.back());
+
+        return upper;
+    }
+
+    void buildOrbitalRocketScene(
+        PhysicsWorld& world,
+        std::vector<RigidBody>& bodies,
+        std::vector<WeldJoint>& weldJoints,
+        std::vector<PhysicsWorld::BodyThruster>& thrusters,
+        std::vector<PhysicsWorld::GravityWell>& gravityWells,
+        std::vector<PhysicsWorld::StageDecoupler>& stageDecouplers
+    )
+    {
+        // Central planet with radial gravity (GM = 280) and atmospheric shell
+        const Vector2 planetPos(10.0f, 6.5f);
+        bodies.emplace_back(0.0f, planetPos, 2.2f, 0.25f);
+        RigidBody* planet = &bodies.back();
+        world.addBody(planet);
+
+        PhysicsWorld::GravityWell well;
+        well.body = planet;
+        well.center = planetPos;
+        well.strengthMu = 280.0f;
+        well.minRadius = 2.2f;
+        well.maxRadius = 75.0f;
+        well.atmosphereRadius = 3.55f;
+        well.atmosphereDensity = 1.1f;
+        well.enabled = true;
+        gravityWells.push_back(well);
+        world.addGravityWell(&gravityWells.back());
+
+        // Circularly orbiting probe at r = 5.0m (v_circ = sqrt(280 / 5) ~ 7.483 m/s)
+        bodies.emplace_back(0.9f, Vector2(10.0f, 1.5f), 0.26f, 0.3f);
+        bodies.back().setVelocity(Vector2(7.48f, 0.0f));
+        bodies.back().setLinearDamping(0.0f);
+        bodies.back().setAerodynamicsEnabled(true);
+        world.addBody(&bodies.back());
+
+        // Elliptical high-altitude glider / airfoil skimming upper atmosphere
+        bodies.emplace_back(0.65f, Vector2(10.0f, 12.6f), OBBCollider(0.45f, 0.11f), 0.10f, 0.2f);
+        bodies.back().setVelocity(Vector2(-6.1f, 0.0f));
+        bodies.back().setLinearDamping(0.0f);
+        bodies.back().setAerodynamicsEnabled(true);
+        bodies.back().setAeroLiftCoefficient(1.8f);
+        bodies.back().setAeroDragCoefficient(0.22f);
+        world.addBody(&bodies.back());
+
+        // Two-stage orbital rocket pitching off from planetary surface gravity turn
+        spawnTwoStageRocketAt(
+            world,
+            bodies,
+            weldJoints,
+            thrusters,
+            stageDecouplers,
+            Vector2(10.0f, 3.65f),
+            -1.22f,
+            Vector2(2.2f, 0.0f),
+            true
+        );
+    }
+
     void setupDemoScene(
         ScenePreset preset,
         PhysicsWorld& world,
@@ -802,6 +971,8 @@ namespace
         std::vector<PhysicsWorld::FluidVolume>& fluidVolumes,
         std::vector<PhysicsWorld::BodyThruster>& thrusters,
         std::vector<PhysicsWorld::KinematicDriver>& kinematicDrivers,
+        std::vector<PhysicsWorld::GravityWell>& gravityWells,
+        std::vector<PhysicsWorld::StageDecoupler>& stageDecouplers,
         PlaneCollider& floor,
         PlaneCollider& leftWall,
         PlaneCollider& rightWall,
@@ -839,6 +1010,10 @@ namespace
         thrusters.reserve(128);
         kinematicDrivers.clear();
         kinematicDrivers.reserve(128);
+        gravityWells.clear();
+        gravityWells.reserve(32);
+        stageDecouplers.clear();
+        stageDecouplers.reserve(64);
 
         bodies.clear();
         bodies.reserve(512);
@@ -871,6 +1046,16 @@ namespace
             break;
         case ScenePreset::FluidAndRocketLab:
             buildFluidAndRocketScene(world, bodies, fluidVolumes, thrusters);
+            break;
+        case ScenePreset::OrbitalRocketLab:
+            buildOrbitalRocketScene(
+                world,
+                bodies,
+                weldJoints,
+                thrusters,
+                gravityWells,
+                stageDecouplers
+            );
             break;
         case ScenePreset::MixedSandbox:
         default:
@@ -1323,6 +1508,7 @@ int main()
             case ScenePreset::JointsShowcase: return "F4 Vehicle";
             case ScenePreset::CompoundAndSoft: return "F5 Fluids";
             case ScenePreset::FluidAndRocketLab: return "F6 Factory";
+            case ScenePreset::OrbitalRocketLab: return "F7 Orbit";
             default: return "Scene";
             }
         };
@@ -1342,6 +1528,8 @@ int main()
         auto& fluidVolumes = studioScene.fluidVolumes;
         auto& thrusters = studioScene.thrusters;
         auto& kinematicDrivers = studioScene.kinematicDrivers;
+        auto& gravityWells = studioScene.gravityWells;
+        auto& stageDecouplers = studioScene.stageDecouplers;
         std::unordered_set<const RigidBody*> removedBodies;
         std::unordered_map<const RigidBody*, float> conveyorSpeeds;
         std::unordered_set<const RigidBody*> oneWayPlatforms;
@@ -1903,7 +2091,12 @@ int main()
             shockwaves.clear();
 
             viewState.activeSceneIndex = static_cast<int>(preset);
-            if (preset != ScenePreset::EmptySandbox)
+            if (preset == ScenePreset::OrbitalRocketLab)
+            {
+                viewState.gravity = Vector2(0.0f, 0.0f);
+                viewState.arenaBoundsEnabled = false;
+            }
+            else if (preset != ScenePreset::EmptySandbox)
             {
                 viewState.gravity = Vector2(0.0f, 9.8f);
             }
@@ -1923,14 +2116,18 @@ int main()
                 fluidVolumes,
                 thrusters,
                 kinematicDrivers,
+                gravityWells,
+                stageDecouplers,
                 floor,
                 leftWall,
                 rightWall,
                 viewState.ccdEnabled,
                 viewState.gravity
             );
-            viewState.cameraZoom = 1.0f;
-            viewState.cameraCenterWorld = Vector2(10.0f, 6.0f);
+            viewState.cameraZoom = (preset == ScenePreset::OrbitalRocketLab) ? 0.72f : 1.0f;
+            viewState.cameraCenterWorld = (preset == ScenePreset::OrbitalRocketLab)
+                ? Vector2(10.0f, 6.5f)
+                : Vector2(10.0f, 6.0f);
             installPreSolveHandler();
             applyWorldBounds();
             applySolverSettings();
@@ -2488,6 +2685,9 @@ int main()
                     case SDLK_F6:
                         loadPreset(ScenePreset::FluidAndRocketLab);
                         break;
+                    case SDLK_F7:
+                        loadPreset(ScenePreset::OrbitalRocketLab);
+                        break;
                     case SDLK_F8:
                         if (!recorder.isRecording())
                         {
@@ -2987,6 +3187,46 @@ int main()
                                     oneWayPlatforms.insert(&bodies.back());
                                     selectRigid(&bodies.back());
                                     setToast("Placed One-Way Platform");
+                                }
+                                break;
+                            case PrefabPlacementType::PlanetWell:
+                                if (bodies.size() < bodies.capacity() &&
+                                    gravityWells.size() < gravityWells.capacity())
+                                {
+                                    const float planetR = 2.0f * sc;
+                                    bodies.emplace_back(0.0f, worldPos, planetR, 0.25f);
+                                    applySafeFriction(bodies.back(), 0.5f);
+                                    world.addBody(&bodies.back());
+                                    PhysicsWorld::GravityWell gw;
+                                    gw.body = &bodies.back();
+                                    gw.center = worldPos;
+                                    gw.strengthMu = 260.0f * sc;
+                                    gw.minRadius = planetR;
+                                    gw.maxRadius = 45.0f * sc;
+                                    gw.atmosphereRadius = planetR * 1.65f;
+                                    gw.atmosphereDensity = 1.15f;
+                                    gw.enabled = true;
+                                    gravityWells.push_back(gw);
+                                    world.addGravityWell(&gravityWells.back());
+                                    selectRigid(&bodies.back());
+                                    setToast("Placed Planet Gravity Well");
+                                }
+                                break;
+                            case PrefabPlacementType::TwoStageRocket:
+                                if (RigidBody* rocketUpper = spawnTwoStageRocketAt(
+                                        world,
+                                        bodies,
+                                        weldJoints,
+                                        thrusters,
+                                        stageDecouplers,
+                                        worldPos,
+                                        (viewState.spawn.angleDeg - 90.0f) * kDegToRad,
+                                        Vector2(0.0f, 0.0f),
+                                        true
+                                    ))
+                                {
+                                    selectRigid(rocketUpper);
+                                    setToast("Placed 2-Stage Rocket (Stage 1 Ignited)");
                                 }
                                 break;
                             case PrefabPlacementType::None:
@@ -3902,6 +4142,39 @@ int main()
                         }
                     }
 
+                    // Apply RCS attitude jets from A/D keys (without modifiers) on the selected body.
+                    {
+                        const SDL_Keymod mods = SDL_GetModState();
+                        const bool noMods = ((mods & (KMOD_CTRL | KMOD_SHIFT | KMOD_ALT)) == 0);
+                        const Uint8* kb = SDL_GetKeyboardState(nullptr);
+                        const int rcsCmd = noMods
+                            ? ((kb[SDL_SCANCODE_A] ? -1 : 0) + (kb[SDL_SCANCODE_D] ? 1 : 0))
+                            : 0;
+                        for (PhysicsWorld::BodyThruster* t : world.getThrusters())
+                        {
+                            if (t == nullptr || !t->isRCS || t->body == nullptr || removedBodies.contains(t->body))
+                            {
+                                continue;
+                            }
+                            if (selectedBody != nullptr && t->body != selectedBody)
+                            {
+                                t->enabled = false;
+                                continue;
+                            }
+                            const float localTorque =
+                                t->localPoint.x * t->localDirection.y -
+                                t->localPoint.y * t->localDirection.x;
+                            if (rcsCmd != 0 && localTorque * static_cast<float>(rcsCmd) > 1e-4f)
+                            {
+                                t->enabled = true;
+                            }
+                            else
+                            {
+                                t->enabled = false;
+                            }
+                        }
+                    }
+
                     world.update(kFixedDt);
                     totalSimSeconds += kFixedDt;
                     recorder.pushTelemetry(world, totalSimSeconds);
@@ -3953,6 +4226,34 @@ int main()
                 renderer.drawPlane(floor);
                 renderer.drawPlane(leftWall);
                 renderer.drawPlane(rightWall);
+            }
+
+            for (const PhysicsWorld::GravityWell* gw : world.getGravityWells())
+            {
+                if (gw != nullptr && (gw->body == nullptr || !removedBodies.contains(gw->body)))
+                {
+                    renderer.drawGravityWell(*gw);
+                }
+            }
+
+            if (viewState.drawOrbitPredictions && !world.getGravityWells().empty())
+            {
+                if (selectedBody != nullptr && !removedBodies.contains(selectedBody) && selectedBody->isDynamic())
+                {
+                    const PhysicsWorld::OrbitPrediction pred = world.computeOrbitPrediction(*selectedBody);
+                    renderer.drawOrbitPrediction(pred);
+                }
+                else
+                {
+                    for (const RigidBody& body : bodies)
+                    {
+                        if (!removedBodies.contains(&body) && body.isDynamic())
+                        {
+                            const PhysicsWorld::OrbitPrediction pred = world.computeOrbitPrediction(body, 56);
+                            renderer.drawOrbitPrediction(pred);
+                        }
+                    }
+                }
             }
 
             for (const PhysicsWorld::FluidVolume* fluid : world.getFluidVolumes())
@@ -4068,6 +4369,13 @@ int main()
             for (const WheelJoint& joint : wheelJoints)
             {
                 if (isJointActive(joint)) renderer.drawWheelJoint(joint);
+            }
+            for (const PhysicsWorld::StageDecoupler* dec : world.getStageDecouplers())
+            {
+                if (dec != nullptr)
+                {
+                    renderer.drawStageDecoupler(*dec);
+                }
             }
 
             renderer.drawContactGizmos(world.getLastContactDebugInfo());
@@ -4253,6 +4561,8 @@ int main()
                     else if (viewState.pendingPrefab == PrefabPlacementType::TerrainBowl) { hw = 4.2f; hh = 2.1f; }
                     else if (viewState.pendingPrefab == PrefabPlacementType::ConveyorBelt) { hw = 3.0f; hh = 0.25f; }
                     else if (viewState.pendingPrefab == PrefabPlacementType::OneWayPlatform) { hw = 2.6f; hh = 0.2f; }
+                    else if (viewState.pendingPrefab == PrefabPlacementType::PlanetWell) { hw = 3.2f; hh = 3.2f; }
+                    else if (viewState.pendingPrefab == PrefabPlacementType::TwoStageRocket) { hw = 0.55f; hh = 1.25f; }
 
                     const Vector2 tl(cw.x - hw, cw.y - hh);
                     const Vector2 tr(cw.x + hw, cw.y - hh);
@@ -4314,6 +4624,13 @@ int main()
                 }
                 for (PhysicsWorld::BodyThruster& t : thrusters)
                 {
+                    if (t.body == target && !t.isRCS)
+                    {
+                        return &t;
+                    }
+                }
+                for (PhysicsWorld::BodyThruster& t : thrusters)
+                {
                     if (t.body == target)
                     {
                         return &t;
@@ -4322,6 +4639,22 @@ int main()
                 return nullptr;
             };
             PhysicsWorld::BodyThruster* activeThruster = findSelectedThruster(selectedBody);
+            auto findSelectedGravityWell = [&](RigidBody* target) -> PhysicsWorld::GravityWell*
+            {
+                if (target == nullptr)
+                {
+                    return nullptr;
+                }
+                for (PhysicsWorld::GravityWell& gw : gravityWells)
+                {
+                    if (gw.body == target && !removedBodies.contains(gw.body))
+                    {
+                        return &gw;
+                    }
+                }
+                return nullptr;
+            };
+            PhysicsWorld::GravityWell* activeGravityWell = findSelectedGravityWell(selectedBody);
             auto findSelectedKinematicDriver = [&](RigidBody* target) -> PhysicsWorld::KinematicDriver*
             {
                 if (target == nullptr)
@@ -4714,8 +5047,9 @@ int main()
                 viewState,
                 selectedBody,
                 selectedSoftBody,
-                activeThruster != nullptr && activeThruster->enabled,
+                activeThruster,
                 activeKinematicDriver,
+                activeGravityWell,
                 pendingJointBodyA != nullptr,
                 world.getLastStepStats(),
                 linearKE,
@@ -4727,7 +5061,7 @@ int main()
                 smoothedFps
             );
 
-            if (activeThruster != nullptr && activeThruster->enabled)
+            if (activeThruster != nullptr)
             {
                 activeThruster->thrustForce = viewState.selectedThrusterForce;
             }
@@ -5247,6 +5581,76 @@ int main()
                     });
                     world.addThruster(&thrusters.back());
                     selectedBody->setAwake(true);
+                }
+            }
+            if (actions.triggerRocketStage > 0)
+            {
+                recordUndoSnapshot();
+                const std::size_t fired = world.triggerRocketStage(actions.triggerRocketStage);
+                setToast("Triggered Stage " + std::to_string(actions.triggerRocketStage) +
+                         " (" + std::to_string(fired) + " actions)");
+            }
+            if (actions.toggleSelectedGravityWell && selectedBody != nullptr)
+            {
+                recordUndoSnapshot();
+                PhysicsWorld::GravityWell* existingGW = findSelectedGravityWell(selectedBody);
+                if (existingGW != nullptr)
+                {
+                    existingGW->enabled = !existingGW->enabled;
+                    setToast(existingGW->enabled ? "Enabled Planet GravityWell" : "Paused Planet GravityWell");
+                }
+                else if (gravityWells.size() < gravityWells.capacity())
+                {
+                    PhysicsWorld::GravityWell gw;
+                    gw.body = selectedBody;
+                    gw.center = selectedBody->getPosition();
+                    gw.minRadius = std::max(0.5f, selectedBody->getBoundingRadius());
+                    gw.atmosphereRadius = gw.minRadius * 1.65f;
+                    gw.maxRadius = 45.0f;
+                    gw.strengthMu = 260.0f;
+                    gw.enabled = true;
+                    gravityWells.push_back(gw);
+                    world.addGravityWell(&gravityWells.back());
+                    setToast("Added Radial GravityWell to Body");
+                }
+            }
+            if (actions.toggleSelectedDecoupler && selectedBody != nullptr)
+            {
+                bool found = false;
+                for (WeldJoint& wj : weldJoints)
+                {
+                    if (!wj.isBroken() && (wj.getBodyA() == selectedBody || wj.getBodyB() == selectedBody))
+                    {
+                        bool already = false;
+                        for (PhysicsWorld::StageDecoupler& sd : stageDecouplers)
+                        {
+                            if (sd.weldJoint == &wj)
+                            {
+                                sd.stage = actions.selectedDecouplerStage;
+                                sd.triggered = false;
+                                already = true;
+                                break;
+                            }
+                        }
+                        if (!already && stageDecouplers.size() < stageDecouplers.capacity())
+                        {
+                            recordUndoSnapshot();
+                            stageDecouplers.push_back(PhysicsWorld::StageDecoupler{
+                                &wj,
+                                actions.selectedDecouplerStage,
+                                4.0f,
+                                false
+                            });
+                            world.addStageDecoupler(&stageDecouplers.back());
+                        }
+                        found = true;
+                        setToast("Flagged WeldJoint as Stage " + std::to_string(actions.selectedDecouplerStage) + " Decoupler");
+                        break;
+                    }
+                }
+                if (!found)
+                {
+                    setToast("No active WeldJoint attached to this body");
                 }
             }
             if (actions.kinematicModeRequested >= 0 &&

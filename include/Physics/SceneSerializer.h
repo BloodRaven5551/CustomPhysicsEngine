@@ -46,6 +46,8 @@ struct SerializedSceneData
     std::vector<SoftBody> softBodies;
     std::vector<PhysicsWorld::FluidVolume> fluidVolumes;
     std::vector<PhysicsWorld::BodyThruster> thrusters;
+    std::vector<PhysicsWorld::GravityWell> gravityWells;
+    std::vector<PhysicsWorld::StageDecoupler> stageDecouplers;
     std::vector<PhysicsWorld::KinematicDriver> kinematicDrivers;
     std::vector<SceneSurfaceTag> surfaceTags;
 
@@ -56,7 +58,9 @@ struct SerializedSceneData
         std::size_t minFluids = 32,
         std::size_t minThrusters = 128,
         std::size_t minPlanes = 16,
-        std::size_t minDrivers = 128
+        std::size_t minDrivers = 128,
+        std::size_t minWells = 32,
+        std::size_t minDecouplers = 64
     );
 };
 

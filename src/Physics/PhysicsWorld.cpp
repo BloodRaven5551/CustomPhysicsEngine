@@ -888,6 +888,17 @@ void PhysicsWorld::removeBody(RigidBody* body)
         );
     };
 
+    std::erase_if(
+        stageDecouplers,
+        [body](const StageDecoupler* decoupler)
+        {
+            return decoupler == nullptr ||
+                decoupler->weldJoint == nullptr ||
+                decoupler->weldJoint->getBodyA() == body ||
+                decoupler->weldJoint->getBodyB() == body;
+        }
+    );
+
     eraseJointList(distanceJoints);
     eraseJointList(revoluteJoints);
     eraseJointList(weldJoints);
@@ -967,6 +978,14 @@ void PhysicsWorld::removeBody(RigidBody* body)
         [body](const KinematicDriver* driver)
         {
             return driver == nullptr || driver->body == body;
+        }
+    );
+
+    std::erase_if(
+        gravityWells,
+        [body](const GravityWell* well)
+        {
+            return well == nullptr || well->body == body;
         }
     );
 
@@ -1158,6 +1177,285 @@ void PhysicsWorld::clearThrusters()
 const std::vector<PhysicsWorld::BodyThruster*>& PhysicsWorld::getThrusters() const
 {
     return thrusters;
+}
+
+void PhysicsWorld::addGravityWell(GravityWell* well)
+{
+    if (well != nullptr)
+    {
+        gravityWells.push_back(well);
+    }
+}
+
+void PhysicsWorld::removeGravityWell(GravityWell* well)
+{
+    if (well != nullptr)
+    {
+        std::erase(gravityWells, well);
+    }
+}
+
+void PhysicsWorld::clearGravityWells()
+{
+    gravityWells.clear();
+}
+
+const std::vector<PhysicsWorld::GravityWell*>& PhysicsWorld::getGravityWells() const
+{
+    return gravityWells;
+}
+
+void PhysicsWorld::addStageDecoupler(StageDecoupler* decoupler)
+{
+    if (decoupler != nullptr)
+    {
+        stageDecouplers.push_back(decoupler);
+    }
+}
+
+void PhysicsWorld::removeStageDecoupler(StageDecoupler* decoupler)
+{
+    if (decoupler != nullptr)
+    {
+        std::erase(stageDecouplers, decoupler);
+    }
+}
+
+void PhysicsWorld::clearStageDecouplers()
+{
+    stageDecouplers.clear();
+}
+
+const std::vector<PhysicsWorld::StageDecoupler*>& PhysicsWorld::getStageDecouplers() const
+{
+    return stageDecouplers;
+}
+
+std::size_t PhysicsWorld::triggerRocketStage(int stageNumber)
+{
+    std::size_t activated = 0;
+
+    for (StageDecoupler* decoupler : stageDecouplers)
+    {
+        if (decoupler == nullptr ||
+            decoupler->triggered ||
+            decoupler->stage != stageNumber ||
+            decoupler->weldJoint == nullptr ||
+            decoupler->weldJoint->isBroken())
+        {
+            continue;
+        }
+
+        RigidBody* a = decoupler->weldJoint->getBodyA();
+        RigidBody* b = decoupler->weldJoint->getBodyB();
+        decoupler->weldJoint->breakJoint();
+        decoupler->triggered = true;
+        activated++;
+
+        if (a != nullptr && b != nullptr)
+        {
+            Vector2 axis = b->getPosition() - a->getPosition();
+            if (axis.squaredMagnitude() <= 1e-6f)
+            {
+                axis = Vector2(0.0f, -1.0f);
+            }
+            else
+            {
+                axis = axis.normalized();
+            }
+
+            if (a->getInverseMass() > 0.0f)
+            {
+                a->setAwake(true);
+                a->applyImpulse(axis * (-decoupler->separationImpulse));
+            }
+            if (b->getInverseMass() > 0.0f)
+            {
+                b->setAwake(true);
+                b->applyImpulse(axis * decoupler->separationImpulse);
+            }
+        }
+    }
+
+    for (BodyThruster* thruster : thrusters)
+    {
+        if (thruster == nullptr ||
+            thruster->body == nullptr ||
+            thruster->isRCS ||
+            thruster->stage != stageNumber)
+        {
+            continue;
+        }
+        if (thruster->fuelCapacity > 0.0f && thruster->fuelRemaining <= 0.0f)
+        {
+            continue;
+        }
+        thruster->ignitionTimer = 0.0f;
+        thruster->enabled = true;
+        if (thruster->body->getInverseMass() > 0.0f)
+        {
+            thruster->body->setAwake(true);
+        }
+        activated++;
+    }
+
+    return activated;
+}
+
+PhysicsWorld::OrbitPrediction PhysicsWorld::computeOrbitPrediction(
+    const RigidBody& body,
+    std::size_t sampleCount
+) const
+{
+    OrbitPrediction pred;
+    if (gravityWells.empty() || body.isStatic() || sampleCount < 8)
+    {
+        return pred;
+    }
+
+    const GravityWell* bestWell = nullptr;
+    float bestPull = 0.0f;
+    const Vector2 bodyPos = body.getPosition();
+
+    for (const GravityWell* well : gravityWells)
+    {
+        if (well == nullptr || !well->enabled || well->strengthMu <= 0.0f)
+        {
+            continue;
+        }
+        const Vector2 center = well->effectiveCenter();
+        const float distSq = (bodyPos - center).squaredMagnitude();
+        if (well->maxRadius > 0.0f && distSq > well->maxRadius * well->maxRadius)
+        {
+            continue;
+        }
+        const float effDistSq = std::max(distSq, well->minRadius * well->minRadius);
+        const float pull = well->strengthMu / effDistSq;
+        if (pull > bestPull)
+        {
+            bestPull = pull;
+            bestWell = well;
+        }
+    }
+
+    if (bestWell == nullptr)
+    {
+        return pred;
+    }
+
+    const Vector2 center = bestWell->effectiveCenter();
+    const Vector2 rVec = bodyPos - center;
+    const float r = rVec.magnitude();
+    if (r <= 1e-4f)
+    {
+        return pred;
+    }
+
+    const Vector2 v = body.getVelocity();
+    const float vSq = v.squaredMagnitude();
+    const float mu = bestWell->strengthMu;
+    const float h = rVec.x * v.y - rVec.y * v.x;
+    const float p = (h * h) / mu;
+
+    pred.valid = true;
+    pred.primaryWell = bestWell;
+    pred.center = center;
+
+    if (p < 1e-4f)
+    {
+        // Degenerate radial drop/ascent line.
+        pred.boundEllipse = false;
+        pred.suborbitalImpact = true;
+        pred.eccentricity = 1.0f;
+        pred.periapsisRadius = 0.0f;
+        pred.apoapsisRadius = r;
+        const Vector2 unitR = rVec / r;
+        pred.periapsisPoint = center + unitR * bestWell->minRadius;
+        pred.apoapsisPoint = bodyPos;
+        pred.points.push_back(bodyPos);
+        pred.points.push_back(pred.periapsisPoint);
+        return pred;
+    }
+
+    const Vector2 eVec = (rVec * (vSq - mu / r) - v * rVec.dot(v)) / mu;
+    const float e = eVec.magnitude();
+    pred.eccentricity = e;
+
+    const float omegaP = (e > 1e-5f)
+        ? std::atan2(eVec.y, eVec.x)
+        : std::atan2(rVec.y, rVec.x);
+    const Vector2 pDir(std::cos(omegaP), std::sin(omegaP));
+
+    pred.periapsisRadius = p / (1.0f + e);
+    pred.periapsisPoint = center + pDir * pred.periapsisRadius;
+    pred.suborbitalImpact = (pred.periapsisRadius < bestWell->minRadius);
+
+    constexpr float kPiFloat = 3.14159265358979323846f;
+    constexpr float kTwoPiFloat = 6.28318530717958647692f;
+    if (e < 0.995f)
+    {
+        pred.boundEllipse = true;
+        pred.apoapsisRadius = p / (1.0f - e);
+        pred.apoapsisPoint = center - pDir * pred.apoapsisRadius;
+        pred.points.reserve(sampleCount + 1);
+        for (std::size_t i = 0; i <= sampleCount; ++i)
+        {
+            const float nu = (kTwoPiFloat * static_cast<float>(i)) / static_cast<float>(sampleCount);
+            const float rad = p / (1.0f + e * std::cos(nu));
+            const float th = omegaP + nu;
+            pred.points.emplace_back(
+                center.x + std::cos(th) * rad,
+                center.y + std::sin(th) * rad
+            );
+        }
+    }
+    else
+    {
+        pred.boundEllipse = false;
+        pred.apoapsisRadius = 0.0f;
+        pred.apoapsisPoint = pred.periapsisPoint;
+
+        const float thetaCur = std::atan2(rVec.y, rVec.x);
+        float nuCur = std::fmod(thetaCur - omegaP + kPiFloat, kTwoPiFloat);
+        if (nuCur < 0.0f) nuCur += kTwoPiFloat;
+        nuCur -= kPiFloat;
+
+        const float nuAsym = (e > 1.0001f) ? std::acos(-1.0f / e) * 0.94f : 2.65f;
+        const float dirSign = (h >= 0.0f) ? 1.0f : -1.0f;
+        const float nuEnd = dirSign * nuAsym;
+        const float maxPlotR = (bestWell->maxRadius > 0.0f)
+            ? bestWell->maxRadius
+            : 60.0f;
+
+        pred.points.reserve(sampleCount + 1);
+        for (std::size_t i = 0; i <= sampleCount; ++i)
+        {
+            const float t = static_cast<float>(i) / static_cast<float>(sampleCount);
+            const float nu = nuCur + (nuEnd - nuCur) * t;
+            const float denom = 1.0f + e * std::cos(nu);
+            if (denom <= 1e-3f)
+            {
+                break;
+            }
+            const float rad = p / denom;
+            if (rad > maxPlotR)
+            {
+                const float th = omegaP + nu;
+                pred.points.emplace_back(
+                    center.x + std::cos(th) * maxPlotR,
+                    center.y + std::sin(th) * maxPlotR
+                );
+                break;
+            }
+            const float th = omegaP + nu;
+            pred.points.emplace_back(
+                center.x + std::cos(th) * rad,
+                center.y + std::sin(th) * rad
+            );
+        }
+    }
+
+    return pred;
 }
 
 void PhysicsWorld::addKinematicDriver(KinematicDriver* driver)
@@ -1710,6 +2008,7 @@ void PhysicsWorld::applyKinematicDrivers(float deltaTime)
     }
 
     const float invDt = 1.0f / deltaTime;
+    constexpr float kPiFloat = 3.14159265358979323846f;
     constexpr float kTwoPiFloat = 6.28318530717958647692f;
     auto shortestAngleDelta = [](float fromRad, float toRad) -> float
     {
@@ -1906,12 +2205,192 @@ void PhysicsWorld::applyFluidsAndThrusters(float deltaTime)
         {
             continue;
         }
+        if (thruster->ignitionTimer < thruster->burnDelay)
+        {
+            thruster->ignitionTimer += std::max(0.0f, deltaTime);
+            continue;
+        }
+        if (thruster->fuelCapacity > 0.0f)
+        {
+            if (thruster->fuelRemaining <= 0.0f)
+            {
+                thruster->enabled = false;
+                continue;
+            }
+            const float consumed = std::max(0.0f, thruster->burnRate) * std::max(0.0f, deltaTime);
+            thruster->fuelRemaining = std::max(0.0f, thruster->fuelRemaining - consumed);
+        }
 
         thruster->body->setAwake(true);
         thruster->body->applyLocalForceAtLocalPoint(
             thruster->localDirection.normalized() * thruster->thrustForce,
             thruster->localPoint
         );
+    }
+
+    // Radial planet/moon GravityWells + atmospheric drag shells + aerodynamics (lift & Magnus).
+    for (RigidBody* body : bodies)
+    {
+        if (body == nullptr ||
+            body->getInverseMass() == 0.0f ||
+            body->isSensor())
+        {
+            continue;
+        }
+        if (sleepingEnabled && !body->isAwake())
+        {
+            bool pulledByWell = false;
+            for (const GravityWell* well : gravityWells)
+            {
+                if (well != nullptr && well->enabled && well->strengthMu > 0.0f)
+                {
+                    const float distSq = (well->effectiveCenter() - body->getPosition()).squaredMagnitude();
+                    if (well->maxRadius <= 0.0f || distSq <= well->maxRadius * well->maxRadius)
+                    {
+                        pulledByWell = true;
+                        break;
+                    }
+                }
+            }
+            if (!pulledByWell)
+            {
+                continue;
+            }
+        }
+
+        const Vector2 pos = body->getPosition();
+        bool insideAnyWellSOI = false;
+        float wellAtmoDensity = 0.0f;
+
+        for (const GravityWell* well : gravityWells)
+        {
+            if (well == nullptr || !well->enabled || well->strengthMu <= 0.0f)
+            {
+                continue;
+            }
+            const Vector2 toCenter = well->effectiveCenter() - pos;
+            const float distSq = toCenter.squaredMagnitude();
+            if (well->maxRadius > 0.0f && distSq > well->maxRadius * well->maxRadius)
+            {
+                continue;
+            }
+            const float dist = std::sqrt(distSq);
+            if (dist <= 1e-5f)
+            {
+                continue;
+            }
+
+            insideAnyWellSOI = true;
+            const float effR = std::max(dist, std::max(0.2f, well->minRadius));
+            const float accelMag = well->strengthMu / (effR * effR);
+            body->applyForce((toCenter / dist) * (accelMag * body->getMass()));
+
+            if (well->atmosphereRadius > well->minRadius &&
+                dist < well->atmosphereRadius &&
+                well->atmosphereDensity > 0.0f)
+            {
+                const float altT = std::clamp(
+                    (well->atmosphereRadius - dist) /
+                        std::max(0.05f, well->atmosphereRadius - well->minRadius),
+                    0.0f,
+                    1.0f
+                );
+                const float rho = well->atmosphereDensity * altT * altT;
+                wellAtmoDensity += rho;
+
+                // Subtle baseline atmospheric braking on unstreamlined parts re-entering planets.
+                const Vector2 vel = body->getVelocity();
+                const float spd = vel.magnitude();
+                if (spd > 1e-4f && deltaTime > 0.0f)
+                {
+                    const float radius = std::max(0.2f, body->getBoundingRadius());
+                    const float rawFactor = 0.22f * rho * radius * (1.0f + 0.12f * spd);
+                    const float maxStable = 0.85f * body->getMass() / deltaTime;
+                    body->applyForce(vel * (-std::min(rawFactor, maxStable)));
+                }
+            }
+        }
+
+        if (body->isAerodynamicsEnabled() && body->isAwake())
+        {
+            Vector2 ambientWind(0.0f, 0.0f);
+            bool inLiquidVolume = false;
+            for (const FluidVolume* volume : fluidVolumes)
+            {
+                if (volume == nullptr)
+                {
+                    continue;
+                }
+                if (pos.x >= volume->bounds.min.x && pos.x <= volume->bounds.max.x &&
+                    pos.y >= volume->bounds.min.y && pos.y <= volume->bounds.max.y)
+                {
+                    ambientWind += volume->flowVelocity;
+                    if (volume->enableBuoyancy && volume->density > 0.5f)
+                    {
+                        inLiquidVolume = true;
+                    }
+                }
+            }
+
+            const float localAirDensity = insideAnyWellSOI
+                ? wellAtmoDensity
+                : (inLiquidVolume ? 0.0f : 1.2f);
+
+            if (localAirDensity > 1e-4f)
+            {
+                const Vector2 vRel = body->getVelocity() - ambientWind;
+                const float speedSq = vRel.squaredMagnitude();
+                if (speedSq > 1e-5f)
+                {
+                    const float speed = std::sqrt(speedSq);
+                    const Vector2 vHat = vRel / speed;
+                    const Vector2 perp(-vHat.y, vHat.x);
+                    const float rot = body->getRotation();
+                    const Vector2 fwd(std::cos(rot), std::sin(rot));
+
+                    const float cosAlpha = fwd.dot(vHat);
+                    const float sinAlpha = fwd.dot(perp);
+                    const float area = std::max(0.25f, body->getBoundingRadius() * 1.35f);
+                    const float dynPressure = 0.5f * localAirDensity * speedSq * area;
+
+                    // Aerodynamic lift perpendicular to relative velocity (gliders/fins)
+                    if (body->getAeroLiftCoefficient() > 0.0f)
+                    {
+                        const float liftMag =
+                            dynPressure * body->getAeroLiftCoefficient() * (2.0f * sinAlpha * cosAlpha);
+                        const float maxLateralImpulse = (deltaTime > 0.0f)
+                            ? (0.85f * body->getMass() * speed / deltaTime)
+                            : std::fabs(liftMag);
+                        const float clampedLift = std::clamp(liftMag, -maxLateralImpulse, maxLateralImpulse);
+                        body->applyForce(perp * clampedLift);
+                    }
+
+                    // Magnus effect curving spinning circles/bullets
+                    if (body->getAeroMagnusCoefficient() > 0.0f &&
+                        std::fabs(body->getAngularVelocity()) > 1e-4f)
+                    {
+                        const float magnusMag =
+                            body->getAngularVelocity() * body->getAeroMagnusCoefficient() *
+                            localAirDensity * speed * area * 0.45f;
+                        const float maxLateralImpulse = (deltaTime > 0.0f)
+                            ? (0.85f * body->getMass() * speed / deltaTime)
+                            : std::fabs(magnusMag);
+                        const float clampedMagnus = std::clamp(magnusMag, -maxLateralImpulse, maxLateralImpulse);
+                        body->applyForce(perp * clampedMagnus);
+                    }
+
+                    // Streamlined form drag proportional to sin^2(alpha)
+                    if (body->getAeroDragCoefficient() > 0.0f && deltaTime > 0.0f)
+                    {
+                        const float rawDragFactor =
+                            0.5f * localAirDensity * speed * area *
+                            body->getAeroDragCoefficient() * (0.14f + sinAlpha * sinAlpha);
+                        const float maxDragFactor = 0.9f * body->getMass() / deltaTime;
+                        body->applyForce(vRel * (-std::min(rawDragFactor, maxDragFactor)));
+                    }
+                }
+            }
+        }
     }
 
     if (fluidVolumes.empty())

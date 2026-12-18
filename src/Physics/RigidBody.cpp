@@ -668,6 +668,46 @@ void RigidBody::setSensor(bool isSensorBody)
     sensor = isSensorBody;
 }
 
+bool RigidBody::isAerodynamicsEnabled() const
+{
+    return aeroEnabled;
+}
+
+void RigidBody::setAerodynamicsEnabled(bool enabled)
+{
+    aeroEnabled = enabled;
+}
+
+float RigidBody::getAeroLiftCoefficient() const
+{
+    return aeroLiftCoefficient;
+}
+
+void RigidBody::setAeroLiftCoefficient(float liftCoeff)
+{
+    aeroLiftCoefficient = std::max(0.0f, liftCoeff);
+}
+
+float RigidBody::getAeroDragCoefficient() const
+{
+    return aeroDragCoefficient;
+}
+
+void RigidBody::setAeroDragCoefficient(float dragCoeff)
+{
+    aeroDragCoefficient = std::max(0.0f, dragCoeff);
+}
+
+float RigidBody::getAeroMagnusCoefficient() const
+{
+    return aeroMagnusCoefficient;
+}
+
+void RigidBody::setAeroMagnusCoefficient(float magnusCoeff)
+{
+    aeroMagnusCoefficient = std::max(0.0f, magnusCoeff);
+}
+
 const CollisionFilter& RigidBody::getCollisionFilter() const
 {
     return filter;

@@ -71,7 +71,7 @@
 
 ### Tier 1 — Foundation Upgrades
 - [x] **1. Advanced Kinematics &amp; Keyframe Animator:** Velocity-coupled `KinematicDriver`s (`ManualVelocity`, `PingPongPath`, `LoopPath`, `CircularOrbit`, `SwingPendulum`) with `Linear`/`EaseInOut` timing, endpoint dwell timers, auto-orientation &amp; spin, automatic waking of sleeping contacts, interactive viewport waypoint/center gizmo dragging, JSON serialization, and `Inspect` UI controls.
-- [ ] **2. Multi-Stage Rocketry, Aerodynamics &amp; Planetary Orbits:** Radial `GravityWell` planets/moons ($GM/r^2$) + atmospheric shells, multi-thruster &amp; RCS mounts (staging `1..4`, burn delays, fuel depletion), breakable stage decouplers, aerodynamic lift / Magnus effect, and live Keplerian orbit conic prediction.
+- [x] **2. Multi-Stage Rocketry, Aerodynamics &amp; Planetary Orbits:** Radial `GravityWell` planets/moons ($GM/r^2$) + atmospheric shells, multi-thruster &amp; RCS mounts (staging `1..4`, burn delays, fuel depletion), breakable stage decouplers (`StageDecoupler`), aerodynamic lift / streamlined drag / Magnus spin effect, live analytical Keplerian orbit conic prediction, and `F7 Orbit` lab + `+ Planet Well` / `+ 2-Stage Rocket` prefabs.
 - [ ] **3. Interactive Fluids, Terrain Sketching &amp; Collision Layers:** Selectable/resizable `FluidVolume` tanks &amp; wind zones in `Inspect`/viewport, freehand/polyline `ChainCollider` terrain drawing tool, and UI `CollisionFilter` (`categoryBits`, `maskBits`, `groupIndex`) matrix.
 
 ### Tier 2 — Destructible Physics &amp; Soft-Material Mechanics

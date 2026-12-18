@@ -65,6 +65,10 @@ private:
     float sleepTimer;
     bool bullet = false;
     bool sensor = false;
+    bool aeroEnabled = false;
+    float aeroLiftCoefficient = 1.4f;
+    float aeroDragCoefficient = 0.35f;
+    float aeroMagnusCoefficient = 0.45f;
 
     Material material;
     CollisionFilter filter;
@@ -217,6 +221,15 @@ public:
 
     bool isSensor() const;
     void setSensor(bool isSensorBody);
+
+    bool isAerodynamicsEnabled() const;
+    void setAerodynamicsEnabled(bool enabled);
+    float getAeroLiftCoefficient() const;
+    void setAeroLiftCoefficient(float liftCoeff);
+    float getAeroDragCoefficient() const;
+    void setAeroDragCoefficient(float dragCoeff);
+    float getAeroMagnusCoefficient() const;
+    void setAeroMagnusCoefficient(float magnusCoeff);
 
     const CollisionFilter& getCollisionFilter() const;
     void setCollisionFilter(const CollisionFilter& newFilter);

@@ -150,7 +150,7 @@ public:
     };
 
     /**
-     * @brief Directional rocket thruster attached in a body's local coordinate frame.
+     * @brief Directional rocket / RCS thruster attached in a body's local coordinate frame.
      */
     struct BodyThruster
     {
@@ -159,6 +159,62 @@ public:
         Vector2 localDirection = Vector2(0.0f, -1.0f);
         float thrustForce = 25.0f;
         bool enabled = true;
+        int stage = 1;                  // 1..4 staging index
+        float fuelCapacity = 0.0f;      // 0 = infinite fuel; >0 = finite fuel reserve
+        float fuelRemaining = 0.0f;     // Remaining fuel drained while thrusting
+        float burnRate = 1.0f;          // Fuel units per second
+        float burnDelay = 0.0f;         // Seconds delay after ignition trigger
+        float ignitionTimer = 0.0f;     // Elapsed time since ignition
+        bool isRCS = false;             // True for attitude/reaction-control jets
+    };
+
+    /**
+     * @brief Radial gravity source (planet/moon) with optional atmospheric drag shell.
+     */
+    struct GravityWell
+    {
+        RigidBody* body = nullptr;       // Optional body anchor (tracks body->getPosition())
+        Vector2 center = Vector2(0.0f, 0.0f);
+        float strengthMu = 260.0f;       // Gravitational parameter G*M
+        float minRadius = 2.0f;          // Softening/core radius
+        float maxRadius = 45.0f;         // Outer sphere of influence (0 = unlimited)
+        float atmosphereRadius = 3.4f;   // 0 = airless; > minRadius = atmospheric shell
+        float atmosphereDensity = 1.2f;  // Surface air density inside shell
+        bool enabled = true;
+
+        Vector2 effectiveCenter() const
+        {
+            return (body != nullptr) ? body->getPosition() : center;
+        }
+    };
+
+    /**
+     * @brief Breakable rocket stage decoupler bound to a WeldJoint.
+     */
+    struct StageDecoupler
+    {
+        WeldJoint* weldJoint = nullptr;
+        int stage = 2;                   // Separates when this stage triggers
+        float separationImpulse = 4.5f;  // Push-apart impulse between stages
+        bool triggered = false;
+    };
+
+    /**
+     * @brief Analytical Keplerian conic prediction around the strongest GravityWell.
+     */
+    struct OrbitPrediction
+    {
+        bool valid = false;
+        bool boundEllipse = false;
+        bool suborbitalImpact = false;
+        const GravityWell* primaryWell = nullptr;
+        Vector2 center = Vector2(0.0f, 0.0f);
+        float apoapsisRadius = 0.0f;
+        float periapsisRadius = 0.0f;
+        float eccentricity = 0.0f;
+        Vector2 apoapsisPoint = Vector2(0.0f, 0.0f);
+        Vector2 periapsisPoint = Vector2(0.0f, 0.0f);
+        std::vector<Vector2> points;
     };
 
     enum class KinematicMotionMode : int
@@ -214,6 +270,8 @@ private:
     PreSolveCallback preSolveCallback;
     std::vector<FluidVolume*> fluidVolumes;
     std::vector<BodyThruster*> thrusters;
+    std::vector<GravityWell*> gravityWells;
+    std::vector<StageDecoupler*> stageDecouplers;
     std::vector<KinematicDriver*> kinematicDrivers;
     mutable DynamicAABBTree broadPhaseTree;
     mutable std::unordered_map<RigidBody*, int> bodyProxies;
@@ -254,6 +312,19 @@ public:
     void removeThruster(BodyThruster* thruster);
     void clearThrusters();
     const std::vector<BodyThruster*>& getThrusters() const;
+    void addGravityWell(GravityWell* well);
+    void removeGravityWell(GravityWell* well);
+    void clearGravityWells();
+    const std::vector<GravityWell*>& getGravityWells() const;
+    void addStageDecoupler(StageDecoupler* decoupler);
+    void removeStageDecoupler(StageDecoupler* decoupler);
+    void clearStageDecouplers();
+    const std::vector<StageDecoupler*>& getStageDecouplers() const;
+    std::size_t triggerRocketStage(int stageNumber);
+    OrbitPrediction computeOrbitPrediction(
+        const RigidBody& body,
+        std::size_t sampleCount = 72
+    ) const;
     void addKinematicDriver(KinematicDriver* driver);
     void removeKinematicDriver(KinematicDriver* driver);
     void clearKinematicDrivers();

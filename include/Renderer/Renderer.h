@@ -114,6 +114,15 @@ public:
         const PhysicsWorld::BodyThruster& thruster,
         float animTimeSeconds = 0.0f
     ) const;
+    void drawGravityWell(
+        const PhysicsWorld::GravityWell& well
+    ) const;
+    void drawStageDecoupler(
+        const PhysicsWorld::StageDecoupler& decoupler
+    ) const;
+    void drawOrbitPrediction(
+        const PhysicsWorld::OrbitPrediction& prediction
+    ) const;
     void drawKinematicDriverPath(
         const PhysicsWorld::KinematicDriver& driver,
         bool selected = false

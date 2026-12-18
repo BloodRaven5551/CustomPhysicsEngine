@@ -1304,8 +1304,13 @@ void Renderer::drawThruster(
     }
 
     // Small nozzle bracket attached to body.
-    drawFilledCircle(mount, 0.09f, SDL_Color{ 220, 230, 242, 255 });
-    if (!thruster.enabled || thruster.thrustForce <= 0.0f)
+    const SDL_Color bracketCol = thruster.isRCS
+        ? SDL_Color{ 150, 215, 245, 255 }
+        : SDL_Color{ 220, 230, 242, 255 };
+    drawFilledCircle(mount, thruster.isRCS ? 0.06f : 0.09f, bracketCol);
+    const bool depleted = (thruster.fuelCapacity > 0.0f && thruster.fuelRemaining <= 0.0f);
+    const bool delaying = (thruster.ignitionTimer < thruster.burnDelay);
+    if (!thruster.enabled || thruster.thrustForce <= 0.0f || depleted || delaying)
     {
         return;
     }
@@ -1315,17 +1320,25 @@ void Renderer::drawThruster(
     const Vector2 perp(-exhaustDir.y, exhaustDir.x);
     const float flicker =
         0.88f + 0.18f * std::sin(animTimeSeconds * 36.0f + mount.x * 3.0f);
-    const float flameLen =
-        (0.45f + std::min(thruster.thrustForce * 0.018f, 0.95f)) * flicker;
+    const float flameLen = thruster.isRCS
+        ? (0.28f + std::min(thruster.thrustForce * 0.015f, 0.45f)) * flicker
+        : (0.45f + std::min(thruster.thrustForce * 0.018f, 0.95f)) * flicker;
 
     const Vector2 tip = mount + exhaustDir * flameLen;
-    const Vector2 sideA = mount + perp * 0.12f;
-    const Vector2 sideB = mount - perp * 0.12f;
+    const float nozzleHalf = thruster.isRCS ? 0.06f : 0.12f;
+    const Vector2 sideA = mount + perp * nozzleHalf;
+    const Vector2 sideB = mount - perp * nozzleHalf;
+    const SDL_Color plumeBase = thruster.isRCS
+        ? SDL_Color{ 175, 235, 255, 215 }
+        : SDL_Color{ 255, 130, 35, 225 };
+    const SDL_Color plumeTip = thruster.isRCS
+        ? SDL_Color{ 220, 248, 255, 40 }
+        : SDL_Color{ 255, 215, 70, 60 };
 
     const std::array<SDL_Vertex, 3> outerFlame{{
-        { SDL_FPoint{ worldToScreen(sideA).x, worldToScreen(sideA).y }, SDL_Color{ 255, 130, 35, 225 }, SDL_FPoint{ 0.0f, 0.0f } },
-        { SDL_FPoint{ worldToScreen(sideB).x, worldToScreen(sideB).y }, SDL_Color{ 255, 130, 35, 225 }, SDL_FPoint{ 0.0f, 0.0f } },
-        { SDL_FPoint{ worldToScreen(tip).x, worldToScreen(tip).y },     SDL_Color{ 255, 215, 70, 60 },  SDL_FPoint{ 0.0f, 0.0f } }
+        { SDL_FPoint{ worldToScreen(sideA).x, worldToScreen(sideA).y }, plumeBase, SDL_FPoint{ 0.0f, 0.0f } },
+        { SDL_FPoint{ worldToScreen(sideB).x, worldToScreen(sideB).y }, plumeBase, SDL_FPoint{ 0.0f, 0.0f } },
+        { SDL_FPoint{ worldToScreen(tip).x, worldToScreen(tip).y },     plumeTip,  SDL_FPoint{ 0.0f, 0.0f } }
     }};
     SDL_RenderGeometry(
         sdlRenderer,
@@ -1337,7 +1350,159 @@ void Renderer::drawThruster(
     );
 
     const Vector2 innerTip = mount + exhaustDir * (flameLen * 0.55f);
-    drawLineWorld(mount, innerTip, SDL_Color{ 255, 248, 195, 240 });
+    drawLineWorld(
+        mount,
+        innerTip,
+        thruster.isRCS ? SDL_Color{ 235, 250, 255, 245 } : SDL_Color{ 255, 248, 195, 240 }
+    );
+}
+
+void Renderer::drawGravityWell(
+    const PhysicsWorld::GravityWell& well
+) const
+{
+    if (!well.enabled)
+    {
+        return;
+    }
+
+    const Vector2 center = well.effectiveCenter();
+    constexpr int kSegs = 48;
+
+    if (well.atmosphereRadius > well.minRadius && well.atmosphereDensity > 0.0f)
+    {
+        const float rInner = std::max(0.2f, well.minRadius);
+        const float rOuter = well.atmosphereRadius;
+        std::vector<SDL_Vertex> verts;
+        verts.reserve(static_cast<std::size_t>(kSegs) * 6);
+
+        const SDL_Color innerCol{ 72, 168, 255, 62 };
+        const SDL_Color outerCol{ 72, 168, 255, 0 };
+
+        for (int i = 0; i < kSegs; ++i)
+        {
+            const float a0 = (kTwoPi * static_cast<float>(i)) / kSegs;
+            const float a1 = (kTwoPi * static_cast<float>(i + 1)) / kSegs;
+            const Vector2 d0(std::cos(a0), std::sin(a0));
+            const Vector2 d1(std::cos(a1), std::sin(a1));
+
+            const Vector2 sIn0 = worldToScreen(center + d0 * rInner);
+            const Vector2 sIn1 = worldToScreen(center + d1 * rInner);
+            const Vector2 sOut0 = worldToScreen(center + d0 * rOuter);
+            const Vector2 sOut1 = worldToScreen(center + d1 * rOuter);
+
+            verts.push_back(SDL_Vertex{ SDL_FPoint{ sIn0.x, sIn0.y }, innerCol, SDL_FPoint{ 0.0f, 0.0f } });
+            verts.push_back(SDL_Vertex{ SDL_FPoint{ sIn1.x, sIn1.y }, innerCol, SDL_FPoint{ 0.0f, 0.0f } });
+            verts.push_back(SDL_Vertex{ SDL_FPoint{ sOut1.x, sOut1.y }, outerCol, SDL_FPoint{ 0.0f, 0.0f } });
+
+            verts.push_back(SDL_Vertex{ SDL_FPoint{ sIn0.x, sIn0.y }, innerCol, SDL_FPoint{ 0.0f, 0.0f } });
+            verts.push_back(SDL_Vertex{ SDL_FPoint{ sOut1.x, sOut1.y }, outerCol, SDL_FPoint{ 0.0f, 0.0f } });
+            verts.push_back(SDL_Vertex{ SDL_FPoint{ sOut0.x, sOut0.y }, outerCol, SDL_FPoint{ 0.0f, 0.0f } });
+        }
+        SDL_RenderGeometry(
+            sdlRenderer,
+            nullptr,
+            verts.data(),
+            static_cast<int>(verts.size()),
+            nullptr,
+            0
+        );
+
+        SDL_SetRenderDrawColor(sdlRenderer, 100, 196, 255, 115);
+        for (int i = 0; i < kSegs; ++i)
+        {
+            const float a0 = (kTwoPi * static_cast<float>(i)) / kSegs;
+            const float a1 = (kTwoPi * static_cast<float>(i + 1)) / kSegs;
+            const Vector2 p0 = worldToScreen(center + Vector2(std::cos(a0), std::sin(a0)) * rOuter);
+            const Vector2 p1 = worldToScreen(center + Vector2(std::cos(a1), std::sin(a1)) * rOuter);
+            SDL_RenderDrawLine(sdlRenderer, static_cast<int>(p0.x), static_cast<int>(p0.y), static_cast<int>(p1.x), static_cast<int>(p1.y));
+        }
+    }
+
+    if (well.maxRadius > well.minRadius && well.maxRadius <= 80.0f)
+    {
+        SDL_SetRenderDrawColor(sdlRenderer, 110, 165, 235, 50);
+        for (int i = 0; i < kSegs; ++i)
+        {
+            if ((i % 2) != 0) continue;
+            const float a0 = (kTwoPi * static_cast<float>(i)) / kSegs;
+            const float a1 = (kTwoPi * static_cast<float>(i + 1)) / kSegs;
+            const Vector2 p0 = worldToScreen(center + Vector2(std::cos(a0), std::sin(a0)) * well.maxRadius);
+            const Vector2 p1 = worldToScreen(center + Vector2(std::cos(a1), std::sin(a1)) * well.maxRadius);
+            SDL_RenderDrawLine(sdlRenderer, static_cast<int>(p0.x), static_cast<int>(p0.y), static_cast<int>(p1.x), static_cast<int>(p1.y));
+        }
+    }
+}
+
+void Renderer::drawStageDecoupler(
+    const PhysicsWorld::StageDecoupler& decoupler
+) const
+{
+    if (decoupler.weldJoint == nullptr ||
+        decoupler.weldJoint->isBroken() ||
+        decoupler.triggered)
+    {
+        return;
+    }
+
+    const RigidBody* a = decoupler.weldJoint->getBodyA();
+    const RigidBody* b = decoupler.weldJoint->getBodyB();
+    if (a == nullptr || b == nullptr)
+    {
+        return;
+    }
+
+    const Vector2 anchor =
+        (decoupler.weldJoint->getWorldAnchorA() + decoupler.weldJoint->getWorldAnchorB()) * 0.5f;
+    Vector2 axis = b->getPosition() - a->getPosition();
+    if (axis.squaredMagnitude() <= 1e-6f)
+    {
+        axis = Vector2(0.0f, -1.0f);
+    }
+    else
+    {
+        axis = axis.normalized();
+    }
+    const Vector2 perp(-axis.y, axis.x);
+    const SDL_Color ringCol{ 255, 198, 56, 240 };
+
+    // Double decoupler collar bars + stage dot
+    drawLineWorld(anchor - perp * 0.24f + axis * 0.03f, anchor + perp * 0.24f + axis * 0.03f, ringCol);
+    drawLineWorld(anchor - perp * 0.24f - axis * 0.03f, anchor + perp * 0.24f - axis * 0.03f, ringCol);
+    drawFilledCircle(anchor, 0.075f, SDL_Color{ 255, 125, 45, 255 });
+}
+
+void Renderer::drawOrbitPrediction(
+    const PhysicsWorld::OrbitPrediction& prediction
+) const
+{
+    if (!prediction.valid || prediction.points.size() < 2)
+    {
+        return;
+    }
+
+    const SDL_Color col = prediction.suborbitalImpact
+        ? SDL_Color{ 255, 108, 72, 185 }
+        : (prediction.boundEllipse
+            ? SDL_Color{ 76, 232, 208, 190 }
+            : SDL_Color{ 245, 188, 78, 190 });
+
+    for (std::size_t i = 0; i + 1 < prediction.points.size(); ++i)
+    {
+        if ((i % 2) == 0 || !prediction.boundEllipse)
+        {
+            drawLineWorld(prediction.points[i], prediction.points[i + 1], col);
+        }
+    }
+
+    const SDL_Color peCol = prediction.suborbitalImpact
+        ? SDL_Color{ 255, 85, 85, 240 }
+        : SDL_Color{ 85, 245, 165, 240 };
+    drawFilledCircle(prediction.periapsisPoint, 0.095f, peCol);
+    if (prediction.boundEllipse)
+    {
+        drawFilledCircle(prediction.apoapsisPoint, 0.095f, SDL_Color{ 110, 190, 255, 240 });
+    }
 }
 
 void Renderer::drawKinematicDriverPath(

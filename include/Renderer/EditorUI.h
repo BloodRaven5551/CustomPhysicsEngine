@@ -40,7 +40,9 @@ enum class PrefabPlacementType : int
     CrateTower = 4,
     TerrainBowl = 5,
     ConveyorBelt = 6,
-    OneWayPlatform = 7
+    OneWayPlatform = 7,
+    PlanetWell = 8,
+    TwoStageRocket = 9
 };
 
 enum class WorkbenchTool : int
@@ -177,6 +179,7 @@ struct EditorViewState
     bool drawVelocityVectors = false;
     bool drawCenterMarkers = false;
     bool highlightSleepingBodies = true;
+    bool drawOrbitPredictions = true;
 
     Vector2 gravity = Vector2(0.0f, 9.8f);
     float cameraZoom = 1.0f;
@@ -248,6 +251,10 @@ struct EditorActions
     bool frameAll = false;
     bool frameSelected = false;
     bool toggleSelectedThruster = false;
+    int triggerRocketStage = 0;
+    bool toggleSelectedGravityWell = false;
+    bool toggleSelectedDecoupler = false;
+    int selectedDecouplerStage = 2;
     bool spawnWaterPool = false;
     bool spawnWindTunnel = false;
     bool clearFluids = false;
@@ -478,8 +485,9 @@ private:
         EditorActions& actions,
         RigidBody* selectedBody,
         SoftBody* selectedSoftBody,
-        bool selectedHasThruster,
+        PhysicsWorld::BodyThruster* selectedThruster,
         PhysicsWorld::KinematicDriver* selectedKinematicDriver,
+        PhysicsWorld::GravityWell* selectedGravityWell,
         const PhysicsWorld::StepStats& stats,
         float linearKE,
         float angularKE,
@@ -594,8 +602,9 @@ public:
         EditorViewState& state,
         RigidBody* selectedBody,
         SoftBody* selectedSoftBody,
-        bool selectedHasThruster,
+        PhysicsWorld::BodyThruster* selectedThruster,
         PhysicsWorld::KinematicDriver* selectedKinematicDriver,
+        PhysicsWorld::GravityWell* selectedGravityWell,
         bool hasPendingJointAnchor,
         const PhysicsWorld::StepStats& stats,
         float linearKE,

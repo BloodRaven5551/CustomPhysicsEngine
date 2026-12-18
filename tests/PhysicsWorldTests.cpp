@@ -2999,6 +2999,165 @@ int main()
         assert(nearlyEqual(restoredScene.kinematicDrivers[3].swingAmplitudeRad, 0.8f));
     }
 
+    // Test 69: Multi-Stage Rocketry, Aerodynamics & Planetary Orbits
+    {
+        // 1) Circular orbit conservation + analytical Keplerian conic prediction
+        PhysicsWorld orbitWorld;
+        orbitWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        RigidBody planet(0.0f, Vector2(0.0f, 0.0f), 2.0f, 0.25f);
+        orbitWorld.addBody(&planet);
+
+        PhysicsWorld::GravityWell well;
+        well.body = &planet;
+        well.center = planet.getPosition();
+        well.strengthMu = 200.0f;
+        well.minRadius = 2.0f;
+        well.maxRadius = 60.0f;
+        well.atmosphereRadius = 0.0f; // vacuum orbit
+        orbitWorld.addGravityWell(&well);
+
+        RigidBody sat(1.0f, Vector2(0.0f, -5.0f), 0.25f, 0.2f);
+        sat.setLinearDamping(0.0f);
+        sat.setVelocity(Vector2(std::sqrt(200.0f / 5.0f), 0.0f));
+        orbitWorld.addBody(&sat);
+
+        const PhysicsWorld::OrbitPrediction pred = orbitWorld.computeOrbitPrediction(sat, 64);
+        assert(pred.valid);
+        assert(pred.boundEllipse);
+        assert(!pred.suborbitalImpact);
+        assert(pred.eccentricity < 0.05f);
+        assert(std::fabs(pred.periapsisRadius - 5.0f) < 0.2f);
+        assert(std::fabs(pred.apoapsisRadius - 5.0f) < 0.2f);
+
+        for (int s = 0; s < 240; ++s)
+        {
+            orbitWorld.update(1.0f / 60.0f);
+            const float r = (sat.getPosition() - planet.getPosition()).magnitude();
+            assert(r > 4.6f && r < 5.4f);
+        }
+
+        // 2) Multi-stage rocket: fuel depletion, burn delay & decoupler separation
+        PhysicsWorld rocketWorld;
+        rocketWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        RigidBody stage1(1.5f, Vector2(0.0f, 0.0f), OBBCollider(0.45f, 0.2f), -1.5707963f, 0.2f);
+        RigidBody stage2(0.8f, Vector2(0.0f, -1.0f), CapsuleCollider(0.2f, 0.3f), -1.5707963f, 0.2f);
+        rocketWorld.addBody(&stage1);
+        rocketWorld.addBody(&stage2);
+
+        WeldJoint stageJoint(&stage1, &stage2, Vector2(0.0f, -0.5f), 0.0f, 0.0f, false);
+        rocketWorld.addWeldJoint(&stageJoint);
+
+        PhysicsWorld::StageDecoupler decoupler{ &stageJoint, 2, 4.0f, false };
+        rocketWorld.addStageDecoupler(&decoupler);
+
+        PhysicsWorld::BodyThruster thr1;
+        thr1.body = &stage1;
+        thr1.localPoint = Vector2(-0.45f, 0.0f);
+        thr1.localDirection = Vector2(1.0f, 0.0f);
+        thr1.thrustForce = 45.0f;
+        thr1.stage = 1;
+        thr1.fuelCapacity = 0.5f;
+        thr1.fuelRemaining = 0.5f;
+        thr1.burnRate = 1.0f;
+        thr1.enabled = true;
+        rocketWorld.addThruster(&thr1);
+
+        PhysicsWorld::BodyThruster thr2;
+        thr2.body = &stage2;
+        thr2.localPoint = Vector2(-0.30f, 0.0f);
+        thr2.localDirection = Vector2(1.0f, 0.0f);
+        thr2.thrustForce = 30.0f;
+        thr2.stage = 2;
+        thr2.fuelCapacity = 3.0f;
+        thr2.fuelRemaining = 3.0f;
+        thr2.burnDelay = 0.25f;
+        thr2.enabled = false;
+        rocketWorld.addThruster(&thr2);
+
+        for (int s = 0; s < 36; ++s) // 0.6s -> stage 1 empties fuel
+        {
+            rocketWorld.update(1.0f / 60.0f);
+        }
+        assert(thr1.fuelRemaining <= 1e-4f);
+        assert(!thr1.enabled);
+        assert(stage2.getVelocity().y < -5.0f);
+
+        const std::size_t stage2Actions = rocketWorld.triggerRocketStage(2);
+        assert(stage2Actions == 2);
+        assert(stageJoint.isBroken());
+        assert(decoupler.triggered);
+        assert(thr2.enabled);
+
+        const float yAfterSep = stage2.getVelocity().y;
+        // Burn delay (0.25s) keeps thr2 waiting initially
+        for (int s = 0; s < 10; ++s)
+        {
+            rocketWorld.update(1.0f / 60.0f);
+        }
+        assert(std::fabs(stage2.getVelocity().y - yAfterSep) < 0.05f);
+        // After 0.25s delay completes, stage 2 accelerates strongly
+        for (int s = 0; s < 25; ++s)
+        {
+            rocketWorld.update(1.0f / 60.0f);
+        }
+        assert(stage2.getVelocity().y < yAfterSep - 4.0f);
+        assert((stage2.getPosition() - stage1.getPosition()).magnitude() > 1.3f);
+
+        // 3) Aerodynamic airfoil lift & spinning Magnus effect
+        PhysicsWorld aeroWorld;
+        aeroWorld.setGravity(Vector2(0.0f, 0.0f));
+
+        RigidBody wing(1.0f, Vector2(0.0f, 0.0f), OBBCollider(0.5f, 0.1f), -0.30f, 0.2f);
+        wing.setAerodynamicsEnabled(true);
+        wing.setAeroLiftCoefficient(2.5f);
+        wing.setVelocity(Vector2(10.0f, 0.0f));
+        aeroWorld.addBody(&wing);
+
+        RigidBody curveBall(1.0f, Vector2(0.0f, 5.0f), 0.35f, 0.2f);
+        curveBall.setAerodynamicsEnabled(true);
+        curveBall.setAeroMagnusCoefficient(0.8f);
+        curveBall.setVelocity(Vector2(10.0f, 0.0f));
+        curveBall.setAngularVelocity(-15.0f); // backspin in Y-down lifts ball up (-Y)
+        aeroWorld.addBody(&curveBall);
+
+        for (int s = 0; s < 20; ++s)
+        {
+            aeroWorld.update(1.0f / 60.0f);
+        }
+        assert(wing.getVelocity().y < -0.5f);
+        assert(curveBall.getVelocity().y < -0.3f);
+
+        // 4) JSON round-trip persistence of GravityWell, StageDecoupler, multi-stage Thrusters & Aero
+        const std::string rJson = SceneSerializer::serializeToJson(rocketWorld);
+        PhysicsWorld restoredRocket;
+        SerializedSceneData restoredRocketData;
+        restoredRocketData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(rJson, restoredRocket, restoredRocketData));
+        assert(restoredRocket.getThrusters().size() == 2);
+        assert(restoredRocketData.thrusters[1].stage == 2);
+        assert(nearlyEqual(restoredRocketData.thrusters[1].burnDelay, 0.25f));
+
+        const std::string oJson = SceneSerializer::serializeToJson(orbitWorld);
+        PhysicsWorld restoredOrbit;
+        SerializedSceneData restoredOrbitData;
+        restoredOrbitData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(oJson, restoredOrbit, restoredOrbitData));
+        assert(restoredOrbit.getGravityWells().size() == 1);
+        assert(nearlyEqual(restoredOrbitData.gravityWells[0].strengthMu, 200.0f));
+
+        const std::string aJson = SceneSerializer::serializeToJson(aeroWorld);
+        PhysicsWorld restoredAero;
+        SerializedSceneData restoredAeroData;
+        restoredAeroData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(aJson, restoredAero, restoredAeroData));
+        assert(restoredAero.getBodies().size() == 2);
+        assert(restoredAero.getBodies()[0]->isAerodynamicsEnabled());
+        assert(nearlyEqual(restoredAero.getBodies()[0]->getAeroLiftCoefficient(), 2.5f));
+        assert(nearlyEqual(restoredAero.getBodies()[1]->getAeroMagnusCoefficient(), 0.8f));
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;
