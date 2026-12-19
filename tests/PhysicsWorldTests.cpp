@@ -3455,6 +3455,114 @@ int main()
         assert(SceneSerializer::deserializeFromJson(sJson, restoredSlice, restoredSliceData));
         assert(restoredSlice.getSoftBodies().size() == 2);
         assert(restoredSlice.getSoftBodies()[0]->isTearable());
+
+        // 6) CutJointRemnant persistence, spring recoil & finite-length pulley rope unwrapping
+        {
+            PhysicsWorld remWorld;
+            remWorld.setGravity(Vector2(0.0f, 9.81f));
+
+            PlaneCollider floorPlane(Vector2(0.0f, -1.0f), -22.0f);
+            remWorld.addPlane(&floorPlane);
+
+            std::vector<RigidBody> remBodies;
+            remBodies.reserve(16);
+            remBodies.emplace_back(0.0f, Vector2(-4.0f, 8.0f), 0.25f, 0.2f);
+            RigidBody* sA = &remBodies.back();
+            remBodies.emplace_back(2.0f, Vector2(-4.0f, 11.0f), 0.4f, 0.2f);
+            RigidBody* sB = &remBodies.back();
+            remBodies.emplace_back(2.0f, Vector2(0.0f, 11.0f), 0.4f, 0.2f);
+            RigidBody* pA = &remBodies.back();
+            remBodies.emplace_back(2.0f, Vector2(4.0f, 11.0f), 0.4f, 0.2f);
+            RigidBody* pB = &remBodies.back();
+            remBodies.emplace_back(0.0f, Vector2(10.0f, 10.0f), OBBCollider(1.5f, 0.5f), 0.0f, 0.2f);
+            RigidBody* staticWall = &remBodies.back();
+
+            remWorld.addBody(sA);
+            remWorld.addBody(sB);
+            remWorld.addBody(pA);
+            remWorld.addBody(pB);
+            remWorld.addBody(staticWall);
+
+            DistanceJoint springJoint(sA, sB, Vector2(-4.0f, 8.0f), Vector2(-4.0f, 11.0f), 4.0f, 0.2f, false);
+            PulleyJoint pulleyJoint(
+                pA,
+                pB,
+                Vector2(0.0f, 8.0f),
+                Vector2(4.0f, 8.0f),
+                Vector2(0.0f, 11.0f),
+                Vector2(4.0f, 11.0f),
+                1.0f
+            );
+            remWorld.addDistanceJoint(&springJoint);
+            remWorld.addPulleyJoint(&pulleyJoint);
+
+            std::vector<PhysicsWorld::FractureResult> remOut;
+            const std::size_t cutSpring = remWorld.sliceAllWithSegment(
+                Vector2(-5.5f, 9.5f),
+                Vector2(-2.5f, 9.5f),
+                remBodies,
+                &remOut
+            );
+            assert(cutSpring >= 1);
+            assert(springJoint.isBroken());
+
+            const std::size_t cutPulley = remWorld.sliceAllWithSegment(
+                Vector2(-1.0f, 9.5f),
+                Vector2(1.0f, 9.5f),
+                remBodies,
+                &remOut
+            );
+            assert(cutPulley >= 1);
+            assert(remWorld.getPulleyJoints().empty());
+
+            const std::size_t cutStatic = remWorld.sliceAllWithSegment(
+                Vector2(10.0f, 8.5f),
+                Vector2(10.0f, 11.5f),
+                remBodies,
+                &remOut
+            );
+            assert(cutStatic == 1);
+            assert(remOut.size() == 1);
+            assert(remOut[0].shards.size() == 2);
+            assert(remOut[0].shards[0]->isStatic());
+            assert(remOut[0].shards[1]->isStatic());
+
+            const auto& remnants = remWorld.getCutJointRemnants();
+            assert(remnants.size() == 2);
+            assert(remnants[0].kind == PhysicsWorld::CutJointRemnant::Kind::Spring);
+            assert(remnants[0].persistent);
+            assert(remnants[1].kind == PhysicsWorld::CutJointRemnant::Kind::PulleyRope);
+            assert(remnants[1].persistent);
+            assert(remnants[1].cutSegment == 0);
+            assert(remnants[1].stageA == 0);
+            assert(remnants[1].stageB == 2);
+            // Total finite rope for side B: |pB-gB| (3.0) + |gB-gA| (4.0) + |gA-hitPt| (1.5) = 8.5m
+            assert(std::fabs(remnants[1].restLenB - 8.5f) < 0.1f);
+
+            bool sawStage1 = false;
+            bool sawStage0 = false;
+            const Vector2 initialFreeA = remnants[0].freeEndA;
+            bool springMoved = false;
+            for (int f = 0; f < 220; ++f)
+            {
+                remWorld.update(1.0f / 60.0f);
+                const auto& cur = remWorld.getCutJointRemnants();
+                assert(cur.size() == 2);
+                if (f == 10)
+                {
+                    springMoved = (cur[0].freeEndA - initialFreeA).magnitude() > 0.01f;
+                }
+                if (cur[1].stageB == 1) sawStage1 = true;
+                if (cur[1].stageB == 0) sawStage0 = true;
+            }
+            assert(springMoved);
+            assert(sawStage1);
+            assert(sawStage0);
+            // Finite rope stays attached and does not penetrate below the floor plane (y <= 22)
+            assert(remWorld.getCutJointRemnants()[1].freeEndB.y <= 22.01f);
+            assert((remWorld.getCutJointRemnants()[1].freeEndB - pB->getPosition()).magnitude() <=
+                   remWorld.getCutJointRemnants()[1].restLenB + 0.05f);
+        }
     }
 
     std::cout << "All extended PhysicsWorld tests passed!\n";

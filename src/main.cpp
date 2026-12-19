@@ -4704,39 +4704,44 @@ int main()
                        !removedBodies.contains(joint.getBodyB());
             };
 
-            for (const DistanceJoint& joint : distanceJoints)
+            for (const DistanceJoint* joint : world.getDistanceJoints())
             {
-                if (isJointActive(joint)) renderer.drawDistanceJoint(joint);
+                if (joint != nullptr && isJointActive(*joint)) renderer.drawDistanceJoint(*joint);
             }
-            for (const RevoluteJoint& joint : revoluteJoints)
+            for (const RevoluteJoint* joint : world.getRevoluteJoints())
             {
-                if (isJointActive(joint)) renderer.drawRevoluteJoint(joint);
+                if (joint != nullptr && isJointActive(*joint)) renderer.drawRevoluteJoint(*joint);
             }
-            for (const WeldJoint& joint : weldJoints)
+            for (const WeldJoint* joint : world.getWeldJoints())
             {
-                if (isJointActive(joint)) renderer.drawWeldJoint(joint);
+                if (joint != nullptr && isJointActive(*joint)) renderer.drawWeldJoint(*joint);
             }
-            for (const PrismaticJoint& joint : prismaticJoints)
+            for (const PrismaticJoint* joint : world.getPrismaticJoints())
             {
-                if (isJointActive(joint)) renderer.drawPrismaticJoint(joint);
+                if (joint != nullptr && isJointActive(*joint)) renderer.drawPrismaticJoint(*joint);
             }
-            for (const PulleyJoint& joint : pulleyJoints)
+            for (const PulleyJoint* joint : world.getPulleyJoints())
             {
-                if (isJointActive(joint)) renderer.drawPulleyJoint(joint);
+                if (joint != nullptr && isJointActive(*joint)) renderer.drawPulleyJoint(*joint);
             }
-            for (const GearJoint& joint : gearJoints)
+            for (const GearJoint* joint : world.getGearJoints())
             {
-                const auto connected = joint.getConnectedBodies();
+                if (joint == nullptr) continue;
+                const auto connected = joint->getConnectedBodies();
                 const bool ok = std::none_of(
                     connected.begin(),
                     connected.end(),
                     [&](RigidBody* b) { return removedBodies.contains(b); }
                 );
-                if (ok) renderer.drawGearJoint(joint);
+                if (ok) renderer.drawGearJoint(*joint);
             }
-            for (const WheelJoint& joint : wheelJoints)
+            for (const WheelJoint* joint : world.getWheelJoints())
             {
-                if (isJointActive(joint)) renderer.drawWheelJoint(joint);
+                if (joint != nullptr && isJointActive(*joint)) renderer.drawWheelJoint(*joint);
+            }
+            for (const PhysicsWorld::CutJointRemnant& remnant : world.getCutJointRemnants())
+            {
+                renderer.drawCutJointRemnant(remnant);
             }
             for (const PhysicsWorld::StageDecoupler* dec : world.getStageDecouplers())
             {

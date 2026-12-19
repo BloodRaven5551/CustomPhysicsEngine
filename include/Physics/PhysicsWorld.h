@@ -238,6 +238,41 @@ public:
         std::vector<RigidBody*> shards;
     };
 
+    /**
+     * @brief Animated 2-piece cut/snapped joint remnant (springs, pulley ropes, rods/beams)
+     *        showing live physical recoil and falling tails after a blade cut or overload snap.
+     */
+    struct CutJointRemnant
+    {
+        enum class Kind : int
+        {
+            Spring = 0,
+            Rod = 1,
+            PulleyRope = 2,
+            Beam = 3
+        };
+        Kind kind = Kind::Rod;
+        RigidBody* bodyA = nullptr;
+        RigidBody* bodyB = nullptr;
+        Vector2 localAnchorA;
+        Vector2 localAnchorB;
+        Vector2 groundA;
+        Vector2 groundB;
+        Vector2 cutPoint;
+        Vector2 freeEndA;
+        Vector2 freeVelA;
+        Vector2 freeEndB;
+        Vector2 freeVelB;
+        float restLenA = 0.5f;
+        float restLenB = 0.5f;
+        int cutSegment = 0; // PulleyRope: 0=left, 1=top, 2=right
+        int stageA = 0;     // PulleyRope: wheels left on A side (0, 1, or 2)
+        int stageB = 0;     // PulleyRope: wheels left on B side (0, 1, or 2)
+        bool persistent = false;
+        float age = 0.0f;
+        float duration = 2.6f;
+    };
+
     enum class KinematicMotionMode : int
     {
         ManualVelocity = 0,
@@ -295,12 +330,14 @@ private:
     std::vector<StageDecoupler*> stageDecouplers;
     std::vector<KinematicDriver*> kinematicDrivers;
     std::vector<PendingFracture> pendingFractures;
+    std::vector<CutJointRemnant> cutJointRemnants;
     mutable DynamicAABBTree broadPhaseTree;
     mutable std::unordered_map<RigidBody*, int> bodyProxies;
 
     void syncSpatialProxies(float velocityLeadTime = 0.0f) const;
     void applyKinematicDrivers(float deltaTime);
     void applyFluidsAndThrusters(float deltaTime);
+    void updateCutJointRemnants(float deltaTime);
 
     void applyRollingResistance(
         RigidBody& body,
@@ -370,6 +407,8 @@ public:
         std::vector<RigidBody>& shardStorage,
         std::vector<FractureResult>* outBodySlices = nullptr
     );
+    const std::vector<CutJointRemnant>& getCutJointRemnants() const;
+    void clearCutJointRemnants();
     void addKinematicDriver(KinematicDriver* driver);
     void removeKinematicDriver(KinematicDriver* driver);
     void clearKinematicDrivers();

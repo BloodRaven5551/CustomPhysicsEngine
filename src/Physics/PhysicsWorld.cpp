@@ -997,6 +997,27 @@ void PhysicsWorld::removeBody(RigidBody* body)
         }
     );
 
+    for (CutJointRemnant& r : cutJointRemnants)
+    {
+        if (r.bodyA == body)
+        {
+            r.bodyA = nullptr;
+            r.stageA = 0;
+        }
+        if (r.bodyB == body)
+        {
+            r.bodyB = nullptr;
+            r.stageB = 0;
+        }
+    }
+    std::erase_if(
+        cutJointRemnants,
+        [](const CutJointRemnant& r)
+        {
+            return r.bodyA == nullptr && r.bodyB == nullptr;
+        }
+    );
+
     std::erase(bodies, body);
 }
 
@@ -2106,9 +2127,11 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
         }
 
         const float totalArea = areaA + areaB;
-        const float parentMass = parent->isDynamic()
-            ? std::max(0.05f, parent->getMass())
-            : std::max(0.6f, parentArea * 2.0f);
+        const bool parentFrac = parent->isFracturable();
+        const bool keepStatic = (parent->isStatic() && !parentFrac);
+        const float parentMass = keepStatic
+            ? 0.0f
+            : (parent->isDynamic() ? std::max(0.05f, parent->getMass()) : std::max(0.6f, parentArea * 2.0f));
         const Vector2 parentVel = parent->getVelocity();
         const float parentOmega = parent->getAngularVelocity();
         const Vector2 cutCenterWorld = (segA + segB) * 0.5f;
@@ -2122,7 +2145,6 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
         const float parentLift = parent->getAeroLiftCoefficient();
         const float parentDrag = parent->getAeroDragCoefficient();
         const float parentMagnus = parent->getAeroMagnusCoefficient();
-        const bool parentFrac = parent->isFracturable();
         const int parentGen = parent->getFractureGeneration();
         const int parentMaxDepth = parent->getMaxFractureDepth();
         const float parentFracThresh = parent->getFractureImpulseThreshold();
@@ -2144,7 +2166,7 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
         {
             const float hArea = halves[h].second.first;
             const Vector2 hCent = halves[h].second.second;
-            const float hMass = std::max(0.02f, parentMass * (hArea / totalArea));
+            const float hMass = keepStatic ? 0.0f : std::max(0.02f, parentMass * (hArea / totalArea));
             const Vector2 worldOffset = rotateLocalVec(hCent, cosR, sinR);
             const Vector2 halfPos = parentPos + worldOffset;
             const Vector2 rotVel(-parentOmega * worldOffset.y, parentOmega * worldOffset.x);
@@ -2169,14 +2191,17 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
             piece.setAeroLiftCoefficient(parentLift);
             piece.setAeroDragCoefficient(parentDrag);
             piece.setAeroMagnusCoefficient(parentMagnus);
-            piece.setVelocity(parentVel + rotVel + worldCutNormal * (0.65f * sepSign));
-            piece.setAngularVelocity(parentOmega + sepSign * 0.45f);
+            if (!keepStatic)
+            {
+                piece.setVelocity(parentVel + rotVel + worldCutNormal * (0.65f * sepSign));
+                piece.setAngularVelocity(parentOmega + sepSign * 0.45f);
+                piece.setAwake(true);
+            }
             piece.setFracturable(parentFrac && hArea >= 0.14f);
             piece.setFractureGeneration(parentGen);
             piece.setMaxFractureDepth(parentMaxDepth);
             piece.setFractureImpulseThreshold(parentFracThresh);
             piece.setFractureShardCount(parentFracShards);
-            piece.setAwake(true);
 
             addBody(&piece);
             res.shards.push_back(&piece);
@@ -2204,11 +2229,13 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
         return 0;
     }
 
-    auto segmentsIntersect2D = [](
+    auto segmentsIntersectWithPoint = [](
         const Vector2& p1,
         const Vector2& p2,
         const Vector2& q1,
-        const Vector2& q2
+        const Vector2& q2,
+        float& outT,
+        Vector2& outPt
     ) -> bool
     {
         const Vector2 r = p2 - p1;
@@ -2225,11 +2252,25 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
             if (rLenSq <= 1e-8f) return false;
             const float t0 = qp.dot(r) / rLenSq;
             const float t1 = (q2 - p1).dot(r) / rLenSq;
-            return std::max(0.0f, std::min(t0, t1)) <= std::min(1.0f, std::max(t0, t1));
+            const float lo = std::max(0.0f, std::min(t0, t1));
+            const float hi = std::min(1.0f, std::max(t0, t1));
+            if (lo <= hi)
+            {
+                outT = 0.5f * (lo + hi);
+                outPt = p1 + r * outT;
+                return true;
+            }
+            return false;
         }
         const float t = qp.cross(s) / denom;
         const float u = qp.cross(r) / denom;
-        return t >= 0.0f && t <= 1.0f && u >= 0.0f && u <= 1.0f;
+        if (t >= 0.0f && t <= 1.0f && u >= 0.0f && u <= 1.0f)
+        {
+            outT = t;
+            outPt = p1 + r * t;
+            return true;
+        }
+        return false;
     };
 
     auto pointNearSegment = [](const Vector2& pt, const Vector2& a, const Vector2& b, float radius) -> bool
@@ -2241,6 +2282,16 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
         return (pt - closest).squaredMagnitude() <= (radius * radius);
     };
 
+    auto toLocalAnchor = [](const RigidBody* body, const Vector2& worldPt) -> Vector2
+    {
+        if (body == nullptr) return worldPt;
+        const Vector2 d = worldPt - body->getPosition();
+        const float c = std::cos(body->getRotation());
+        const float s = std::sin(body->getRotation());
+        return Vector2(d.x * c + d.y * s, -d.x * s + d.y * c);
+    };
+
+    const Vector2 bladeDir = ab.normalized();
     std::size_t totalCuts = 0;
 
     // 1. Cut SoftBody ropes, cloth grids, and rings
@@ -2252,15 +2303,43 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
         }
     }
 
-    // 2. Cut Distance, Revolute, Weld, Prismatic, Pulley & Wheel joints
+    // 2. Cut Distance, Revolute, Weld, Prismatic, Pulley & Wheel joints -> spawn animated 2-piece remnants
     for (DistanceJoint* dj : distanceJoints)
     {
         if (dj != nullptr && !dj->isBroken())
         {
             const Vector2 a = dj->getWorldAnchorA();
             const Vector2 b = dj->getWorldAnchorB();
-            if (segmentsIntersect2D(a, b, segA, segB) || pointNearSegment((a + b) * 0.5f, segA, segB, 0.14f))
+            float hitT = 0.5f;
+            Vector2 hitPt = (a + b) * 0.5f;
+            const bool hit = segmentsIntersectWithPoint(a, b, segA, segB, hitT, hitPt) ||
+                             pointNearSegment(hitPt, segA, segB, 0.14f);
+            if (hit)
             {
+                const float clampedT = std::clamp(hitT, 0.15f, 0.85f);
+                hitPt = a + (b - a) * clampedT;
+                Vector2 axis = (b - a);
+                const float fullLen = std::max(0.2f, axis.magnitude());
+                axis = (axis.squaredMagnitude() > 1e-6f) ? (axis / fullLen) : Vector2(1.0f, 0.0f);
+
+                CutJointRemnant rem;
+                rem.kind = (dj->getFrequencyHz() > 0.0f) ? CutJointRemnant::Kind::Spring : CutJointRemnant::Kind::Rod;
+                rem.bodyA = dj->getBodyA();
+                rem.bodyB = dj->getBodyB();
+                rem.localAnchorA = toLocalAnchor(rem.bodyA, a);
+                rem.localAnchorB = toLocalAnchor(rem.bodyB, b);
+                rem.cutPoint = hitPt;
+                rem.freeEndA = hitPt;
+                rem.freeEndB = hitPt;
+                const float snapSpd = (rem.kind == CutJointRemnant::Kind::Spring) ? 4.8f : 2.2f;
+                rem.freeVelA = axis * (-snapSpd) + bladeDir * 0.7f;
+                rem.freeVelB = axis * snapSpd - bladeDir * 0.7f;
+                rem.restLenA = std::max(0.18f, dj->getRestLength() * clampedT);
+                rem.restLenB = std::max(0.18f, dj->getRestLength() * (1.0f - clampedT));
+                rem.persistent = true;
+                rem.duration = 2.6f;
+                cutJointRemnants.push_back(rem);
+
                 dj->breakJoint();
                 dj->getBodyA()->setAwake(true);
                 dj->getBodyB()->setAwake(true);
@@ -2274,9 +2353,29 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
         if (rj != nullptr && !rj->isBroken())
         {
             const Vector2 anchor = rj->getWorldAnchorA();
+            const Vector2 pA = rj->getBodyA()->getPosition();
+            const Vector2 pB = rj->getBodyB()->getPosition();
+            float hitT = 0.5f;
+            Vector2 hitPt = anchor;
             if (pointNearSegment(anchor, segA, segB, 0.18f) ||
-                segmentsIntersect2D(rj->getBodyA()->getPosition(), rj->getBodyB()->getPosition(), segA, segB))
+                segmentsIntersectWithPoint(pA, pB, segA, segB, hitT, hitPt))
             {
+                CutJointRemnant rem;
+                rem.kind = CutJointRemnant::Kind::Beam;
+                rem.bodyA = rj->getBodyA();
+                rem.bodyB = rj->getBodyB();
+                rem.localAnchorA = toLocalAnchor(rem.bodyA, anchor);
+                rem.localAnchorB = toLocalAnchor(rem.bodyB, anchor);
+                rem.cutPoint = hitPt;
+                rem.freeEndA = hitPt;
+                rem.freeEndB = hitPt;
+                rem.freeVelA = Vector2(-1.6f, -1.8f) + bladeDir * 1.1f;
+                rem.freeVelB = Vector2(1.6f, -1.8f) - bladeDir * 1.1f;
+                rem.restLenA = 0.35f;
+                rem.restLenB = 0.35f;
+                rem.duration = 1.6f;
+                cutJointRemnants.push_back(rem);
+
                 rj->breakJoint();
                 rj->getBodyA()->setAwake(true);
                 rj->getBodyB()->setAwake(true);
@@ -2289,10 +2388,34 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
     {
         if (wj != nullptr && !wj->isBroken())
         {
-            const Vector2 anchor = (wj->getWorldAnchorA() + wj->getWorldAnchorB()) * 0.5f;
+            const Vector2 aA = wj->getWorldAnchorA();
+            const Vector2 aB = wj->getWorldAnchorB();
+            const Vector2 anchor = (aA + aB) * 0.5f;
+            const Vector2 pA = wj->getBodyA()->getPosition();
+            const Vector2 pB = wj->getBodyB()->getPosition();
+            float hitT = 0.5f;
+            Vector2 hitPt = anchor;
             if (pointNearSegment(anchor, segA, segB, 0.18f) ||
-                segmentsIntersect2D(wj->getBodyA()->getPosition(), wj->getBodyB()->getPosition(), segA, segB))
+                segmentsIntersectWithPoint(pA, pB, segA, segB, hitT, hitPt))
             {
+                Vector2 axis = (pB - pA);
+                axis = (axis.squaredMagnitude() > 1e-6f) ? axis.normalized() : Vector2(1.0f, 0.0f);
+                CutJointRemnant rem;
+                rem.kind = CutJointRemnant::Kind::Beam;
+                rem.bodyA = wj->getBodyA();
+                rem.bodyB = wj->getBodyB();
+                rem.localAnchorA = toLocalAnchor(rem.bodyA, pA);
+                rem.localAnchorB = toLocalAnchor(rem.bodyB, pB);
+                rem.cutPoint = hitPt;
+                rem.freeEndA = hitPt;
+                rem.freeEndB = hitPt;
+                rem.freeVelA = axis * -2.2f + bladeDir * 0.9f;
+                rem.freeVelB = axis * 2.2f - bladeDir * 0.9f;
+                rem.restLenA = std::max(0.25f, (hitPt - pA).magnitude());
+                rem.restLenB = std::max(0.25f, (hitPt - pB).magnitude());
+                rem.duration = 1.8f;
+                cutJointRemnants.push_back(rem);
+
                 wj->breakJoint();
                 wj->getBodyA()->setAwake(true);
                 wj->getBodyB()->setAwake(true);
@@ -2306,9 +2429,29 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
         [&](PrismaticJoint* pj)
         {
             if (pj == nullptr) return true;
-            if (segmentsIntersect2D(pj->getBodyA()->getPosition(), pj->getBodyB()->getPosition(), segA, segB) ||
+            const Vector2 pA = pj->getBodyA()->getPosition();
+            const Vector2 pB = pj->getBodyB()->getPosition();
+            float hitT = 0.5f;
+            Vector2 hitPt = pj->getWorldAnchorA();
+            if (segmentsIntersectWithPoint(pA, pB, segA, segB, hitT, hitPt) ||
                 pointNearSegment(pj->getWorldAnchorA(), segA, segB, 0.16f))
             {
+                CutJointRemnant rem;
+                rem.kind = CutJointRemnant::Kind::Beam;
+                rem.bodyA = pj->getBodyA();
+                rem.bodyB = pj->getBodyB();
+                rem.localAnchorA = toLocalAnchor(rem.bodyA, pj->getWorldAnchorA());
+                rem.localAnchorB = toLocalAnchor(rem.bodyB, pB);
+                rem.cutPoint = hitPt;
+                rem.freeEndA = hitPt;
+                rem.freeEndB = hitPt;
+                rem.freeVelA = Vector2(-1.8f, -1.2f) + bladeDir;
+                rem.freeVelB = Vector2(1.8f, -1.2f) - bladeDir;
+                rem.restLenA = 0.45f;
+                rem.restLenB = 0.45f;
+                rem.duration = 1.8f;
+                cutJointRemnants.push_back(rem);
+
                 pj->getBodyA()->setAwake(true);
                 pj->getBodyB()->setAwake(true);
                 ++totalCuts;
@@ -2323,10 +2466,72 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
         [&](PulleyJoint* pl)
         {
             if (pl == nullptr) return true;
-            if (segmentsIntersect2D(pl->getWorldAnchorA(), pl->getGroundAnchorA(), segA, segB) ||
-                segmentsIntersect2D(pl->getWorldAnchorB(), pl->getGroundAnchorB(), segA, segB) ||
-                segmentsIntersect2D(pl->getGroundAnchorA(), pl->getGroundAnchorB(), segA, segB))
+            const Vector2 aA = pl->getWorldAnchorA();
+            const Vector2 aB = pl->getWorldAnchorB();
+            const Vector2 gA = pl->getGroundAnchorA();
+            const Vector2 gB = pl->getGroundAnchorB();
+
+            float hitT = 0.5f;
+            Vector2 hitPt;
+            int segIdx = -1;
+            if (segmentsIntersectWithPoint(aA, gA, segA, segB, hitT, hitPt))
             {
+                segIdx = 0;
+            }
+            else if (segmentsIntersectWithPoint(gA, gB, segA, segB, hitT, hitPt))
+            {
+                segIdx = 1;
+            }
+            else if (segmentsIntersectWithPoint(gB, aB, segA, segB, hitT, hitPt))
+            {
+                segIdx = 2;
+            }
+
+            if (segIdx >= 0)
+            {
+                CutJointRemnant rem;
+                rem.kind = CutJointRemnant::Kind::PulleyRope;
+                rem.bodyA = pl->getBodyA();
+                rem.bodyB = pl->getBodyB();
+                rem.localAnchorA = toLocalAnchor(rem.bodyA, aA);
+                rem.localAnchorB = toLocalAnchor(rem.bodyB, aB);
+                rem.groundA = gA;
+                rem.groundB = gB;
+                rem.cutSegment = segIdx;
+                rem.cutPoint = hitPt;
+                rem.freeEndA = hitPt;
+                rem.freeEndB = hitPt;
+                rem.freeVelA = bladeDir * -1.8f + Vector2(0.0f, 1.2f);
+                rem.freeVelB = bladeDir * 1.8f + Vector2(0.0f, 1.2f);
+
+                const float topLen = (gB - gA).magnitude();
+                const float lenA0 = (aA - gA).magnitude();
+                const float lenB0 = (aB - gB).magnitude();
+                if (segIdx == 0)
+                {
+                    rem.stageA = 0;
+                    rem.stageB = 2;
+                    rem.restLenA = std::max(0.18f, (hitPt - aA).magnitude());
+                    rem.restLenB = std::max(0.25f, lenB0 + topLen + (gA - hitPt).magnitude());
+                }
+                else if (segIdx == 1)
+                {
+                    rem.stageA = 1;
+                    rem.stageB = 1;
+                    rem.restLenA = std::max(0.25f, lenA0 + (hitPt - gA).magnitude());
+                    rem.restLenB = std::max(0.25f, lenB0 + (gB - hitPt).magnitude());
+                }
+                else
+                {
+                    rem.stageA = 2;
+                    rem.stageB = 0;
+                    rem.restLenA = std::max(0.25f, lenA0 + topLen + (gB - hitPt).magnitude());
+                    rem.restLenB = std::max(0.18f, (hitPt - aB).magnitude());
+                }
+                rem.persistent = true;
+                rem.duration = 2.8f;
+                cutJointRemnants.push_back(rem);
+
                 pl->getBodyA()->setAwake(true);
                 pl->getBodyB()->setAwake(true);
                 ++totalCuts;
@@ -2341,9 +2546,29 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
         [&](WheelJoint* wj)
         {
             if (wj == nullptr) return true;
-            if (segmentsIntersect2D(wj->getBodyA()->getPosition(), wj->getBodyB()->getPosition(), segA, segB) ||
+            const Vector2 pA = wj->getBodyA()->getPosition();
+            const Vector2 pB = wj->getBodyB()->getPosition();
+            float hitT = 0.5f;
+            Vector2 hitPt = wj->getWorldAnchorB();
+            if (segmentsIntersectWithPoint(pA, pB, segA, segB, hitT, hitPt) ||
                 pointNearSegment(wj->getWorldAnchorB(), segA, segB, 0.16f))
             {
+                CutJointRemnant rem;
+                rem.kind = CutJointRemnant::Kind::Beam;
+                rem.bodyA = wj->getBodyA();
+                rem.bodyB = wj->getBodyB();
+                rem.localAnchorA = toLocalAnchor(rem.bodyA, wj->getWorldAnchorA());
+                rem.localAnchorB = toLocalAnchor(rem.bodyB, wj->getWorldAnchorB());
+                rem.cutPoint = hitPt;
+                rem.freeEndA = hitPt;
+                rem.freeEndB = hitPt;
+                rem.freeVelA = Vector2(-1.4f, -1.6f) + bladeDir;
+                rem.freeVelB = Vector2(1.4f, -1.6f) - bladeDir;
+                rem.restLenA = 0.35f;
+                rem.restLenB = 0.35f;
+                rem.duration = 1.6f;
+                cutJointRemnants.push_back(rem);
+
                 wj->getBodyA()->setAwake(true);
                 wj->getBodyB()->setAwake(true);
                 ++totalCuts;
@@ -2374,6 +2599,258 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
     // 3. Bisect convex RigidBodies (Polygon / OBB / AABB / Circle)
     totalCuts += sliceBodiesWithSegment(segA, segB, shardStorage, outBodySlices);
     return totalCuts;
+}
+
+const std::vector<PhysicsWorld::CutJointRemnant>& PhysicsWorld::getCutJointRemnants() const
+{
+    return cutJointRemnants;
+}
+
+void PhysicsWorld::clearCutJointRemnants()
+{
+    cutJointRemnants.clear();
+}
+
+void PhysicsWorld::updateCutJointRemnants(float deltaTime)
+{
+    if (cutJointRemnants.empty() || deltaTime <= 0.0f)
+    {
+        return;
+    }
+
+    auto resolveStaticPoint = [&](Vector2& pt, Vector2& vel)
+    {
+        constexpr float kRopeRadius = 0.035f;
+        for (const PlaneCollider* plane : planes)
+        {
+            if (plane == nullptr)
+            {
+                continue;
+            }
+            const Vector2 n = plane->getNormal();
+            const float sd = n.dot(pt) - plane->getDistance();
+            if (sd < kRopeRadius)
+            {
+                pt += n * (kRopeRadius - sd);
+                const float vn = vel.dot(n);
+                if (vn < 0.0f)
+                {
+                    vel -= n * vn;
+                }
+                vel *= 0.88f;
+            }
+        }
+
+        for (const RigidBody* b : bodies)
+        {
+            if (b == nullptr || !b->isStatic() || b->isSensor())
+            {
+                continue;
+            }
+            const ColliderType ct = b->getColliderType();
+            const Vector2 pos = b->getPosition();
+            if (ct == ColliderType::Circle)
+            {
+                const float r = b->getCollider().getRadius() + kRopeRadius;
+                const Vector2 d = pt - pos;
+                const float distSq = d.squaredMagnitude();
+                if (distSq < r * r)
+                {
+                    const float dist = std::sqrt(distSq);
+                    const Vector2 n = (dist > 1e-5f) ? (d / dist) : Vector2(0.0f, -1.0f);
+                    pt = pos + n * r;
+                    const float vn = vel.dot(n);
+                    if (vn < 0.0f)
+                    {
+                        vel -= n * vn;
+                    }
+                    vel *= 0.88f;
+                }
+            }
+            else if (ct == ColliderType::AABB || ct == ColliderType::OBB)
+            {
+                const float hw = (ct == ColliderType::AABB
+                    ? b->getAABBCollider().getHalfWidth()
+                    : b->getOBBCollider().getHalfWidth()) + kRopeRadius;
+                const float hh = (ct == ColliderType::AABB
+                    ? b->getAABBCollider().getHalfHeight()
+                    : b->getOBBCollider().getHalfHeight()) + kRopeRadius;
+                const float rot = (ct == ColliderType::OBB) ? b->getRotation() : 0.0f;
+                const float c = std::cos(rot);
+                const float s = std::sin(rot);
+                const Vector2 rel = pt - pos;
+                const Vector2 local(rel.x * c + rel.y * s, -rel.x * s + rel.y * c);
+                const float penX = hw - std::fabs(local.x);
+                const float penY = hh - std::fabs(local.y);
+                if (penX > 0.0f && penY > 0.0f)
+                {
+                    Vector2 localN(0.0f, 0.0f);
+                    float pen = 0.0f;
+                    if (penX < penY)
+                    {
+                        localN.x = (local.x >= 0.0f) ? 1.0f : -1.0f;
+                        pen = penX;
+                    }
+                    else
+                    {
+                        localN.y = (local.y >= 0.0f) ? 1.0f : -1.0f;
+                        pen = penY;
+                    }
+                    const Vector2 n(localN.x * c - localN.y * s, localN.x * s + localN.y * c);
+                    pt += n * pen;
+                    const float vn = vel.dot(n);
+                    if (vn < 0.0f)
+                    {
+                        vel -= n * vn;
+                    }
+                    vel *= 0.88f;
+                }
+            }
+        }
+    };
+
+    auto integrateTail = [&](
+        const Vector2& pivot,
+        Vector2& freeEnd,
+        Vector2& freeVel,
+        float restLen,
+        bool springRecoil
+    )
+    {
+        freeVel += gravity * deltaTime;
+        const Vector2 toEnd = freeEnd - pivot;
+        const float curDist = toEnd.magnitude();
+
+        if (springRecoil)
+        {
+            const Vector2 dir = (curDist > 1e-4f) ? (toEnd / curDist) : Vector2(0.0f, 1.0f);
+            const float eqLen = restLen * 0.52f;
+            const float stretch = curDist - eqLen;
+            freeVel += dir * (-72.0f * stretch * deltaTime);
+            freeVel *= std::max(0.0f, 1.0f - 4.2f * deltaTime);
+        }
+        else
+        {
+            freeVel *= std::max(0.0f, 1.0f - 2.2f * deltaTime);
+        }
+
+        freeEnd += freeVel * deltaTime;
+
+        const Vector2 afterVec = freeEnd - pivot;
+        const float afterDist = afterVec.magnitude();
+        const float maxAllowed = std::max(0.08f, restLen);
+        if (afterDist > maxAllowed)
+        {
+            const Vector2 n = afterVec / afterDist;
+            freeEnd = pivot + n * maxAllowed;
+            const float radialVel = freeVel.dot(n);
+            if (radialVel > 0.0f)
+            {
+                freeVel -= n * radialVel;
+            }
+        }
+
+        resolveStaticPoint(freeEnd, freeVel);
+
+        // Re-enforce finite tether after static surface push-out
+        const Vector2 finalVec = freeEnd - pivot;
+        const float finalDist = finalVec.magnitude();
+        if (finalDist > maxAllowed)
+        {
+            const Vector2 n = finalVec / finalDist;
+            freeEnd = pivot + n * maxAllowed;
+        }
+    };
+
+    auto updatePulleySide = [&](
+        const RigidBody* body,
+        const Vector2& worldPt,
+        const Vector2& wheel1,
+        const Vector2& wheel2,
+        float totalLen,
+        int& stage,
+        Vector2& freeEnd,
+        Vector2& freeVel
+    )
+    {
+        if (body == nullptr)
+        {
+            stage = 0;
+            return;
+        }
+
+        const float topLen = (wheel2 - wheel1).magnitude();
+        const float distToW1 = (worldPt - wheel1).magnitude();
+
+        if (stage >= 2)
+        {
+            const float remAfterW2 = totalLen - distToW1 - topLen;
+            if (remAfterW2 <= 0.03f)
+            {
+                stage = 1;
+                const Vector2 slideDir = (wheel1 - wheel2);
+                const float sdLen = slideDir.magnitude();
+                if (sdLen > 1e-4f)
+                {
+                    freeVel += (slideDir / sdLen) * 1.6f;
+                }
+                freeEnd = wheel2;
+            }
+            else
+            {
+                integrateTail(wheel2, freeEnd, freeVel, remAfterW2, false);
+                return;
+            }
+        }
+
+        if (stage == 1)
+        {
+            const float remAfterW1 = totalLen - distToW1;
+            if (remAfterW1 <= 0.03f)
+            {
+                stage = 0;
+                freeEnd = wheel1;
+                freeVel += Vector2(0.0f, 1.8f);
+            }
+            else
+            {
+                integrateTail(wheel1, freeEnd, freeVel, remAfterW1, false);
+                return;
+            }
+        }
+
+        integrateTail(worldPt, freeEnd, freeVel, totalLen, false);
+    };
+
+    for (CutJointRemnant& r : cutJointRemnants)
+    {
+        r.age += deltaTime;
+        const Vector2 worldA = (r.bodyA != nullptr) ? r.bodyA->getWorldPoint(r.localAnchorA) : r.localAnchorA;
+        const Vector2 worldB = (r.bodyB != nullptr) ? r.bodyB->getWorldPoint(r.localAnchorB) : r.localAnchorB;
+
+        if (r.kind == CutJointRemnant::Kind::PulleyRope)
+        {
+            updatePulleySide(r.bodyA, worldA, r.groundA, r.groundB, r.restLenA, r.stageA, r.freeEndA, r.freeVelA);
+            updatePulleySide(r.bodyB, worldB, r.groundB, r.groundA, r.restLenB, r.stageB, r.freeEndB, r.freeVelB);
+        }
+        else
+        {
+            const bool isSpring = (r.kind == CutJointRemnant::Kind::Spring);
+            if (r.bodyA != nullptr)
+            {
+                integrateTail(worldA, r.freeEndA, r.freeVelA, r.restLenA, isSpring);
+            }
+            if (r.bodyB != nullptr)
+            {
+                integrateTail(worldB, r.freeEndB, r.freeVelB, r.restLenB, isSpring);
+            }
+        }
+    }
+
+    std::erase_if(
+        cutJointRemnants,
+        [](const CutJointRemnant& r) { return !r.persistent && r.age >= r.duration; }
+    );
 }
 
 void PhysicsWorld::addKinematicDriver(KinematicDriver* driver)
@@ -4296,6 +4773,35 @@ void PhysicsWorld::update(float deltaTime)
     {
         if (joint->evaluateBreakage(deltaTime))
         {
+            const Vector2 a = joint->getWorldAnchorA();
+            const Vector2 b = joint->getWorldAnchorB();
+            const Vector2 mid = (a + b) * 0.5f;
+            auto toLocal = [](const RigidBody* body, const Vector2& wp) -> Vector2
+            {
+                if (body == nullptr) return wp;
+                const Vector2 d = wp - body->getPosition();
+                const float c = std::cos(body->getRotation());
+                const float s = std::sin(body->getRotation());
+                return Vector2(d.x * c + d.y * s, -d.x * s + d.y * c);
+            };
+            Vector2 axis = b - a;
+            axis = (axis.squaredMagnitude() > 1e-6f) ? axis.normalized() : Vector2(1.0f, 0.0f);
+            CutJointRemnant rem;
+            rem.kind = (joint->getFrequencyHz() > 0.0f) ? CutJointRemnant::Kind::Spring : CutJointRemnant::Kind::Rod;
+            rem.bodyA = joint->getBodyA();
+            rem.bodyB = joint->getBodyB();
+            rem.localAnchorA = toLocal(rem.bodyA, a);
+            rem.localAnchorB = toLocal(rem.bodyB, b);
+            rem.cutPoint = mid;
+            rem.freeEndA = mid;
+            rem.freeEndB = mid;
+            rem.freeVelA = axis * -4.2f;
+            rem.freeVelB = axis * 4.2f;
+            rem.restLenA = std::max(0.2f, joint->getRestLength() * 0.5f);
+            rem.restLenB = std::max(0.2f, joint->getRestLength() * 0.5f);
+            rem.persistent = true;
+            cutJointRemnants.push_back(rem);
+
             wakeJointPair(joint->getBodyA(), joint->getBodyB());
         }
     }
@@ -5990,6 +6496,8 @@ void PhysicsWorld::update(float deltaTime)
             queueFracture(ev.bodyB, ev.contactPoint, ev.normal, imp);
         }
     }
+
+    updateCutJointRemnants(deltaTime);
 
     // Keep BVH synchronized with final post-step positions for external spatial queries.
     syncSpatialProxies(0.0f);

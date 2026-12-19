@@ -1374,6 +1374,181 @@ void Renderer::drawSliceLinePreview(
     drawFilledCircle(endWorld, 0.065f, coreCol);
 }
 
+void Renderer::drawCutJointRemnant(const PhysicsWorld::CutJointRemnant& remnant) const
+{
+    if (sdlRenderer == nullptr || (!remnant.persistent && remnant.duration <= 0.0f))
+    {
+        return;
+    }
+
+    const float remaining = remnant.duration - remnant.age;
+    if (!remnant.persistent && remaining <= 0.0f)
+    {
+        return;
+    }
+
+    const float fade = remnant.persistent
+        ? 1.0f
+        : std::clamp(remaining / 0.55f, 0.0f, 1.0f);
+    const Uint8 alpha = static_cast<Uint8>(255.0f * fade);
+
+    const Vector2 worldA = remnant.bodyA != nullptr
+        ? remnant.bodyA->getWorldPoint(remnant.localAnchorA)
+        : remnant.cutPoint;
+    const Vector2 worldB = remnant.bodyB != nullptr
+        ? remnant.bodyB->getWorldPoint(remnant.localAnchorB)
+        : remnant.cutPoint;
+
+    auto drawSpringHalf = [&](const Vector2& startW, const Vector2& endW)
+    {
+        const Vector2 delta = endW - startW;
+        const float len = delta.magnitude();
+        const Vector2 sA = worldToScreen(startW);
+        const Vector2 sB = worldToScreen(endW);
+        const SDL_Color springCol{ 255, 200, 90, alpha };
+        const SDL_Color endCol{ 255, 215, 100, alpha };
+
+        if (len > 0.06f)
+        {
+            const Vector2 axis = delta * (1.0f / len);
+            const Vector2 perp(-axis.y, axis.x);
+            constexpr int kCoils = 5;
+            constexpr float kAmplitude = 0.09f;
+
+            Vector2 prev = startW;
+            const Vector2 leadEnd = startW + axis * (len * 0.14f);
+            drawThickScreenLine(sdlRenderer, worldToScreen(prev), worldToScreen(leadEnd), 2, springCol);
+            prev = leadEnd;
+
+            const float coilSpan = len * 0.72f;
+            for (int i = 0; i < kCoils; ++i)
+            {
+                const float tMid = (static_cast<float>(i) + 0.5f) / static_cast<float>(kCoils);
+                const float sign = (i % 2 == 0) ? 1.0f : -1.0f;
+                const Vector2 peak = leadEnd + axis * (coilSpan * tMid) + perp * (kAmplitude * sign);
+                drawThickScreenLine(sdlRenderer, worldToScreen(prev), worldToScreen(peak), 2, springCol);
+                prev = peak;
+            }
+            const Vector2 tailStart = leadEnd + axis * coilSpan;
+            drawThickScreenLine(sdlRenderer, worldToScreen(prev), worldToScreen(tailStart), 2, springCol);
+            drawThickScreenLine(sdlRenderer, worldToScreen(tailStart), sB, 2, springCol);
+        }
+        else
+        {
+            drawThickScreenLine(sdlRenderer, sA, sB, 2, springCol);
+        }
+
+        drawFilledCircle(startW, 0.055f, endCol);
+        drawFilledCircle(endW, 0.045f, SDL_Color{ 255, 130, 110, alpha });
+    };
+
+    switch (remnant.kind)
+    {
+        case PhysicsWorld::CutJointRemnant::Kind::Spring:
+        {
+            if (remnant.bodyA != nullptr)
+            {
+                drawSpringHalf(worldA, remnant.freeEndA);
+            }
+            if (remnant.bodyB != nullptr)
+            {
+                drawSpringHalf(worldB, remnant.freeEndB);
+            }
+            break;
+        }
+        case PhysicsWorld::CutJointRemnant::Kind::Rod:
+        case PhysicsWorld::CutJointRemnant::Kind::Beam:
+        {
+            const SDL_Color lineCol = (remnant.kind == PhysicsWorld::CutJointRemnant::Kind::Beam)
+                ? SDL_Color{ 245, 185, 115, alpha }
+                : SDL_Color{ 185, 210, 235, alpha };
+            const SDL_Color tipCol{ 255, 135, 115, alpha };
+            if (remnant.bodyA != nullptr)
+            {
+                drawThickScreenLine(sdlRenderer, worldToScreen(worldA), worldToScreen(remnant.freeEndA), 3, lineCol);
+                drawFilledCircle(worldA, 0.055f, lineCol);
+                drawFilledCircle(remnant.freeEndA, 0.045f, tipCol);
+            }
+            if (remnant.bodyB != nullptr)
+            {
+                drawThickScreenLine(sdlRenderer, worldToScreen(worldB), worldToScreen(remnant.freeEndB), 3, lineCol);
+                drawFilledCircle(worldB, 0.055f, lineCol);
+                drawFilledCircle(remnant.freeEndB, 0.045f, tipCol);
+            }
+            break;
+        }
+        case PhysicsWorld::CutJointRemnant::Kind::PulleyRope:
+        {
+            const SDL_Color ropeCol{ 235, 200, 110, alpha };
+            const SDL_Color pulleyCol{ 240, 175, 70, alpha };
+            const SDL_Color cutTipCol{ 255, 125, 125, alpha };
+
+            if (remnant.bodyA != nullptr)
+            {
+                if (remnant.stageA >= 2)
+                {
+                    drawThickScreenLine(sdlRenderer, worldToScreen(worldA), worldToScreen(remnant.groundA), 3, ropeCol);
+                    drawThickScreenLine(sdlRenderer, worldToScreen(remnant.groundA), worldToScreen(remnant.groundB), 3, ropeCol);
+                    drawThickScreenLine(sdlRenderer, worldToScreen(remnant.groundB), worldToScreen(remnant.freeEndA), 3, ropeCol);
+                }
+                else if (remnant.stageA == 1)
+                {
+                    drawThickScreenLine(sdlRenderer, worldToScreen(worldA), worldToScreen(remnant.groundA), 3, ropeCol);
+                    drawThickScreenLine(sdlRenderer, worldToScreen(remnant.groundA), worldToScreen(remnant.freeEndA), 3, ropeCol);
+                }
+                else
+                {
+                    drawThickScreenLine(sdlRenderer, worldToScreen(worldA), worldToScreen(remnant.freeEndA), 3, ropeCol);
+                }
+                drawFilledCircle(worldA, 0.055f, ropeCol);
+                drawFilledCircle(remnant.freeEndA, 0.045f, cutTipCol);
+            }
+
+            if (remnant.bodyB != nullptr)
+            {
+                if (remnant.stageB >= 2)
+                {
+                    drawThickScreenLine(sdlRenderer, worldToScreen(worldB), worldToScreen(remnant.groundB), 3, ropeCol);
+                    drawThickScreenLine(sdlRenderer, worldToScreen(remnant.groundB), worldToScreen(remnant.groundA), 3, ropeCol);
+                    drawThickScreenLine(sdlRenderer, worldToScreen(remnant.groundA), worldToScreen(remnant.freeEndB), 3, ropeCol);
+                }
+                else if (remnant.stageB == 1)
+                {
+                    drawThickScreenLine(sdlRenderer, worldToScreen(worldB), worldToScreen(remnant.groundB), 3, ropeCol);
+                    drawThickScreenLine(sdlRenderer, worldToScreen(remnant.groundB), worldToScreen(remnant.freeEndB), 3, ropeCol);
+                }
+                else
+                {
+                    drawThickScreenLine(sdlRenderer, worldToScreen(worldB), worldToScreen(remnant.freeEndB), 3, ropeCol);
+                }
+                drawFilledCircle(worldB, 0.055f, ropeCol);
+                drawFilledCircle(remnant.freeEndB, 0.045f, cutTipCol);
+            }
+
+            drawFilledCircle(remnant.groundA, 0.10f, pulleyCol);
+            drawFilledCircle(remnant.groundB, 0.10f, pulleyCol);
+            drawGroundAnchorCross(sdlRenderer, worldToScreen(remnant.groundA), SDL_Color{ 40, 40, 50, alpha });
+            drawGroundAnchorCross(sdlRenderer, worldToScreen(remnant.groundB), SDL_Color{ 40, 40, 50, alpha });
+            break;
+        }
+    }
+
+    if (remnant.age < 0.45f)
+    {
+        const float burstT = remnant.age / 0.45f;
+        const Uint8 sparkAlpha = static_cast<Uint8>(255.0f * (1.0f - burstT) * fade);
+        const SDL_Color sparkCol{ 255, 165, 220, sparkAlpha };
+        const float r = 0.05f + 0.34f * burstT;
+        for (int i = 0; i < 6; ++i)
+        {
+            const float angle = (kTwoPi / 6.0f) * static_cast<float>(i) + burstT * 1.4f;
+            const Vector2 dir(std::cos(angle), std::sin(angle));
+            drawLineWorld(remnant.cutPoint + dir * (r * 0.45f), remnant.cutPoint + dir * r, sparkCol);
+        }
+        drawFilledCircle(remnant.cutPoint, 0.055f * (1.0f - burstT), SDL_Color{ 255, 240, 250, sparkAlpha });
+    }
+}
+
 void Renderer::drawThruster(
     const PhysicsWorld::BodyThruster& thruster,
     float animTimeSeconds
