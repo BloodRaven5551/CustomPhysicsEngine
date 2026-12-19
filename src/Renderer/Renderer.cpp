@@ -1577,6 +1577,118 @@ void Renderer::drawCutJointRemnant(const PhysicsWorld::CutJointRemnant& remnant)
     }
 }
 
+void Renderer::drawSPHFluid(const SPHFluid& sph, float animTimeSeconds) const
+{
+    if (sdlRenderer == nullptr || sph.empty())
+    {
+        return;
+    }
+
+    const float baseR = sph.getParticleRadius();
+    const float pulse = 0.5f + 0.5f * std::sin(animTimeSeconds * 4.5f);
+    const auto& particles = sph.getParticles();
+
+    // Pass 1: Soft outer halos for fluid materials (gives lush connected liquid silhouette)
+    for (const SPHParticle& p : particles)
+    {
+        if (p.material == SPHMaterial::Sand)
+        {
+            continue;
+        }
+        SDL_Color halo;
+        float haloRadius = baseR * 1.55f;
+        switch (p.material)
+        {
+            case SPHMaterial::Water:
+                halo = SDL_Color{ 35, 145, 235, 92 };
+                break;
+            case SPHMaterial::Oil:
+                halo = SDL_Color{ 148, 128, 38, 95 };
+                break;
+            case SPHMaterial::Lava:
+                halo = SDL_Color{ 245, 82, 22, static_cast<Uint8>(108 + 26 * pulse) };
+                haloRadius = baseR * 1.65f;
+                break;
+            default:
+                continue;
+        }
+        drawFilledCircle(p.position, haloRadius, halo);
+    }
+
+    // Pass 2: Crisp particle cores & specular / glowing highlights
+    for (const SPHParticle& p : particles)
+    {
+        const float jitter = (static_cast<float>(p.colorVariant) / 255.0f - 0.5f);
+        switch (p.material)
+        {
+            case SPHMaterial::Water:
+            {
+                const float speedT = std::clamp(p.velocity.magnitude() / 8.0f, 0.0f, 1.0f);
+                const SDL_Color core{
+                    static_cast<Uint8>(std::clamp(58.0f + 95.0f * speedT + jitter * 18.0f, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(178.0f + 58.0f * speedT + jitter * 16.0f, 0.0f, 255.0f)),
+                    255,
+                    228
+                };
+                drawFilledCircle(p.position, baseR * 1.05f, core);
+                if (speedT > 0.18f || (p.colorVariant & 3U) == 0U)
+                {
+                    drawFilledCircle(
+                        p.position + Vector2(-baseR * 0.28f, -baseR * 0.28f),
+                        baseR * 0.34f,
+                        SDL_Color{ 225, 246, 255, 195 }
+                    );
+                }
+                break;
+            }
+            case SPHMaterial::Oil:
+            {
+                const SDL_Color core{
+                    static_cast<Uint8>(std::clamp(112.0f + jitter * 24.0f, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(98.0f + jitter * 20.0f, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(32.0f + jitter * 12.0f, 0.0f, 255.0f)),
+                    235
+                };
+                drawFilledCircle(p.position, baseR * 1.08f, core);
+                drawFilledCircle(
+                    p.position + Vector2(-baseR * 0.26f, -baseR * 0.26f),
+                    baseR * 0.30f,
+                    SDL_Color{ 220, 200, 115, 175 }
+                );
+                break;
+            }
+            case SPHMaterial::Lava:
+            {
+                const float heat = 0.5f + 0.5f * std::sin(animTimeSeconds * 3.8f + p.colorVariant * 0.07f);
+                const SDL_Color crust{
+                    245,
+                    static_cast<Uint8>(std::clamp(90.0f + 78.0f * heat, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(22.0f + 26.0f * heat, 0.0f, 255.0f)),
+                    248
+                };
+                drawFilledCircle(p.position, baseR * 1.12f, crust);
+                drawFilledCircle(
+                    p.position,
+                    baseR * 0.52f,
+                    SDL_Color{ 255, static_cast<Uint8>(205 + 42 * heat), static_cast<Uint8>(80 + 48 * heat), 245 }
+                );
+                break;
+            }
+            case SPHMaterial::Sand:
+            {
+                const SDL_Color grain{
+                    static_cast<Uint8>(std::clamp(218.0f + jitter * 36.0f, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(182.0f + jitter * 32.0f, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(112.0f + jitter * 26.0f, 0.0f, 255.0f)),
+                    255
+                };
+                drawFilledCircle(p.position, baseR * 0.96f, grain);
+                break;
+            }
+        }
+    }
+}
+
 void Renderer::drawThruster(
     const PhysicsWorld::BodyThruster& thruster,
     float animTimeSeconds

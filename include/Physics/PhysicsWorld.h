@@ -14,6 +14,7 @@
 #include "Physics/PulleyJoint.h"
 #include "Physics/RevoluteJoint.h"
 #include "Physics/RigidBody.h"
+#include "Physics/SPHFluid.h"
 #include "Physics/SoftBody.h"
 #include "Physics/WeldJoint.h"
 #include "Physics/WheelJoint.h"
@@ -56,6 +57,7 @@ private:
     std::vector<GearJoint*> gearJoints;
     std::vector<WheelJoint*> wheelJoints;
     std::vector<SoftBody*> softBodies;
+    SPHFluid sphFluid;
 
     std::unordered_map<ContactKey, CachedContactImpulse, ContactKeyHash>
         contactCache;
@@ -423,6 +425,9 @@ public:
     );
     const std::vector<CutJointRemnant>& getCutJointRemnants() const;
     void clearCutJointRemnants();
+    SPHFluid& getSPHFluid();
+    const SPHFluid& getSPHFluid() const;
+    void clearSPHParticles();
     std::size_t getStickyWeldCount() const;
     std::size_t detachStickyWelds(RigidBody* body);
     void clearStickyWelds();

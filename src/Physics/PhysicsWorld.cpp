@@ -3060,6 +3060,21 @@ void PhysicsWorld::clearCutJointRemnants()
     cutJointRemnants.clear();
 }
 
+SPHFluid& PhysicsWorld::getSPHFluid()
+{
+    return sphFluid;
+}
+
+const SPHFluid& PhysicsWorld::getSPHFluid() const
+{
+    return sphFluid;
+}
+
+void PhysicsWorld::clearSPHParticles()
+{
+    sphFluid.clear();
+}
+
 void PhysicsWorld::updateCutJointRemnants(float deltaTime)
 {
     if (cutJointRemnants.empty() || deltaTime <= 0.0f)
@@ -6949,6 +6964,7 @@ void PhysicsWorld::update(float deltaTime)
     updateCutJointRemnants(deltaTime);
     cleanupBrokenStickyWelds(deltaTime);
     processStickyContacts();
+    sphFluid.step(deltaTime, gravity, bodies, planes);
 
     // Keep BVH synchronized with final post-step positions for external spatial queries.
     syncSpatialProxies(0.0f);

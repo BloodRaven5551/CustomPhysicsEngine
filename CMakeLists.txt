@@ -27,6 +27,7 @@ add_executable(CustomPhysicsEngine
     src/Physics/SceneSerializer.cpp
     src/Physics/SimulationRecorder.cpp
     src/Physics/SoftBody.cpp
+    src/Physics/SPHFluid.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/DynamicAABBTree.cpp
     src/Collision/CollisionDetector.cpp
@@ -146,6 +147,7 @@ add_executable(PhysicsWorldTests
     src/Physics/SceneSerializer.cpp
     src/Physics/SimulationRecorder.cpp
     src/Physics/SoftBody.cpp
+    src/Physics/SPHFluid.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/DynamicAABBTree.cpp
     src/Collision/CollisionDetector.cpp
@@ -271,6 +273,7 @@ add_executable(
     src/Physics/SceneSerializer.cpp
     src/Physics/SimulationRecorder.cpp
     src/Physics/SoftBody.cpp
+    src/Physics/SPHFluid.cpp
     src/Physics/PhysicsDiagnostics.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/DynamicAABBTree.cpp
@@ -312,6 +315,7 @@ add_executable(
     src/Physics/SceneSerializer.cpp
     src/Physics/SimulationRecorder.cpp
     src/Physics/SoftBody.cpp
+    src/Physics/SPHFluid.cpp
     src/Collision/BroadPhase.cpp
     src/Collision/DynamicAABBTree.cpp
     src/Collision/PlaneCollider.cpp

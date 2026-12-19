@@ -2949,6 +2949,10 @@ int main()
                         viewState.activeTool = WorkbenchTool::Slice;
                         setToast("Slicer Blade Tool (/)");
                         break;
+                    case SDLK_u:
+                        viewState.activeTool = WorkbenchTool::PourFluid;
+                        setToast("Pour Fluid / Sand Tool (U)");
+                        break;
                     case SDLK_g:
                         if ((event.key.keysym.mod & KMOD_ALT) != 0)
                         {
@@ -3871,6 +3875,16 @@ int main()
                             sliceStartWorld = worldPos;
                             sliceEndWorld = worldPos;
                         }
+                        else if (viewState.activeTool == WorkbenchTool::PourFluid)
+                        {
+                            world.getSPHFluid().emitStream(
+                                worldPos,
+                                0.30f,
+                                6,
+                                static_cast<SPHMaterial>(std::clamp(viewState.sphMaterial, 0, 3)),
+                                Vector2(0.0f, 1.2f)
+                            );
+                        }
                         else if (viewState.activeTool == WorkbenchTool::Blast)
                         {
                             triggerRadialBlast(
@@ -4499,6 +4513,24 @@ int main()
                             viewState.activeTool == WorkbenchTool::Vortex
                         );
                     }
+                    if (viewState.activeTool == WorkbenchTool::PourFluid)
+                    {
+                        int pmx = 0;
+                        int pmy = 0;
+                        const Uint32 buttons = SDL_GetMouseState(&pmx, &pmy);
+                        if ((buttons & SDL_BUTTON(SDL_BUTTON_LEFT)) != 0 &&
+                            !editorUI.isPointerOverUI(pmx, pmy))
+                        {
+                            const Vector2 pourWorld = renderer.screenToWorld(pmx, pmy);
+                            world.getSPHFluid().emitStream(
+                                pourWorld,
+                                0.32f,
+                                3,
+                                static_cast<SPHMaterial>(std::clamp(viewState.sphMaterial, 0, 3)),
+                                Vector2(0.0f, 1.4f)
+                            );
+                        }
+                    }
 
                     // Apply upward air-current force to bodies inside a sensor trigger.
                     for (const auto& overlap : world.getActiveSensorOverlaps())
@@ -4639,6 +4671,8 @@ int main()
                     }
                 }
             }
+            renderer.drawSPHFluid(world.getSPHFluid(), totalAnimSeconds);
+            viewState.sphParticleCount = world.getSPHFluid().size();
             if (viewState.activeTool == WorkbenchTool::SketchTerrain && !terrainSketchPoints.empty())
             {
                 int mx = 0;
@@ -5959,6 +5993,25 @@ int main()
                 world.clearFluidVolumes();
                 fluidVolumes.clear();
                 selectedFluidVolume = nullptr;
+            }
+            if (actions.emitSPHPool)
+            {
+                const int cx = canvasRect.x + canvasRect.w / 2;
+                const int cy = canvasRect.y + canvasRect.h / 2;
+                const Vector2 centerWorld = renderer.screenToWorld(cx, cy);
+                const std::size_t added = world.getSPHFluid().emitBlock(
+                    centerWorld + Vector2(0.0f, -1.5f),
+                    14,
+                    9,
+                    0.19f,
+                    static_cast<SPHMaterial>(std::clamp(viewState.sphMaterial, 0, 3))
+                );
+                setToast(added > 0 ? ("Poured " + std::to_string(added) + " SPH particles") : "SPH particle cap reached");
+            }
+            if (actions.clearSPHParticles)
+            {
+                world.clearSPHParticles();
+                setToast("Cleared SPH particles");
             }
             if (actions.commitTerrainSketch)
             {

@@ -1054,6 +1054,21 @@ std::string SceneSerializer::serializeToJson(
     }
     oss << "  ],\n";
 
+    // SPH fluid & granular particles
+    oss << "  \"sphParticles\": [\n";
+    const auto& sphPts = world.getSPHFluid().getParticles();
+    for (std::size_t i = 0; i < sphPts.size(); ++i)
+    {
+        const SPHParticle& p = sphPts[i];
+        oss << "    {\"p\": ";
+        writeVec2(oss, p.position);
+        oss << ", \"v\": ";
+        writeVec2(oss, p.velocity);
+        oss << ", \"m\": " << static_cast<int>(p.material)
+            << "}" << ((i + 1 < sphPts.size()) ? "," : "") << "\n";
+    }
+    oss << "  ],\n";
+
     // Surface tags (conveyor / one-way platform)
     oss << "  \"surfaceTags\": [\n";
     for (std::size_t i = 0; i < surfaceTags.size(); ++i)
@@ -1703,6 +1718,22 @@ bool SceneSerializer::deserializeFromJson(
             }
             outData.kinematicDrivers.push_back(kd);
             outWorld.addKinematicDriver(&outData.kinematicDrivers.back());
+        }
+    }
+
+    // 7b. SPH fluid & granular particles
+    if (const JsonValue* sphArr = root.find("sphParticles");
+        sphArr != nullptr && sphArr->type == JsonValue::Type::Array)
+    {
+        outWorld.clearSPHParticles();
+        for (const JsonValue& sv : sphArr->arrVal)
+        {
+            const int matInt = std::clamp(sv.asInt("m", 0), 0, 3);
+            outWorld.getSPHFluid().addParticle(
+                readVec2(sv, "p"),
+                static_cast<SPHMaterial>(matInt),
+                readVec2(sv, "v")
+            );
         }
     }
 

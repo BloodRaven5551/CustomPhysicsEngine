@@ -60,7 +60,8 @@ enum class WorkbenchTool : int
     Rotate = 10,
     Scale = 11,
     SketchTerrain = 12,
-    Slice = 13
+    Slice = 13,
+    PourFluid = 14
 };
 
 enum class JointBuildType : int
@@ -148,6 +149,8 @@ struct OutlinerEntry
 struct EditorViewState
 {
     int activeSceneIndex = 0; // 0 = Blank Canvas, 1..6 = Presets F1..F6
+    int sphMaterial = 0;      // 0=Water, 1=Oil, 2=Lava, 3=Sand
+    std::size_t sphParticleCount = 0;
     std::vector<WorkspaceTabInfo> workspaceTabs;
     int activeWorkspaceTabIndex = 0;
     std::string currentScenePath;
@@ -274,6 +277,8 @@ struct EditorActions
     bool spawnWaterPool = false;
     bool spawnWindTunnel = false;
     bool clearFluids = false;
+    bool emitSPHPool = false;
+    bool clearSPHParticles = false;
 
     bool captureSnapshot = false;
     bool restoreSnapshot = false;

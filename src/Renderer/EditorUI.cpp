@@ -130,6 +130,7 @@ namespace
         case WorkbenchTool::Inspect: return "Inspect";
         case WorkbenchTool::SketchTerrain: return "Terrain Sketch (P)";
         case WorkbenchTool::Slice: return "Slicer Blade (/)";
+        case WorkbenchTool::PourFluid: return "Pour Fluid/Sand (U)";
         default: return "Tool";
         }
     }
@@ -735,7 +736,12 @@ int EditorUI::renderCreateTab(
     {
         state.activeTool = WorkbenchTool::Slice;
     }
-    sy += 29;
+    sy += 28;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 22 }, "Pour Fluid / Sand (U)", state.activeTool == WorkbenchTool::PourFluid, SDL_Color{ 36, 156, 232, 255 }, true))
+    {
+        state.activeTool = WorkbenchTool::PourFluid;
+    }
+    sy += 27;
 
     if (state.activeTool == WorkbenchTool::SketchTerrain)
     {
@@ -774,6 +780,10 @@ int EditorUI::renderCreateTab(
         else if (state.activeTool == WorkbenchTool::Slice)
         {
             drawGuideBox(sdl, sx, sy, sw, "1. Drag blade across polygons, cloth, ropes.", "2. Release to slice shapes, soft links & joints!", SDL_Color{ 225, 72, 138, 255 });
+        }
+        else if (state.activeTool == WorkbenchTool::PourFluid)
+        {
+            drawGuideBox(sdl, sx, sy, sw, "1. Hold Left-drag to pour Water/Oil/Lava/Sand.", "2. Switch material in World -> SPH Fluid Solver.", SDL_Color{ 36, 156, 232, 255 });
         }
         else
         {
@@ -1451,6 +1461,37 @@ int EditorUI::renderWorldTab(
     if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 24 }, "Clear", false, SDL_Color{ 210, 75, 75, 255 }, true))
     {
         actions.clearFluids = true;
+    }
+    sy += 28;
+
+    // 4b. SPH Particle Fluid & Granular Sand Solver
+    drawSectionLabel(
+        sdl,
+        sx,
+        sy,
+        sw,
+        ("SPH PARTICLES (" + std::to_string(state.sphParticleCount) + ")").c_str(),
+        "2D SPH Fluid & Sand",
+        "Spatial-hash SPH particles with two-way rigid coupling. Oil floats on Water; Lava sinks; Sand piles."
+    );
+    sy += 22;
+    const int qW = (sw - 12) / 4;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, qW, 22 }, "Water", state.sphMaterial == 0, SDL_Color{ 36, 156, 232, 255 }, true)) state.sphMaterial = 0;
+    if (drawPillButton(sdl, SDL_Rect{ sx + (qW + 4), sy, qW, 22 }, "Oil", state.sphMaterial == 1, SDL_Color{ 148, 128, 38, 255 }, true)) state.sphMaterial = 1;
+    if (drawPillButton(sdl, SDL_Rect{ sx + (qW + 4) * 2, sy, qW, 22 }, "Lava", state.sphMaterial == 2, SDL_Color{ 235, 88, 28, 255 }, true)) state.sphMaterial = 2;
+    if (drawPillButton(sdl, SDL_Rect{ sx + (qW + 4) * 3, sy, qW, 22 }, "Sand", state.sphMaterial == 3, SDL_Color{ 208, 172, 98, 255 }, true)) state.sphMaterial = 3;
+    sy += 26;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 22 }, "Pour (U)", state.activeTool == WorkbenchTool::PourFluid, SDL_Color{ 36, 156, 232, 255 }, true))
+    {
+        state.activeTool = WorkbenchTool::PourFluid;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 22 }, "+ Pool", false, SDL_Color{ 42, 156, 124, 255 }, true))
+    {
+        actions.emitSPHPool = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 22 }, "Clear", false, SDL_Color{ 210, 75, 75, 255 }, true))
+    {
+        actions.clearSPHParticles = true;
     }
     sy += 28;
     drawSlider(sdl, 320, sx, sy, sw, "Camera Zoom", state.cameraZoom, 0.25f, 4.0f, "x", 2, true);
@@ -2688,6 +2729,16 @@ void EditorUI::drawToolIcon(
         rect(2, 2, 5, 5, false);
         break;
 
+    case WorkbenchTool::PourFluid:
+        // Crisp liquid droplet outline
+        line(0, -7, -5, 1);
+        line(0, -7, 5, 1);
+        line(-5, 1, -4, 5);
+        line(5, 1, 4, 5);
+        line(-4, 5, 0, 7);
+        line(4, 5, 0, 7);
+        break;
+
     default:
         rect(-3, -3, 6, 6, false);
         break;
@@ -2729,6 +2780,7 @@ void EditorUI::renderLeftToolDock(
         { WorkbenchTool::Spawn,        "Spawn Shape",         "Left-click open canvas to place the shape configured in Create.",                  blenderBlue,   0 },
         { WorkbenchTool::SketchTerrain,"Terrain Sketch (P)",  "Drag freehand or click points to draw continuous ChainCollider terrain ridges.",        blenderTeal,   0 },
         { WorkbenchTool::Slice,        "Slicer Blade (/)",    "Drag across polygons, ropes, cloth, rings, and joints to cut cleanly in half.",        SDL_Color{ 225, 72, 138, 255 }, -1 },
+        { WorkbenchTool::PourFluid,    "Pour Fluid/Sand (U)", "Hold Left-drag to pour Water, Oil, Lava, or Sand SPH particles into the scene.",       SDL_Color{ 36, 156, 232, 255 },  2 },
         { WorkbenchTool::Launch,       "Projectile Launch",   "Pull back like a slingshot and release to fire the selected shape.",               blenderAmber,  0 },
         { WorkbenchTool::BuildJoint, "Joint Builder",       "Connect two bodies (or pin to world) with hinges, springs, welds, or sliders.",    blenderBlue,   1 },
         { WorkbenchTool::Blast,      "Blast Field",         "Trigger radial impulse waves at the cursor.",                                     blenderAmber,  1 },

@@ -3663,6 +3663,133 @@ int main()
         assert(planeStickyWorld.getWeldJoints().empty());
     }
 
+    // Test 74: 2D SPH Fluid & Granular Particle Solver (Water, Oil, Lava, Sand, two-way rigid & chain coupling, JSON)
+    {
+        PhysicsWorld sphWorld;
+        sphWorld.setGravity(Vector2(0.0f, 9.81f));
+
+        // 1) Walled tank with mixed Water, Oil, and Lava for containment, stability & stratification
+        PlaneCollider floorP(Vector2(0.0f, -1.0f), -8.0f);
+        PlaneCollider leftW(Vector2(1.0f, 0.0f), -2.5f);
+        PlaneCollider rightW(Vector2(-1.0f, 0.0f), -2.5f);
+        sphWorld.addPlane(&floorP);
+        sphWorld.addPlane(&leftW);
+        sphWorld.addPlane(&rightW);
+
+        SPHFluid& sph = sphWorld.getSPHFluid();
+        const std::size_t waterAdded = sph.emitBlock(Vector2(0.0f, 6.2f), 10, 5, 0.19f, SPHMaterial::Water);
+        const std::size_t oilAdded = sph.emitBlock(Vector2(0.0f, 5.1f), 10, 4, 0.19f, SPHMaterial::Oil);
+        const std::size_t lavaAdded = sph.emitBlock(Vector2(0.0f, 7.2f), 10, 3, 0.19f, SPHMaterial::Lava);
+        assert(waterAdded == 50 && oilAdded == 40 && lavaAdded == 30);
+        assert(sph.size() == 120);
+
+        for (int i = 0; i < 120; ++i)
+        {
+            sphWorld.update(1.0f / 60.0f);
+        }
+
+        float sumYWater = 0.0f, sumYOil = 0.0f, sumYLava = 0.0f;
+        int cW = 0, cO = 0, cL = 0;
+        for (const SPHParticle& p : sph.getParticles())
+        {
+            assert(std::isfinite(p.position.x) && std::isfinite(p.position.y));
+            assert(std::isfinite(p.velocity.x) && std::isfinite(p.velocity.y));
+            assert(p.position.y <= 8.05f);
+            assert(p.position.x >= -2.55f && p.position.x <= 2.55f);
+            if (p.material == SPHMaterial::Water) { sumYWater += p.position.y; ++cW; }
+            else if (p.material == SPHMaterial::Oil) { sumYOil += p.position.y; ++cO; }
+            else if (p.material == SPHMaterial::Lava) { sumYLava += p.position.y; ++cL; }
+        }
+        const float avgWaterY = sumYWater / static_cast<float>(cW);
+        const float avgOilY = sumYOil / static_cast<float>(cO);
+        const float avgLavaY = sumYLava / static_cast<float>(cL);
+        // Smaller y = higher up (screen-down coords): Oil floats above Water; Lava sits below Water
+        assert(avgOilY < avgWaterY);
+        assert(avgLavaY > avgWaterY);
+
+        // 2) JSON round-trip persistence for SPH particles
+        const std::string sphJson = SceneSerializer::serializeToJson(sphWorld);
+        PhysicsWorld restoredSph;
+        SerializedSceneData restoredSphData;
+        restoredSphData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(sphJson, restoredSph, restoredSphData));
+        assert(restoredSph.getSPHFluid().size() == 120);
+        assert(restoredSph.getSPHFluid().getParticles()[0].material == SPHMaterial::Water);
+        assert(restoredSph.getSPHFluid().getParticles()[50].material == SPHMaterial::Oil);
+        assert(restoredSph.getSPHFluid().getParticles()[90].material == SPHMaterial::Lava);
+
+        // 3) Granular Sand forms narrower heap than Water
+        PhysicsWorld sandWorld;
+        sandWorld.setGravity(Vector2(0.0f, 9.81f));
+        PlaneCollider wideFloor(Vector2(0.0f, -1.0f), -6.0f);
+        sandWorld.addPlane(&wideFloor);
+        sandWorld.getSPHFluid().emitBlock(Vector2(0.0f, 4.5f), 8, 6, 0.18f, SPHMaterial::Sand);
+
+        PhysicsWorld spreadWaterWorld;
+        spreadWaterWorld.setGravity(Vector2(0.0f, 9.81f));
+        spreadWaterWorld.addPlane(&wideFloor);
+        spreadWaterWorld.getSPHFluid().emitBlock(Vector2(0.0f, 4.5f), 8, 6, 0.18f, SPHMaterial::Water);
+
+        for (int i = 0; i < 120; ++i)
+        {
+            sandWorld.update(1.0f / 60.0f);
+            spreadWaterWorld.update(1.0f / 60.0f);
+        }
+        auto computeSpreadX = [](const SPHFluid& f)
+        {
+            float minX = 1e9f, maxX = -1e9f;
+            for (const SPHParticle& p : f.getParticles())
+            {
+                minX = std::min(minX, p.position.x);
+                maxX = std::max(maxX, p.position.x);
+            }
+            return maxX - minX;
+        };
+        assert(computeSpreadX(sandWorld.getSPHFluid()) < computeSpreadX(spreadWaterWorld.getSPHFluid()));
+
+        // 4) Two-way coupling: falling SPH stream wakes sleeping body & imparts momentum
+        PhysicsWorld coupleWorld;
+        coupleWorld.setGravity(Vector2(0.0f, 9.81f));
+        coupleWorld.setSleepingEnabled(true);
+        RigidBody targetBox(1.5f, Vector2(0.0f, 4.0f), OBBCollider(0.8f, 0.4f), 0.25f, 0.1f);
+        targetBox.setAwake(false);
+        coupleWorld.addBody(&targetBox);
+        coupleWorld.getSPHFluid().emitStream(Vector2(0.0f, 2.5f), 0.25f, 24, SPHMaterial::Water, Vector2(0.0f, 4.0f));
+        for (int i = 0; i < 20; ++i)
+        {
+            coupleWorld.update(1.0f / 60.0f);
+        }
+        assert(targetBox.isAwake());
+        assert(targetBox.getVelocity().magnitude() > 0.05f);
+
+        // 5) ChainCollider bowl containment
+        PhysicsWorld bowlWorld;
+        bowlWorld.setGravity(Vector2(0.0f, 9.81f));
+        ChainCollider bowl({
+            Vector2(-2.5f, -1.5f),
+            Vector2(-1.8f, 0.6f),
+            Vector2(0.0f, 1.0f),
+            Vector2(1.8f, 0.6f),
+            Vector2(2.5f, -1.5f)
+        }, false, false);
+        RigidBody bowlBody(0.0f, Vector2(0.0f, 5.0f), bowl, 0.0f, 0.1f);
+        bowlWorld.addBody(&bowlBody);
+        bowlWorld.getSPHFluid().emitBlock(Vector2(0.0f, 4.0f), 7, 5, 0.18f, SPHMaterial::Water);
+        for (int i = 0; i < 120; ++i)
+        {
+            bowlWorld.update(1.0f / 60.0f);
+        }
+        int insideBowl = 0;
+        for (const SPHParticle& p : bowlWorld.getSPHFluid().getParticles())
+        {
+            if (p.position.y >= 3.5f && p.position.y <= 6.2f && std::fabs(p.position.x) <= 2.6f)
+            {
+                ++insideBowl;
+            }
+        }
+        assert(insideBowl >= 30);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

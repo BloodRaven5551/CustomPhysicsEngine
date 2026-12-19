@@ -124,6 +124,7 @@ public:
         float alphaFactor = 1.0f
     ) const;
     void drawCutJointRemnant(const PhysicsWorld::CutJointRemnant& remnant) const;
+    void drawSPHFluid(const SPHFluid& sph, float animTimeSeconds = 0.0f) const;
     void drawThruster(
         const PhysicsWorld::BodyThruster& thruster,
         float animTimeSeconds = 0.0f
