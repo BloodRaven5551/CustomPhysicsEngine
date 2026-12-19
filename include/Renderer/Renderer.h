@@ -118,6 +118,11 @@ public:
         const Vector2* cursorWorld = nullptr,
         bool closedLoop = false
     ) const;
+    void drawSliceLinePreview(
+        const Vector2& startWorld,
+        const Vector2& endWorld,
+        float alphaFactor = 1.0f
+    ) const;
     void drawThruster(
         const PhysicsWorld::BodyThruster& thruster,
         float animTimeSeconds = 0.0f

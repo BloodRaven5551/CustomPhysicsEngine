@@ -1345,6 +1345,35 @@ void Renderer::drawTerrainSketchPreview(
     }
 }
 
+void Renderer::drawSliceLinePreview(
+    const Vector2& startWorld,
+    const Vector2& endWorld,
+    float alphaFactor
+) const
+{
+    const float clampedAlpha = std::clamp(alphaFactor, 0.0f, 1.0f);
+    if (clampedAlpha <= 0.01f)
+    {
+        return;
+    }
+    const Vector2 delta = endWorld - startWorld;
+    const float len = delta.magnitude();
+    if (len <= 1e-4f)
+    {
+        drawFilledCircle(startWorld, 0.07f, SDL_Color{ 255, 95, 165, static_cast<Uint8>(235 * clampedAlpha) });
+        return;
+    }
+    const Vector2 perp = Vector2(-delta.y, delta.x) * (0.035f / len);
+    const SDL_Color outerCol{ 255, 70, 155, static_cast<Uint8>(190 * clampedAlpha) };
+    const SDL_Color coreCol{ 255, 235, 245, static_cast<Uint8>(255 * clampedAlpha) };
+
+    drawLineWorld(startWorld + perp, endWorld + perp, outerCol);
+    drawLineWorld(startWorld - perp, endWorld - perp, outerCol);
+    drawLineWorld(startWorld, endWorld, coreCol);
+    drawFilledCircle(startWorld, 0.065f, outerCol);
+    drawFilledCircle(endWorld, 0.065f, coreCol);
+}
+
 void Renderer::drawThruster(
     const PhysicsWorld::BodyThruster& thruster,
     float animTimeSeconds

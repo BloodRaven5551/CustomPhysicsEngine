@@ -1996,6 +1996,386 @@ std::size_t PhysicsWorld::processPendingFractures(
     return fracturedParents;
 }
 
+std::size_t PhysicsWorld::sliceBodiesWithSegment(
+    const Vector2& segA,
+    const Vector2& segB,
+    std::vector<RigidBody>& shardStorage,
+    std::vector<FractureResult>* outResults
+)
+{
+    if ((segB - segA).squaredMagnitude() <= 1e-6f)
+    {
+        return 0;
+    }
+
+    // Snapshot candidate pointers because removeBody/addBody mutate `bodies`.
+    const std::vector<RigidBody*> candidates = bodies;
+    std::size_t slicedCount = 0;
+
+    for (RigidBody* parent : candidates)
+    {
+        if (parent == nullptr ||
+            parent->isSensor() ||
+            std::find(bodies.begin(), bodies.end(), parent) == bodies.end())
+        {
+            continue;
+        }
+        if (shardStorage.size() + 2 > shardStorage.capacity())
+        {
+            break;
+        }
+
+        const std::vector<Vector2> polyVerts = extractLocalConvexVertices(*parent);
+        float parentArea = 0.0f;
+        Vector2 parentCentroid(0.0f, 0.0f);
+        if (polyVerts.size() < 3 ||
+            !computePolyAreaAndCentroid(polyVerts, parentArea, parentCentroid) ||
+            parentArea < 0.06f)
+        {
+            continue;
+        }
+
+        const float rot = parent->getRotation();
+        const float cosR = std::cos(rot);
+        const float sinR = std::sin(rot);
+        const Vector2 parentPos = parent->getPosition();
+
+        const Vector2 localA = rotateLocalVec(segA - parentPos, cosR, -sinR);
+        const Vector2 localB = rotateLocalVec(segB - parentPos, cosR, -sinR);
+        const Vector2 segDir = localB - localA;
+        if (segDir.squaredMagnitude() <= 1e-6f)
+        {
+            continue;
+        }
+
+        // Cyrus-Beck check ensuring blade passes cleanly from outside edge to outside edge.
+        float tEnter = 0.0f;
+        float tExit = 1.0f;
+        bool misses = false;
+        const std::size_t nv = polyVerts.size();
+        for (std::size_t i = 0; i < nv; ++i)
+        {
+            const Vector2& v0 = polyVerts[i];
+            const Vector2& v1 = polyVerts[(i + 1) % nv];
+            const Vector2 edge = v1 - v0;
+            const Vector2 outward(edge.y, -edge.x);
+            const float num = outward.dot(v0 - localA);
+            const float den = outward.dot(segDir);
+            if (std::fabs(den) <= 1e-7f)
+            {
+                if (outward.dot(localA - v0) > 0.0f)
+                {
+                    misses = true;
+                    break;
+                }
+            }
+            else
+            {
+                const float t = num / den;
+                if (den < 0.0f)
+                {
+                    tEnter = std::max(tEnter, t);
+                }
+                else
+                {
+                    tExit = std::min(tExit, t);
+                }
+                if (tEnter > tExit)
+                {
+                    misses = true;
+                    break;
+                }
+            }
+        }
+        if (misses || tEnter <= 1e-4f || tExit >= (1.0f - 1e-4f) || (tExit - tEnter) <= 2e-3f)
+        {
+            continue;
+        }
+
+        const Vector2 cutNormal = Vector2(-segDir.y, segDir.x).normalized();
+        std::vector<Vector2> sideA = clipPolygonHalfPlane(polyVerts, localA, cutNormal);
+        std::vector<Vector2> sideB = clipPolygonHalfPlane(polyVerts, localA, cutNormal * -1.0f);
+
+        float areaA = 0.0f, areaB = 0.0f;
+        Vector2 centA, centB;
+        if (!sanitizeConvexCell(sideA, areaA, centA) ||
+            !sanitizeConvexCell(sideB, areaB, centB) ||
+            (areaA + areaB) <= 1e-5f)
+        {
+            continue;
+        }
+
+        const float totalArea = areaA + areaB;
+        const float parentMass = parent->isDynamic()
+            ? std::max(0.05f, parent->getMass())
+            : std::max(0.6f, parentArea * 2.0f);
+        const Vector2 parentVel = parent->getVelocity();
+        const float parentOmega = parent->getAngularVelocity();
+        const Vector2 cutCenterWorld = (segA + segB) * 0.5f;
+        const Vector2 worldCutNormal = rotateLocalVec(cutNormal, cosR, sinR);
+
+        const Material parentMat = parent->getMaterial();
+        const CollisionFilter parentFilter = parent->getCollisionFilter();
+        const float parentLinDamp = parent->getLinearDamping();
+        const float parentAngDamp = parent->getAngularDamping();
+        const bool parentAero = parent->isAerodynamicsEnabled();
+        const float parentLift = parent->getAeroLiftCoefficient();
+        const float parentDrag = parent->getAeroDragCoefficient();
+        const float parentMagnus = parent->getAeroMagnusCoefficient();
+        const bool parentFrac = parent->isFracturable();
+        const int parentGen = parent->getFractureGeneration();
+        const int parentMaxDepth = parent->getMaxFractureDepth();
+        const float parentFracThresh = parent->getFractureImpulseThreshold();
+        const int parentFracShards = parent->getFractureShardCount();
+
+        removeBody(parent);
+        slicedCount++;
+
+        FractureResult res;
+        res.parentBody = parent;
+        res.impactPoint = cutCenterWorld;
+
+        const std::array<std::pair<std::vector<Vector2>*, std::pair<float, Vector2>>, 2> halves{{
+            { &sideA, { areaA, centA } },
+            { &sideB, { areaB, centB } }
+        }};
+
+        for (int h = 0; h < 2; ++h)
+        {
+            const float hArea = halves[h].second.first;
+            const Vector2 hCent = halves[h].second.second;
+            const float hMass = std::max(0.02f, parentMass * (hArea / totalArea));
+            const Vector2 worldOffset = rotateLocalVec(hCent, cosR, sinR);
+            const Vector2 halfPos = parentPos + worldOffset;
+            const Vector2 rotVel(-parentOmega * worldOffset.y, parentOmega * worldOffset.x);
+            const float sepSign = (h == 0) ? -1.0f : 1.0f;
+
+            shardStorage.emplace_back(
+                hMass,
+                halfPos,
+                PolygonCollider(*halves[h].first),
+                rot,
+                parentMat.getRestitution()
+            );
+            RigidBody& piece = shardStorage.back();
+            piece.getMaterial().setDynamicFriction(0.0f);
+            piece.getMaterial().setStaticFriction(parentMat.getStaticFriction());
+            piece.getMaterial().setDynamicFriction(parentMat.getDynamicFriction());
+            piece.getMaterial().setRollingResistance(parentMat.getRollingResistance());
+            piece.setCollisionFilter(parentFilter);
+            piece.setLinearDamping(parentLinDamp);
+            piece.setAngularDamping(parentAngDamp);
+            piece.setAerodynamicsEnabled(parentAero);
+            piece.setAeroLiftCoefficient(parentLift);
+            piece.setAeroDragCoefficient(parentDrag);
+            piece.setAeroMagnusCoefficient(parentMagnus);
+            piece.setVelocity(parentVel + rotVel + worldCutNormal * (0.65f * sepSign));
+            piece.setAngularVelocity(parentOmega + sepSign * 0.45f);
+            piece.setFracturable(parentFrac && hArea >= 0.14f);
+            piece.setFractureGeneration(parentGen);
+            piece.setMaxFractureDepth(parentMaxDepth);
+            piece.setFractureImpulseThreshold(parentFracThresh);
+            piece.setFractureShardCount(parentFracShards);
+            piece.setAwake(true);
+
+            addBody(&piece);
+            res.shards.push_back(&piece);
+        }
+
+        if (outResults != nullptr)
+        {
+            outResults->push_back(std::move(res));
+        }
+    }
+
+    return slicedCount;
+}
+
+std::size_t PhysicsWorld::sliceAllWithSegment(
+    const Vector2& segA,
+    const Vector2& segB,
+    std::vector<RigidBody>& shardStorage,
+    std::vector<FractureResult>* outBodySlices
+)
+{
+    const Vector2 ab = segB - segA;
+    if (ab.squaredMagnitude() <= 1e-6f)
+    {
+        return 0;
+    }
+
+    auto segmentsIntersect2D = [](
+        const Vector2& p1,
+        const Vector2& p2,
+        const Vector2& q1,
+        const Vector2& q2
+    ) -> bool
+    {
+        const Vector2 r = p2 - p1;
+        const Vector2 s = q2 - q1;
+        const float denom = r.cross(s);
+        const Vector2 qp = q1 - p1;
+        if (std::fabs(denom) <= 1e-7f)
+        {
+            if (std::fabs(qp.cross(r)) > 1e-5f)
+            {
+                return false;
+            }
+            const float rLenSq = r.squaredMagnitude();
+            if (rLenSq <= 1e-8f) return false;
+            const float t0 = qp.dot(r) / rLenSq;
+            const float t1 = (q2 - p1).dot(r) / rLenSq;
+            return std::max(0.0f, std::min(t0, t1)) <= std::min(1.0f, std::max(t0, t1));
+        }
+        const float t = qp.cross(s) / denom;
+        const float u = qp.cross(r) / denom;
+        return t >= 0.0f && t <= 1.0f && u >= 0.0f && u <= 1.0f;
+    };
+
+    auto pointNearSegment = [](const Vector2& pt, const Vector2& a, const Vector2& b, float radius) -> bool
+    {
+        const Vector2 dir = b - a;
+        const float lenSq = dir.squaredMagnitude();
+        const float t = (lenSq > 1e-8f) ? std::clamp((pt - a).dot(dir) / lenSq, 0.0f, 1.0f) : 0.0f;
+        const Vector2 closest = a + dir * t;
+        return (pt - closest).squaredMagnitude() <= (radius * radius);
+    };
+
+    std::size_t totalCuts = 0;
+
+    // 1. Cut SoftBody ropes, cloth grids, and rings
+    for (SoftBody* sb : softBodies)
+    {
+        if (sb != nullptr)
+        {
+            totalCuts += sb->sliceWithSegment(segA, segB);
+        }
+    }
+
+    // 2. Cut Distance, Revolute, Weld, Prismatic, Pulley & Wheel joints
+    for (DistanceJoint* dj : distanceJoints)
+    {
+        if (dj != nullptr && !dj->isBroken())
+        {
+            const Vector2 a = dj->getWorldAnchorA();
+            const Vector2 b = dj->getWorldAnchorB();
+            if (segmentsIntersect2D(a, b, segA, segB) || pointNearSegment((a + b) * 0.5f, segA, segB, 0.14f))
+            {
+                dj->breakJoint();
+                dj->getBodyA()->setAwake(true);
+                dj->getBodyB()->setAwake(true);
+                ++totalCuts;
+            }
+        }
+    }
+
+    for (RevoluteJoint* rj : revoluteJoints)
+    {
+        if (rj != nullptr && !rj->isBroken())
+        {
+            const Vector2 anchor = rj->getWorldAnchorA();
+            if (pointNearSegment(anchor, segA, segB, 0.18f) ||
+                segmentsIntersect2D(rj->getBodyA()->getPosition(), rj->getBodyB()->getPosition(), segA, segB))
+            {
+                rj->breakJoint();
+                rj->getBodyA()->setAwake(true);
+                rj->getBodyB()->setAwake(true);
+                ++totalCuts;
+            }
+        }
+    }
+
+    for (WeldJoint* wj : weldJoints)
+    {
+        if (wj != nullptr && !wj->isBroken())
+        {
+            const Vector2 anchor = (wj->getWorldAnchorA() + wj->getWorldAnchorB()) * 0.5f;
+            if (pointNearSegment(anchor, segA, segB, 0.18f) ||
+                segmentsIntersect2D(wj->getBodyA()->getPosition(), wj->getBodyB()->getPosition(), segA, segB))
+            {
+                wj->breakJoint();
+                wj->getBodyA()->setAwake(true);
+                wj->getBodyB()->setAwake(true);
+                ++totalCuts;
+            }
+        }
+    }
+
+    std::erase_if(
+        prismaticJoints,
+        [&](PrismaticJoint* pj)
+        {
+            if (pj == nullptr) return true;
+            if (segmentsIntersect2D(pj->getBodyA()->getPosition(), pj->getBodyB()->getPosition(), segA, segB) ||
+                pointNearSegment(pj->getWorldAnchorA(), segA, segB, 0.16f))
+            {
+                pj->getBodyA()->setAwake(true);
+                pj->getBodyB()->setAwake(true);
+                ++totalCuts;
+                return true;
+            }
+            return false;
+        }
+    );
+
+    std::erase_if(
+        pulleyJoints,
+        [&](PulleyJoint* pl)
+        {
+            if (pl == nullptr) return true;
+            if (segmentsIntersect2D(pl->getWorldAnchorA(), pl->getGroundAnchorA(), segA, segB) ||
+                segmentsIntersect2D(pl->getWorldAnchorB(), pl->getGroundAnchorB(), segA, segB) ||
+                segmentsIntersect2D(pl->getGroundAnchorA(), pl->getGroundAnchorB(), segA, segB))
+            {
+                pl->getBodyA()->setAwake(true);
+                pl->getBodyB()->setAwake(true);
+                ++totalCuts;
+                return true;
+            }
+            return false;
+        }
+    );
+
+    std::erase_if(
+        wheelJoints,
+        [&](WheelJoint* wj)
+        {
+            if (wj == nullptr) return true;
+            if (segmentsIntersect2D(wj->getBodyA()->getPosition(), wj->getBodyB()->getPosition(), segA, segB) ||
+                pointNearSegment(wj->getWorldAnchorB(), segA, segB, 0.16f))
+            {
+                wj->getBodyA()->setAwake(true);
+                wj->getBodyB()->setAwake(true);
+                ++totalCuts;
+                return true;
+            }
+            return false;
+        }
+    );
+
+    // Clean any GearJoint referencing a broken/erased Revolute or Prismatic joint
+    std::erase_if(
+        gearJoints,
+        [&](GearJoint* gj)
+        {
+            if (gj == nullptr) return true;
+            const bool rev1Dead = (gj->getType1() == GearJoint::LinkedType::Revolute) &&
+                (gj->getRevolute1() == nullptr || gj->getRevolute1()->isBroken());
+            const bool rev2Dead = (gj->getType2() == GearJoint::LinkedType::Revolute) &&
+                (gj->getRevolute2() == nullptr || gj->getRevolute2()->isBroken());
+            const bool pris1Dead = (gj->getType1() == GearJoint::LinkedType::Prismatic) &&
+                (std::find(prismaticJoints.begin(), prismaticJoints.end(), gj->getPrismatic1()) == prismaticJoints.end());
+            const bool pris2Dead = (gj->getType2() == GearJoint::LinkedType::Prismatic) &&
+                (std::find(prismaticJoints.begin(), prismaticJoints.end(), gj->getPrismatic2()) == prismaticJoints.end());
+            return rev1Dead || rev2Dead || pris1Dead || pris2Dead;
+        }
+    );
+
+    // 3. Bisect convex RigidBodies (Polygon / OBB / AABB / Circle)
+    totalCuts += sliceBodiesWithSegment(segA, segB, shardStorage, outBodySlices);
+    return totalCuts;
+}
+
 void PhysicsWorld::addKinematicDriver(KinematicDriver* driver)
 {
     if (driver != nullptr)

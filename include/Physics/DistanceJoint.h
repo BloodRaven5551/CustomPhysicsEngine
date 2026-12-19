@@ -70,6 +70,7 @@ public:
     bool isCollidable() const;
     void addExternalImpactImpulse(float impulse);
     bool isBroken() const;
+    void breakJoint();
     void resetBroken();
     bool evaluateBreakage(float deltaTime);
 };

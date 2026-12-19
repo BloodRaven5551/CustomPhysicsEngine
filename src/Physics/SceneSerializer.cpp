@@ -884,6 +884,9 @@ std::string SceneSerializer::serializeToJson(
             << ",\n      \"damping\": " << fmtNum(s->getDamping())
             << ",\n      \"friction\": " << fmtNum(s->getFriction())
             << ",\n      \"restitution\": " << fmtNum(s->getRestitution())
+            << ",\n      \"tearable\": " << (s->isTearable() ? "true" : "false")
+            << ",\n      \"maxStretchRatio\": " << fmtNum(s->getMaxStretchRatio())
+            << ",\n      \"tearForce\": " << fmtNum(s->getTearForce())
             << ",\n      \"closedShape\": " << (s->isClosedShape() ? "true" : "false")
             << ",\n      \"filter\": ";
         writeFilter(oss, s->getCollisionFilter());
@@ -1468,6 +1471,9 @@ bool SceneSerializer::deserializeFromJson(
             sb.setDamping(sv.asFloat("damping", 0.995f));
             sb.setFriction(sv.asFloat("friction", 0.35f));
             sb.setRestitution(sv.asFloat("restitution", 0.1f));
+            sb.setTearable(sv.asBool("tearable", false));
+            sb.setMaxStretchRatio(sv.asFloat("maxStretchRatio", 2.15f));
+            sb.setTearForce(sv.asFloat("tearForce", 0.0f));
             sb.setCollisionFilter(readFilter(sv, "filter"));
 
             if (const JsonValue* pa = sv.find("particles"); pa != nullptr && pa->type == JsonValue::Type::Array)

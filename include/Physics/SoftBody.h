@@ -43,6 +43,10 @@ private:
     float friction = 0.35f;
     float restitution = 0.1f;
 
+    bool tearable = false;
+    float maxStretchRatio = 2.15f;
+    float tearForce = 0.0f;
+
     CollisionFilter filter;
 
 public:
@@ -104,6 +108,15 @@ public:
 
     const CollisionFilter& getCollisionFilter() const;
     void setCollisionFilter(const CollisionFilter& newFilter);
+
+    bool isTearable() const;
+    void setTearable(bool enabled);
+    float getMaxStretchRatio() const;
+    void setMaxStretchRatio(float ratio);
+    float getTearForce() const;
+    void setTearForce(float force);
+
+    std::size_t sliceWithSegment(const Vector2& segA, const Vector2& segB);
 
     static SoftBody makeRope(
         const Vector2& start,

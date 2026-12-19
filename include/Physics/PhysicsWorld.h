@@ -358,6 +358,18 @@ public:
         std::vector<RigidBody>& shardStorage,
         std::vector<FractureResult>* outResults = nullptr
     );
+    std::size_t sliceBodiesWithSegment(
+        const Vector2& segA,
+        const Vector2& segB,
+        std::vector<RigidBody>& shardStorage,
+        std::vector<FractureResult>* outResults = nullptr
+    );
+    std::size_t sliceAllWithSegment(
+        const Vector2& segA,
+        const Vector2& segB,
+        std::vector<RigidBody>& shardStorage,
+        std::vector<FractureResult>* outBodySlices = nullptr
+    );
     void addKinematicDriver(KinematicDriver* driver);
     void removeKinematicDriver(KinematicDriver* driver);
     void clearKinematicDrivers();

@@ -346,6 +346,13 @@ void DistanceJoint::addExternalImpactImpulse(float impulse)
 }
 bool DistanceJoint::isBroken() const { return broken; }
 
+void DistanceJoint::breakJoint()
+{
+    broken = true;
+    accumulatedImpulse = 0.0f;
+    externalImpactImpulse = 0.0f;
+}
+
 void DistanceJoint::resetBroken()
 {
     broken = false;

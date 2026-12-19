@@ -3342,6 +3342,121 @@ int main()
         assert(foundGen1Shard);
     }
 
+    // Test 72: Interactive Slicer Tool & Tearable Soft Bodies (overstretch tearing,
+    // popping closed SoftRing, bisecting OBB/Polygon, severing DistanceJoint & cloth, JSON round-trip)
+    {
+        PhysicsWorld sliceWorld;
+        sliceWorld.setGravity(Vector2(0.0f, 9.8f));
+
+        std::vector<RigidBody> sliceBodies;
+        sliceBodies.reserve(32);
+
+        // 1) Overstretch tearing on a Tearable SoftBody rope
+        SoftBody tearRope = SoftBody::makeRope(
+            Vector2(0.0f, 0.0f),
+            Vector2(0.0f, 2.0f),
+            6,
+            1.2f,
+            true,
+            false,
+            0.05f,
+            0.85f
+        );
+        tearRope.setTearable(true);
+        tearRope.setMaxStretchRatio(1.5f);
+        const std::size_t initialRopeLinks = tearRope.getDistanceConstraints().size();
+        // Pull the bottom node hard past 1.5x segment rest length -> link tears during solveConstraints
+        tearRope.getParticles().back().position += Vector2(0.0f, 1.8f);
+        tearRope.solveConstraints(2);
+        assert(tearRope.getDistanceConstraints().size() < initialRopeLinks);
+
+        // 2) Closed SoftRing deflates cleanly when sliced by blade
+        SoftBody ring = SoftBody::makeSquishyRing(Vector2(10.0f, 5.0f), 1.0f, 12, 2.0f);
+        ring.setTearable(true);
+        assert(ring.isClosedShape());
+        sliceWorld.addSoftBody(&ring);
+
+        // 3) Cloth sheet slashed horizontally
+        SoftBody cloth = SoftBody::makeClothGrid(Vector2(20.0f, 2.0f), 4, 6, 0.4f, 0.4f, 2.4f, true);
+        const std::size_t clothLinksBefore = cloth.getDistanceConstraints().size();
+        sliceWorld.addSoftBody(&cloth);
+
+        // 4) Rigid OBB block + DistanceJoint bisected by blade
+        sliceBodies.emplace_back(4.0f, Vector2(30.0f, 5.0f), OBBCollider(1.2f, 0.8f), 0.2f, 0.25f);
+        RigidBody* plank = &sliceBodies.back();
+        sliceWorld.addBody(plank);
+
+        sliceBodies.emplace_back(1.0f, Vector2(40.0f, 3.0f), 0.3f, 0.2f);
+        RigidBody* endA = &sliceBodies.back();
+        sliceWorld.addBody(endA);
+        sliceBodies.emplace_back(1.0f, Vector2(40.0f, 6.0f), 0.3f, 0.2f);
+        RigidBody* endB = &sliceBodies.back();
+        sliceWorld.addBody(endB);
+        DistanceJoint link(endA, endB, endA->getPosition(), endB->getPosition(), 2.0f, 0.2f, false);
+        sliceWorld.addDistanceJoint(&link);
+
+        // Partial scratch stopping inside OBB must NOT bisect it
+        std::vector<PhysicsWorld::FractureResult> noCuts;
+        const std::size_t scratchHits = sliceWorld.sliceBodiesWithSegment(
+            Vector2(27.5f, 5.0f),
+            Vector2(30.0f, 5.0f),
+            sliceBodies,
+            &noCuts
+        );
+        assert(scratchHits == 0);
+        assert(noCuts.empty());
+
+        // Clean full diagonal blade cut across OBB, then Ring, Cloth, Joint
+        std::vector<PhysicsWorld::FractureResult> sliceOut;
+        const std::size_t cutsRing = sliceWorld.sliceAllWithSegment(
+            Vector2(8.0f, 5.0f),
+            Vector2(12.0f, 5.0f),
+            sliceBodies,
+            &sliceOut
+        );
+        assert(cutsRing >= 2);
+        assert(!ring.isClosedShape()); // ring deflated when cut!
+
+        const std::size_t cutsCloth = sliceWorld.sliceAllWithSegment(
+            Vector2(19.5f, 2.7f),
+            Vector2(23.0f, 2.7f),
+            sliceBodies,
+            &sliceOut
+        );
+        assert(cutsCloth > 0);
+        assert(cloth.getDistanceConstraints().size() < clothLinksBefore);
+
+        const std::size_t cutsPlank = sliceWorld.sliceAllWithSegment(
+            Vector2(28.0f, 3.5f),
+            Vector2(32.0f, 6.5f),
+            sliceBodies,
+            &sliceOut
+        );
+        assert(cutsPlank == 1);
+        assert(sliceOut.size() == 1);
+        assert(sliceOut[0].parentBody == plank);
+        assert(sliceOut[0].shards.size() == 2);
+        assert(std::fabs((sliceOut[0].shards[0]->getMass() + sliceOut[0].shards[1]->getMass()) - 4.0f) < 0.05f);
+
+        const std::size_t cutsJoint = sliceWorld.sliceAllWithSegment(
+            Vector2(38.5f, 4.5f),
+            Vector2(41.5f, 4.5f),
+            sliceBodies,
+            &sliceOut
+        );
+        assert(cutsJoint >= 1);
+        assert(link.isBroken());
+
+        // 5) JSON persistence of SoftBody tearable configuration
+        const std::string sJson = SceneSerializer::serializeToJson(sliceWorld);
+        PhysicsWorld restoredSlice;
+        SerializedSceneData restoredSliceData;
+        restoredSliceData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(sJson, restoredSlice, restoredSliceData));
+        assert(restoredSlice.getSoftBodies().size() == 2);
+        assert(restoredSlice.getSoftBodies()[0]->isTearable());
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

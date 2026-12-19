@@ -176,6 +176,47 @@ void SoftBody::solveConstraints(int iterations)
             }
         }
 
+        if (tearable && !distanceConstraints.empty())
+        {
+            const std::size_t beforeCount = distanceConstraints.size();
+            std::erase_if(
+                distanceConstraints,
+                [&](const SoftBodyDistanceConstraint& dc)
+                {
+                    if (dc.indexA >= particles.size() || dc.indexB >= particles.size())
+                    {
+                        return true;
+                    }
+                    if (dc.restLength <= 1e-5f)
+                    {
+                        return false;
+                    }
+                    const SoftBodyParticle& pa = particles[dc.indexA];
+                    const SoftBodyParticle& pb = particles[dc.indexB];
+                    const float curLen = (pb.position - pa.position).magnitude();
+                    if (maxStretchRatio > 1.0f && curLen > dc.restLength * maxStretchRatio)
+                    {
+                        return true;
+                    }
+                    if (tearForce > 0.0f && curLen > dc.restLength)
+                    {
+                        const float load = 0.5f * (pa.loadMass + pb.loadMass);
+                        const float tension = (curLen - dc.restLength) * 140.0f * (1.0f + load);
+                        if (tension > tearForce)
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                }
+            );
+            if (distanceConstraints.size() < beforeCount && closedShape)
+            {
+                closedShape = false;
+                areaStiffness = 0.0f;
+            }
+        }
+
         if (closedShape && boundaryIndices.size() >= 3 && areaStiffness > 0.0f)
         {
             const std::size_t count = boundaryIndices.size();
@@ -480,6 +521,87 @@ float SoftBody::getRestitution() const { return restitution; }
 
 const CollisionFilter& SoftBody::getCollisionFilter() const { return filter; }
 void SoftBody::setCollisionFilter(const CollisionFilter& newFilter) { filter = newFilter; }
+
+bool SoftBody::isTearable() const { return tearable; }
+void SoftBody::setTearable(bool enabled) { tearable = enabled; }
+
+float SoftBody::getMaxStretchRatio() const { return maxStretchRatio; }
+void SoftBody::setMaxStretchRatio(float ratio)
+{
+    maxStretchRatio = (ratio <= 0.0f) ? 0.0f : std::max(1.1f, ratio);
+}
+
+float SoftBody::getTearForce() const { return tearForce; }
+void SoftBody::setTearForce(float force) { tearForce = std::max(0.0f, force); }
+
+std::size_t SoftBody::sliceWithSegment(const Vector2& segA, const Vector2& segB)
+{
+    const Vector2 ab = segB - segA;
+    if (ab.squaredMagnitude() <= 1e-8f || distanceConstraints.empty())
+    {
+        return 0;
+    }
+
+    auto segmentsIntersect2D = [](
+        const Vector2& p1,
+        const Vector2& p2,
+        const Vector2& q1,
+        const Vector2& q2
+    ) -> bool
+    {
+        const Vector2 r = p2 - p1;
+        const Vector2 s = q2 - q1;
+        const float denom = r.cross(s);
+        const Vector2 qp = q1 - p1;
+        if (std::fabs(denom) <= 1e-7f)
+        {
+            if (std::fabs(qp.cross(r)) > 1e-5f)
+            {
+                return false;
+            }
+            const float rLenSq = r.squaredMagnitude();
+            if (rLenSq <= 1e-8f) return false;
+            const float t0 = qp.dot(r) / rLenSq;
+            const float t1 = (q2 - p1).dot(r) / rLenSq;
+            return std::max(0.0f, std::min(t0, t1)) <= std::min(1.0f, std::max(t0, t1));
+        }
+        const float t = qp.cross(s) / denom;
+        const float u = qp.cross(r) / denom;
+        return t >= 0.0f && t <= 1.0f && u >= 0.0f && u <= 1.0f;
+    };
+
+    const Vector2 cutPerp = Vector2(-ab.y, ab.x).normalized();
+    std::size_t cuts = 0;
+
+    std::erase_if(
+        distanceConstraints,
+        [&](const SoftBodyDistanceConstraint& dc)
+        {
+            if (dc.indexA >= particles.size() || dc.indexB >= particles.size())
+            {
+                return true;
+            }
+            SoftBodyParticle& pa = particles[dc.indexA];
+            SoftBodyParticle& pb = particles[dc.indexB];
+            if (segmentsIntersect2D(pa.position, pb.position, segA, segB))
+            {
+                ++cuts;
+                const float sideA = ((pa.position - segA).dot(cutPerp) >= 0.0f) ? 1.0f : -1.0f;
+                if (pa.inverseMass > 0.0f) pa.position += cutPerp * (0.015f * sideA);
+                if (pb.inverseMass > 0.0f) pb.position -= cutPerp * (0.015f * sideA);
+                return true;
+            }
+            return false;
+        }
+    );
+
+    if (cuts > 0 && closedShape)
+    {
+        closedShape = false;
+        areaStiffness = 0.0f;
+    }
+    return cuts;
+}
 
 SoftBody SoftBody::makeRope(
     const Vector2& start,

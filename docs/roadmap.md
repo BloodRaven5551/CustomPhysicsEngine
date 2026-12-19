@@ -76,7 +76,7 @@
 
 ### Tier 2 — Destructible Physics &amp; Soft-Material Mechanics
 - [x] **4. Real-Time Voronoi Fracture:** Impact- &amp; explosion-triggered Sutherland–Hodgman convex Voronoi shard splitting on `Polygon`/`OBB`/`AABB`/`Circle` bodies conserving total area/mass, inheriting linear + rotational ($\boldsymbol{\omega} \times \mathbf{r}$) velocities, with multi-generation depth control, JSON serialization, and `Brittle / Shatterable` + `Shatter Now` studio controls.
-- [ ] **5. Interactive Slicer Tool &amp; Tearable Soft Bodies:** Tearable `SoftBody` cloth/ropes past `maxStretchRatio`/`tearForce` plus real-time viewport laser/blade slicing across ropes, cloth, joints, and convex polygons.
+- [x] **5. Interactive Slicer Tool &amp; Tearable Soft Bodies:** Tearable `SoftBody` cloth/ropes/rings snapping past `maxStretchRatio`/`tearForce` (deflating torn closed rings), `SoftBody::sliceWithSegment` &amp; `PhysicsWorld::sliceAllWithSegment`, real-time viewport Slicer Blade (`WorkbenchTool::Slice` / `/`) with afterglow flash slicing across ropes, cloth, joints (`Distance`/`Revolute`/`Weld`/`Prismatic`/`Pulley`/`Wheel`), and convex polygons (`OBB`/`AABB`/`Polygon`/`Circle`), plus `SceneSerializer` &amp; `Inspect` controls.
 - [ ] **6. Sticky / Adhesive Materials &amp; Breakable Contact Welds:** Toggleable contact adhesion (`stickyThreshold`) so projectiles/slime/magnets latch dynamically onto targets until pulled past break strength.
 
 ### Tier 3 — Field Physics, Pourable Liquids &amp; Thermodynamics

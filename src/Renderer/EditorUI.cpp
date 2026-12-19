@@ -129,6 +129,7 @@ namespace
         case WorkbenchTool::Measure: return "Measure / Ray";
         case WorkbenchTool::Inspect: return "Inspect";
         case WorkbenchTool::SketchTerrain: return "Terrain Sketch (P)";
+        case WorkbenchTool::Slice: return "Slicer Blade (/)";
         default: return "Tool";
         }
     }
@@ -726,9 +727,13 @@ int EditorUI::renderCreateTab(
         state.activeTool = WorkbenchTool::Measure;
     }
     sy += 30;
-    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Sketch Terrain (Freehand / Polyline)", state.activeTool == WorkbenchTool::SketchTerrain, SDL_Color{ 24, 165, 148, 255 }, true))
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, halfW, 24 }, "Sketch Terrain (P)", state.activeTool == WorkbenchTool::SketchTerrain, SDL_Color{ 24, 165, 148, 255 }, true))
     {
         state.activeTool = WorkbenchTool::SketchTerrain;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + halfW + 6, sy, halfW, 24 }, "Slicer Blade (/)", state.activeTool == WorkbenchTool::Slice, SDL_Color{ 225, 72, 138, 255 }, true))
+    {
+        state.activeTool = WorkbenchTool::Slice;
     }
     sy += 29;
 
@@ -765,6 +770,10 @@ int EditorUI::renderCreateTab(
         else if (state.activeTool == WorkbenchTool::Measure)
         {
             drawGuideBox(sdl, sx, sy, sw, "1. Click & drag between any two points.", "2. Read distance & surface raycast hit.", SDL_Color{ 48, 152, 116, 255 });
+        }
+        else if (state.activeTool == WorkbenchTool::Slice)
+        {
+            drawGuideBox(sdl, sx, sy, sw, "1. Drag blade across polygons, cloth, ropes.", "2. Release to slice shapes, soft links & joints!", SDL_Color{ 225, 72, 138, 255 });
         }
         else
         {
@@ -938,6 +947,18 @@ int EditorUI::renderCreateTab(
         "PREFABS (CLICK -> PLACE)",
         "Place Anywhere",
         "Click any prefab button below, then click anywhere on the canvas to place it right at your cursor."
+    );
+    sy += 23;
+    drawSwitchRow(
+        sdl,
+        sx,
+        sy,
+        sw,
+        "Tearable Soft Prefabs",
+        state.spawn.tearableSoft,
+        "Tearable Cloth / Ropes",
+        "New Cloth, Rope, and Soft Ring prefabs tear/pop when stretched past 2.0x rest length.",
+        SDL_Color{ 225, 72, 138, 255 }
     );
     sy += 23;
     auto togglePrefab = [&](PrefabPlacementType ptype)
@@ -2220,6 +2241,34 @@ int EditorUI::renderInspectTab(
                 sy += 26;
             }
 
+            drawSectionLabel(
+                sdl,
+                sx,
+                sy,
+                sw,
+                "TEARABLE SOFT MATERIAL",
+                "Stretch & Blade Tearing",
+                "Automatically snaps cloth, ropes, and rings when stretched past Max Stretch or Tear Force."
+            );
+            sy += 21;
+            bool tearOn = selectedSoftBody->isTearable();
+            if (drawSwitchRow(sdl, sx, sy, sw, "Tearable / Breakable", tearOn, "Tearable", "Enables automatic overstretch tearing.", SDL_Color{ 225, 72, 138, 255 }))
+            {
+                selectedSoftBody->setTearable(tearOn);
+            }
+            sy += 22;
+            float stretchR = selectedSoftBody->getMaxStretchRatio();
+            if (drawSlider(sdl, 462, sx, sy, halfW, "Max Stretch", stretchR, 1.25f, 3.50f, "x", 2, tearOn))
+            {
+                selectedSoftBody->setMaxStretchRatio(stretchR);
+            }
+            float tForce = selectedSoftBody->getTearForce();
+            if (drawSlider(sdl, 463, sx + halfW + 6, sy, halfW, "Tear Force", tForce, 0.0f, 300.0f, " N", 0, tearOn))
+            {
+                selectedSoftBody->setTearForce(tForce);
+            }
+            sy += 26;
+
             if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 23 }, "Delete Soft Body", false, SDL_Color{ 225, 85, 85, 255 }, true))
             {
                 actions.deleteSelectedSoftBody = true;
@@ -2579,6 +2628,14 @@ void EditorUI::drawToolIcon(
         rect(-3, -2, 3, 3, true);
         break;
 
+    case WorkbenchTool::Slice:
+        // Diagonal glowing laser/blade slash splitting corners
+        line(-7, 7, 7, -7);
+        line(-6, 7, 7, -6);
+        rect(-7, -7, 5, 5, false);
+        rect(2, 2, 5, 5, false);
+        break;
+
     default:
         rect(-3, -3, 6, 6, false);
         break;
@@ -2619,6 +2676,7 @@ void EditorUI::renderLeftToolDock(
         { WorkbenchTool::Inspect,    "Inspect Properties",  "Click any body or soft body to open and edit all physical parameters.",            blenderBlue,   3 },
         { WorkbenchTool::Spawn,        "Spawn Shape",         "Left-click open canvas to place the shape configured in Create.",                  blenderBlue,   0 },
         { WorkbenchTool::SketchTerrain,"Terrain Sketch (P)",  "Drag freehand or click points to draw continuous ChainCollider terrain ridges.",        blenderTeal,   0 },
+        { WorkbenchTool::Slice,        "Slicer Blade (/)",    "Drag across polygons, ropes, cloth, rings, and joints to cut cleanly in half.",        SDL_Color{ 225, 72, 138, 255 }, -1 },
         { WorkbenchTool::Launch,       "Projectile Launch",   "Pull back like a slingshot and release to fire the selected shape.",               blenderAmber,  0 },
         { WorkbenchTool::BuildJoint, "Joint Builder",       "Connect two bodies (or pin to world) with hinges, springs, welds, or sliders.",    blenderBlue,   1 },
         { WorkbenchTool::Blast,      "Blast Field",         "Trigger radial impulse waves at the cursor.",                                     blenderAmber,  1 },

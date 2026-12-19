@@ -59,7 +59,8 @@ enum class WorkbenchTool : int
     Move = 9,
     Rotate = 10,
     Scale = 11,
-    SketchTerrain = 12
+    SketchTerrain = 12,
+    Slice = 13
 };
 
 enum class JointBuildType : int
@@ -89,6 +90,7 @@ struct SpawnConfig
     bool isBullet = false;
     bool isSensor = false;
     bool fracturable = false;
+    bool tearableSoft = false;
     float mass = 1.5f;
     float restitution = 0.35f;
     float friction = 0.35f;

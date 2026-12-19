@@ -1741,6 +1741,18 @@ int main()
         Vector2 measureStartWorld(0.0f, 0.0f);
         Vector2 measureEndWorld(0.0f, 0.0f);
 
+        bool isSlicingBlade = false;
+        Vector2 sliceStartWorld(0.0f, 0.0f);
+        Vector2 sliceEndWorld(0.0f, 0.0f);
+        struct SliceFlash
+        {
+            Vector2 a;
+            Vector2 b;
+            float age = 0.0f;
+            float duration = 0.28f;
+        };
+        std::vector<SliceFlash> sliceFlashes;
+
         bool isFieldActive = false;
         Vector2 fieldCursorWorld(0.0f, 0.0f);
 
@@ -2030,6 +2042,8 @@ int main()
             conveyorSpeeds.clear();
             oneWayPlatforms.clear();
             shockwaves.clear();
+            sliceFlashes.clear();
+            isSlicingBlade = false;
 
             std::string err;
             if (!SceneSerializer::deserializeFromJson(jsonText, world, studioScene, &studioGroundAnchor, &err))
@@ -2135,6 +2149,8 @@ int main()
             conveyorSpeeds.clear();
             oneWayPlatforms.clear();
             shockwaves.clear();
+            sliceFlashes.clear();
+            isSlicingBlade = false;
 
             viewState.activeSceneIndex = static_cast<int>(preset);
             if (preset == ScenePreset::OrbitalRocketLab)
@@ -2695,34 +2711,39 @@ int main()
             }
         };
 
+        auto cleanupFracturedResults = [&](const std::vector<PhysicsWorld::FractureResult>& results)
+        {
+            for (const PhysicsWorld::FractureResult& res : results)
+            {
+                if (res.parentBody == nullptr)
+                {
+                    continue;
+                }
+                if (dragJoint && dragJoint->getBodyB() == res.parentBody)
+                {
+                    releaseDrag();
+                }
+                if (pendingJointBodyA == res.parentBody)
+                {
+                    pendingJointBodyA = nullptr;
+                }
+                conveyorSpeeds.erase(res.parentBody);
+                oneWayPlatforms.erase(res.parentBody);
+                rigidScaleFactors.erase(res.parentBody);
+                removedBodies.insert(res.parentBody);
+                if (selectedBody == res.parentBody)
+                {
+                    selectRigid(res.shards.empty() ? nullptr : res.shards[0]);
+                }
+            }
+        };
+
         auto flushPendingFractures = [&]()
         {
             std::vector<PhysicsWorld::FractureResult> fractured;
             if (world.processPendingFractures(bodies, &fractured) > 0)
             {
-                for (const PhysicsWorld::FractureResult& res : fractured)
-                {
-                    if (res.parentBody == nullptr)
-                    {
-                        continue;
-                    }
-                    if (dragJoint && dragJoint->getBodyB() == res.parentBody)
-                    {
-                        releaseDrag();
-                    }
-                    if (pendingJointBodyA == res.parentBody)
-                    {
-                        pendingJointBodyA = nullptr;
-                    }
-                    conveyorSpeeds.erase(res.parentBody);
-                    oneWayPlatforms.erase(res.parentBody);
-                    rigidScaleFactors.erase(res.parentBody);
-                    removedBodies.insert(res.parentBody);
-                    if (selectedBody == res.parentBody)
-                    {
-                        selectRigid(res.shards.empty() ? nullptr : res.shards[0]);
-                    }
-                }
+                cleanupFracturedResults(fractured);
                 setToast("Shattered into Voronoi shards!");
             }
         };
@@ -2902,6 +2923,10 @@ int main()
                     case SDLK_p:
                         viewState.activeTool = WorkbenchTool::SketchTerrain;
                         setToast("Terrain Sketch Tool (P)");
+                        break;
+                    case SDLK_SLASH:
+                        viewState.activeTool = WorkbenchTool::Slice;
+                        setToast("Slicer Blade Tool (/)");
                         break;
                     case SDLK_g:
                         if ((event.key.keysym.mod & KMOD_ALT) != 0)
@@ -3135,6 +3160,7 @@ int main()
                         viewState.pendingPrefab = PrefabPlacementType::None;
                         terrainSketchPoints.clear();
                         isSketchingFreehand = false;
+                        isSlicingBlade = false;
                         isAimingLaunch = false;
                         isMeasuringRay = false;
                         break;
@@ -3212,6 +3238,11 @@ int main()
                                         0.06f
                                     ));
                                     softBodies.back().setRestitution(viewState.spawn.restitution);
+                                    if (viewState.spawn.tearableSoft)
+                                    {
+                                        softBodies.back().setTearable(true);
+                                        softBodies.back().setMaxStretchRatio(2.0f);
+                                    }
                                     world.addSoftBody(&softBodies.back());
                                     selectSoft(&softBodies.back());
                                     softBodyAnglesDeg[selectedSoftBody] = 0.0f;
@@ -3240,6 +3271,11 @@ int main()
                                     }
                                     softBodies.back().setRestitution(0.12f);
                                     softBodies.back().setFriction(0.65f);
+                                    if (viewState.spawn.tearableSoft)
+                                    {
+                                        softBodies.back().setTearable(true);
+                                        softBodies.back().setMaxStretchRatio(2.0f);
+                                    }
                                     world.addSoftBody(&softBodies.back());
                                     selectSoft(&softBodies.back());
                                     softBodyAnglesDeg[selectedSoftBody] = viewState.spawn.angleDeg;
@@ -3263,6 +3299,11 @@ int main()
                                     if (std::fabs(viewState.spawn.angleDeg) > 1e-3f)
                                     {
                                         softBodies.back().rotateAround(worldPos, viewState.spawn.angleDeg * kDegToRad);
+                                    }
+                                    if (viewState.spawn.tearableSoft)
+                                    {
+                                        softBodies.back().setTearable(true);
+                                        softBodies.back().setMaxStretchRatio(2.0f);
                                     }
                                     world.addSoftBody(&softBodies.back());
                                     selectSoft(&softBodies.back());
@@ -3803,6 +3844,12 @@ int main()
                             measureStartWorld = worldPos;
                             measureEndWorld = worldPos;
                         }
+                        else if (viewState.activeTool == WorkbenchTool::Slice)
+                        {
+                            isSlicingBlade = true;
+                            sliceStartWorld = worldPos;
+                            sliceEndWorld = worldPos;
+                        }
                         else if (viewState.activeTool == WorkbenchTool::Blast)
                         {
                             triggerRadialBlast(
@@ -4263,6 +4310,10 @@ int main()
                     {
                         measureEndWorld = worldPos;
                     }
+                    if (isSlicingBlade)
+                    {
+                        sliceEndWorld = worldPos;
+                    }
                     if (isFieldActive)
                     {
                         fieldCursorWorld = worldPos;
@@ -4325,6 +4376,27 @@ int main()
                     {
                         isMeasuringRay = false;
                     }
+                    if (isSlicingBlade)
+                    {
+                        isSlicingBlade = false;
+                        if ((sliceEndWorld - sliceStartWorld).magnitude() > 0.12f)
+                        {
+                            recordUndoSnapshot();
+                            std::vector<PhysicsWorld::FractureResult> slicedBodies;
+                            const std::size_t cutCount = world.sliceAllWithSegment(
+                                sliceStartWorld,
+                                sliceEndWorld,
+                                bodies,
+                                &slicedBodies
+                            );
+                            cleanupFracturedResults(slicedBodies);
+                            sliceFlashes.push_back(SliceFlash{ sliceStartWorld, sliceEndWorld, 0.0f, 0.28f });
+                            if (cutCount > 0)
+                            {
+                                setToast("Sliced " + std::to_string(cutCount) + " target(s)!");
+                            }
+                        }
+                    }
                 }
             }
 
@@ -4347,6 +4419,14 @@ int main()
             {
                 statusToastTimer = std::max(0.0f, statusToastTimer - deltaTime);
             }
+            for (SliceFlash& sf : sliceFlashes)
+            {
+                sf.age += deltaTime;
+            }
+            std::erase_if(
+                sliceFlashes,
+                [](const SliceFlash& sf) { return sf.age >= sf.duration; }
+            );
             if (!viewState.paused)
             {
                 totalAnimSeconds += deltaTime;
@@ -4746,6 +4826,15 @@ int main()
                     fx.maxRadius * progress,
                     1.0f - progress
                 );
+            }
+            for (const SliceFlash& sf : sliceFlashes)
+            {
+                const float alpha = 1.0f - std::clamp(sf.age / sf.duration, 0.0f, 1.0f);
+                renderer.drawSliceLinePreview(sf.a, sf.b, alpha);
+            }
+            if (isSlicingBlade)
+            {
+                renderer.drawSliceLinePreview(sliceStartWorld, sliceEndWorld, 1.0f);
             }
 
             if (viewState.activeTool == WorkbenchTool::Blast ||

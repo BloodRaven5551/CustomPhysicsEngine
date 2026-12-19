@@ -532,6 +532,16 @@ void RevoluteJoint::addExternalImpactImpulse(float impulse)
 }
 bool RevoluteJoint::isBroken() const { return broken; }
 
+void RevoluteJoint::breakJoint()
+{
+    broken = true;
+    accumulatedImpulse = Vector2(0.0f, 0.0f);
+    motorImpulse = 0.0f;
+    lowerImpulse = 0.0f;
+    upperImpulse = 0.0f;
+    externalImpactImpulse = 0.0f;
+}
+
 void RevoluteJoint::resetBroken()
 {
     broken = false;
