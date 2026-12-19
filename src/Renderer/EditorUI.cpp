@@ -932,6 +932,18 @@ int EditorUI::renderCreateTab(
             "Splits Box / Polygon / Circle bodies into convex Voronoi shards upon heavy impact or blast.",
             SDL_Color{ 235, 115, 70, 255 }
         );
+        sy += 23;
+        drawSwitchRow(
+            sdl,
+            sx,
+            sy,
+            sw,
+            "Sticky / Adhesive",
+            state.spawn.sticky,
+            "Sticky Contact Welds",
+            "Latches dynamically onto walls, floors, or other bodies upon impact until pulled past break strength.",
+            SDL_Color{ 62, 212, 138, 255 }
+        );
         sy += 25;
         drawSlider(sdl, 106, sx, sy, sw, "Initial Spin", state.spawn.initialSpin, -15.0f, 15.0f, " r/s", 1, state.spawn.bodyType != BodyType::Static);
         sy += 27;
@@ -2076,6 +2088,46 @@ int EditorUI::renderInspectTab(
                 if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 20 }, "Shatter Now (Voronoi Split)", false, SDL_Color{ 225, 92, 65, 255 }, true))
                 {
                     actions.shatterSelectedBody = true;
+                }
+                sy += 25;
+
+                // Sticky / Adhesive Materials & Breakable Contact Welds
+                drawSectionLabel(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    "ADHESIVE / STICKY",
+                    "Sticky Contact Welds",
+                    "Bodies latch onto targets via breakable contact welds when impact exceeds Stick Imp (0 = touch)."
+                );
+                sy += 21;
+                bool stickyOn = selectedBody->isSticky();
+                if (drawSwitchRow(sdl, sx, sy, sw, "Sticky / Adhesive", stickyOn, "Sticky Material", "Auto-welds on contact with floors, walls, or other bodies.", SDL_Color{ 62, 212, 138, 255 }))
+                {
+                    selectedBody->setSticky(stickyOn);
+                }
+                sy += 22;
+                float stickImp = selectedBody->getStickyThreshold();
+                if (drawSlider(sdl, 465, sx, sy, halfW, "Stick Imp", stickImp, 0.0f, 25.0f, "", 1, stickyOn))
+                {
+                    selectedBody->setStickyThreshold(stickImp);
+                }
+                float stickForce = selectedBody->getStickyBreakForce();
+                if (drawSlider(sdl, 466, sx + halfW + 6, sy, halfW, "Break Force", stickForce, 0.0f, 150.0f, " N", 0, stickyOn))
+                {
+                    selectedBody->setStickyBreakForce(stickForce);
+                }
+                sy += 24;
+                float stickTorque = selectedBody->getStickyBreakTorque();
+                if (drawSlider(sdl, 467, sx, sy, sw, "Break Torque (0=Perm)", stickTorque, 0.0f, 80.0f, " Nm", 0, stickyOn))
+                {
+                    selectedBody->setStickyBreakTorque(stickTorque);
+                }
+                sy += 24;
+                if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 20 }, "Detach Sticky Bonds", false, SDL_Color{ 52, 168, 128, 255 }, true))
+                {
+                    actions.detachSelectedSticky = true;
                 }
                 sy += 25;
             }

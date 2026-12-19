@@ -743,6 +743,46 @@ int RigidBody::getFractureGeneration() const
     return fractureGeneration;
 }
 
+bool RigidBody::isSticky() const
+{
+    return sticky;
+}
+
+void RigidBody::setSticky(bool enabled)
+{
+    sticky = enabled;
+}
+
+float RigidBody::getStickyThreshold() const
+{
+    return stickyThreshold;
+}
+
+void RigidBody::setStickyThreshold(float impulseThreshold)
+{
+    stickyThreshold = std::max(0.0f, impulseThreshold);
+}
+
+float RigidBody::getStickyBreakForce() const
+{
+    return stickyBreakForce;
+}
+
+void RigidBody::setStickyBreakForce(float breakForce)
+{
+    stickyBreakForce = std::max(0.0f, breakForce);
+}
+
+float RigidBody::getStickyBreakTorque() const
+{
+    return stickyBreakTorque;
+}
+
+void RigidBody::setStickyBreakTorque(float breakTorque)
+{
+    stickyBreakTorque = std::max(0.0f, breakTorque);
+}
+
 void RigidBody::setFractureGeneration(int generation)
 {
     fractureGeneration = std::max(0, generation);

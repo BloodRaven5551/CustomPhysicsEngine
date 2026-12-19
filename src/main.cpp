@@ -1200,6 +1200,7 @@ namespace
         created.setBullet(cfg.isBullet);
         created.setSensor(cfg.isSensor);
         created.setFracturable(cfg.fracturable);
+        created.setSticky(cfg.sticky);
         if (targetType != BodyType::Static)
         {
             created.setVelocity(initialVelocity);
@@ -1260,6 +1261,14 @@ namespace
         copy.setAngularDamping(src.getAngularDamping());
         copy.setBullet(src.isBullet());
         copy.setSensor(src.isSensor());
+        copy.setFracturable(src.isFracturable());
+        copy.setFractureImpulseThreshold(src.getFractureImpulseThreshold());
+        copy.setFractureShardCount(src.getFractureShardCount());
+        copy.setMaxFractureDepth(src.getMaxFractureDepth());
+        copy.setSticky(src.isSticky());
+        copy.setStickyThreshold(src.getStickyThreshold());
+        copy.setStickyBreakForce(src.getStickyBreakForce());
+        copy.setStickyBreakTorque(src.getStickyBreakTorque());
         copy.setCollisionFilter(src.getCollisionFilter());
         if (src.isKinematic())
         {
@@ -1472,6 +1481,10 @@ int main()
             float fractureImpulseThreshold = 14.0f;
             int fractureShardCount = 6;
             int maxFractureDepth = 2;
+            bool sticky = false;
+            float stickyThreshold = 1.0f;
+            float stickyBreakForce = 35.0f;
+            float stickyBreakTorque = 18.0f;
             CollisionFilter filter;
             Vector2 originalPos{ 0.0f, 0.0f };
             float scaleFactor = 1.0f;
@@ -2465,6 +2478,10 @@ int main()
             dst.fractureImpulseThreshold = src.getFractureImpulseThreshold();
             dst.fractureShardCount = src.getFractureShardCount();
             dst.maxFractureDepth = src.getMaxFractureDepth();
+            dst.sticky = src.isSticky();
+            dst.stickyThreshold = src.getStickyThreshold();
+            dst.stickyBreakForce = src.getStickyBreakForce();
+            dst.stickyBreakTorque = src.getStickyBreakTorque();
             dst.filter = src.getCollisionFilter();
             dst.originalPos = src.getPosition();
             dst.scaleFactor = rigidScaleFactors.contains(&src) ? rigidScaleFactors[&src] : 1.0f;
@@ -2525,6 +2542,10 @@ int main()
             copy.setFractureImpulseThreshold(src.fractureImpulseThreshold);
             copy.setFractureShardCount(src.fractureShardCount);
             copy.setMaxFractureDepth(src.maxFractureDepth);
+            copy.setSticky(src.sticky);
+            copy.setStickyThreshold(src.stickyThreshold);
+            copy.setStickyBreakForce(src.stickyBreakForce);
+            copy.setStickyBreakTorque(src.stickyBreakTorque);
             copy.setCollisionFilter(src.filter);
             if (src.bodyType == BodyType::Kinematic)
             {
@@ -5967,6 +5988,11 @@ int main()
                     selectedBody->getFractureImpulseThreshold() + 2.0f
                 );
                 flushPendingFractures();
+            }
+            if (actions.detachSelectedSticky && selectedBody != nullptr)
+            {
+                const std::size_t detached = world.detachStickyWelds(selectedBody);
+                setToast(detached > 0 ? ("Detached " + std::to_string(detached) + " sticky bond(s)") : "No sticky bonds on body");
             }
             if (actions.deleteSelectedFluidVolume && selectedFluidVolume != nullptr)
             {

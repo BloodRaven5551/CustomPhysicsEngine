@@ -21,6 +21,7 @@ private:
     float maxTorque = 0.0f;
     float externalImpactImpulse = 0.0f;
     bool broken = false;
+    bool stickyBond = false;
 
     Vector2 accumulatedLinearImpulse;
     float accumulatedAngularImpulse;
@@ -78,5 +79,7 @@ public:
     bool isBroken() const;
     void breakJoint();
     void resetBroken();
+    bool isStickyBond() const;
+    void setStickyBond(bool sticky);
     bool evaluateBreakage(float deltaTime);
 };

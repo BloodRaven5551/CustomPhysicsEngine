@@ -651,6 +651,10 @@ std::string SceneSerializer::serializeToJson(
             << ",\n      \"fractureShards\": " << b->getFractureShardCount()
             << ",\n      \"fractureGen\": " << b->getFractureGeneration()
             << ",\n      \"maxFractureDepth\": " << b->getMaxFractureDepth()
+            << ",\n      \"sticky\": " << (b->isSticky() ? "true" : "false")
+            << ",\n      \"stickyThreshold\": " << fmtNum(b->getStickyThreshold())
+            << ",\n      \"stickyBreakForce\": " << fmtNum(b->getStickyBreakForce())
+            << ",\n      \"stickyBreakTorque\": " << fmtNum(b->getStickyBreakTorque())
             << ",\n      \"filter\": ";
         writeFilter(oss, b->getCollisionFilter());
         oss << ",\n      \"shape\": " << escapeJsonString(colliderTypeToString(b->getColliderType())) << ",\n";
@@ -760,12 +764,23 @@ std::string SceneSerializer::serializeToJson(
     std::unordered_map<const WeldJoint*, int> weldMap;
     oss << "  \"weldJoints\": [\n";
     const auto& weldJ = world.getWeldJoints();
+    int writtenWeldIdx = 0;
     for (std::size_t i = 0; i < weldJ.size(); ++i)
     {
         const WeldJoint* j = weldJ[i];
-        weldMap[j] = static_cast<int>(i);
-        oss << "    {\"bodyA\": " << indexOfBody(j->getBodyA())
-            << ", \"bodyB\": " << indexOfBody(j->getBodyB())
+        const int idxA = indexOfBody(j->getBodyA());
+        const int idxB = indexOfBody(j->getBodyB());
+        if (idxA < 0 || idxB < 0)
+        {
+            continue;
+        }
+        if (writtenWeldIdx > 0)
+        {
+            oss << ",\n";
+        }
+        weldMap[j] = writtenWeldIdx++;
+        oss << "    {\"bodyA\": " << idxA
+            << ", \"bodyB\": " << idxB
             << ", \"anchor\": ";
         writeVec2(oss, j->getWorldAnchorA());
         oss << ", \"frequencyHz\": " << fmtNum(j->getFrequencyHz())
@@ -774,7 +789,12 @@ std::string SceneSerializer::serializeToJson(
             << ", \"maxForce\": " << fmtNum(j->getMaxForce())
             << ", \"maxTorque\": " << fmtNum(j->getMaxTorque())
             << ", \"broken\": " << (j->isBroken() ? "true" : "false")
-            << "}" << ((i + 1 < weldJ.size()) ? "," : "") << "\n";
+            << ", \"stickyBond\": " << (j->isStickyBond() ? "true" : "false")
+            << "}";
+    }
+    if (writtenWeldIdx > 0)
+    {
+        oss << "\n";
     }
     oss << "  ],\n";
 
@@ -1258,6 +1278,10 @@ bool SceneSerializer::deserializeFromJson(
             body.setFractureShardCount(bv.asInt("fractureShards", 6));
             body.setFractureGeneration(bv.asInt("fractureGen", 0));
             body.setMaxFractureDepth(bv.asInt("maxFractureDepth", 2));
+            body.setSticky(bv.asBool("sticky", false));
+            body.setStickyThreshold(bv.asFloat("stickyThreshold", 1.0f));
+            body.setStickyBreakForce(bv.asFloat("stickyBreakForce", 35.0f));
+            body.setStickyBreakTorque(bv.asFloat("stickyBreakTorque", 18.0f));
             body.setCollisionFilter(readFilter(bv, "filter"));
 
             if (bType != BodyType::Static)
@@ -1347,6 +1371,7 @@ bool SceneSerializer::deserializeFromJson(
             );
             outData.weldJoints.back().setMaxForce(jv.asFloat("maxForce", 0.0f));
             outData.weldJoints.back().setMaxTorque(jv.asFloat("maxTorque", 0.0f));
+            outData.weldJoints.back().setStickyBond(jv.asBool("stickyBond", false));
             outWorld.addWeldJoint(&outData.weldJoints.back());
             weldList[wi] = &outData.weldJoints.back();
         }

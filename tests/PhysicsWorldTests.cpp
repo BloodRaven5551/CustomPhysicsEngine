@@ -3565,6 +3565,104 @@ int main()
         }
     }
 
+    // Test 73: Sticky / Adhesive Materials & Breakable Contact Welds
+    {
+        // 1) Projectile latches onto static wall on impact & holds against gravity until broken
+        PhysicsWorld stickyWorld;
+        stickyWorld.setGravity(Vector2(0.0f, 9.81f));
+
+        RigidBody wall(0.0f, Vector2(4.0f, 5.0f), OBBCollider(0.5f, 3.0f), 0.0f, 0.1f);
+        RigidBody dart(1.0f, Vector2(1.8f, 5.0f), 0.35f, 0.2f);
+        dart.setSticky(true);
+        dart.setStickyThreshold(1.0f);
+        dart.setStickyBreakForce(45.0f);
+        dart.setStickyBreakTorque(25.0f);
+        dart.setVelocity(Vector2(9.0f, 0.0f));
+        stickyWorld.addBody(&wall);
+        stickyWorld.addBody(&dart);
+
+        for (int i = 0; i < 40; ++i)
+        {
+            stickyWorld.update(1.0f / 60.0f);
+        }
+        assert(stickyWorld.getStickyWeldCount() == 1);
+        assert(stickyWorld.getWeldJoints().size() == 1);
+        assert(stickyWorld.getWeldJoints()[0]->isStickyBond());
+        const Vector2 stuckPos = dart.getPosition();
+
+        // Remains suspended against gravity for 30 more frames
+        for (int i = 0; i < 30; ++i)
+        {
+            stickyWorld.update(1.0f / 60.0f);
+        }
+        assert(stickyWorld.getStickyWeldCount() == 1);
+        assert((dart.getPosition() - stuckPos).magnitude() < 0.05f);
+
+        // 2) JSON round-trip preserves sticky settings & body-to-body sticky weld
+        const std::string stickyJson = SceneSerializer::serializeToJson(stickyWorld);
+        PhysicsWorld restoredSticky;
+        SerializedSceneData restoredStickyData;
+        restoredStickyData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(stickyJson, restoredSticky, restoredStickyData));
+        assert(restoredSticky.getBodies().size() == 2);
+        assert(restoredSticky.getBodies()[1]->isSticky());
+        assert(std::fabs(restoredSticky.getBodies()[1]->getStickyThreshold() - 1.0f) < 1e-3f);
+        assert(std::fabs(restoredSticky.getBodies()[1]->getStickyBreakForce() - 45.0f) < 1e-3f);
+        assert(restoredSticky.getWeldJoints().size() == 1);
+        assert(restoredSticky.getWeldJoints()[0]->isStickyBond());
+
+        // 3) Strong pulling force snaps the sticky weld free and activates cooldown
+        dart.applyImpulse(Vector2(-15.0f, 0.0f));
+        stickyWorld.update(1.0f / 60.0f);
+        assert(stickyWorld.getStickyWeldCount() == 0);
+        assert(stickyWorld.getWeldJoints().empty());
+        // Pull away cleanly while cooldown prevents instant re-latching
+        dart.applyImpulse(Vector2(-6.0f, 0.0f));
+        for (int i = 0; i < 6; ++i)
+        {
+            stickyWorld.update(1.0f / 60.0f);
+        }
+        assert(dart.getPosition().x < stuckPos.x - 0.1f);
+        assert(stickyWorld.getStickyWeldCount() == 0);
+
+        // 4) Dynamic sticky body latching onto an infinite PlaneCollider (without adding extra world bodies)
+        PhysicsWorld planeStickyWorld;
+        planeStickyWorld.setGravity(Vector2(0.0f, 9.81f));
+        PlaneCollider stickyFloor(Vector2(0.0f, -1.0f), -6.0f);
+        RigidBody slime(1.0f, Vector2(0.0f, 4.5f), 0.35f, 0.1f);
+        slime.setSticky(true);
+        slime.setStickyThreshold(0.0f); // sticks on gentle touch
+        slime.setStickyBreakForce(30.0f);
+        slime.setStickyBreakTorque(15.0f);
+        planeStickyWorld.addPlane(&stickyFloor);
+        planeStickyWorld.addBody(&slime);
+
+        for (int i = 0; i < 45; ++i)
+        {
+            planeStickyWorld.update(1.0f / 60.0f);
+        }
+        assert(planeStickyWorld.getBodies().size() == 1); // synthetic anchor stays hidden from world bodies
+        assert(planeStickyWorld.getStickyWeldCount() == 1);
+
+        // Plane-anchor sticky weld is cleanly omitted from JSON (no dangling -1 body index)
+        const std::string planeJson = SceneSerializer::serializeToJson(planeStickyWorld);
+        assert(planeJson.find("\"bodyB\": -1") == std::string::npos);
+
+        // Detach helper clears bond and triggers cooldown
+        assert(planeStickyWorld.detachStickyWelds(&slime) == 1);
+        assert(planeStickyWorld.getStickyWeldCount() == 0);
+
+        // Re-latch and verify removeBody cleans up owned sticky welds & plane anchors cleanly
+        for (int i = 0; i < 35; ++i)
+        {
+            planeStickyWorld.update(1.0f / 60.0f);
+        }
+        assert(planeStickyWorld.getStickyWeldCount() == 1);
+        planeStickyWorld.removeBody(&slime);
+        assert(planeStickyWorld.getStickyWeldCount() == 0);
+        assert(planeStickyWorld.getWeldJoints().empty());
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

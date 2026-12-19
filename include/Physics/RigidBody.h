@@ -76,6 +76,11 @@ private:
     int fractureGeneration = 0;
     int maxFractureDepth = 2;
 
+    bool sticky = false;
+    float stickyThreshold = 1.0f;
+    float stickyBreakForce = 35.0f;
+    float stickyBreakTorque = 18.0f;
+
     Material material;
     CollisionFilter filter;
 
@@ -247,6 +252,15 @@ public:
     void setFractureGeneration(int generation);
     int getMaxFractureDepth() const;
     void setMaxFractureDepth(int depth);
+
+    bool isSticky() const;
+    void setSticky(bool enabled);
+    float getStickyThreshold() const;
+    void setStickyThreshold(float impulseThreshold);
+    float getStickyBreakForce() const;
+    void setStickyBreakForce(float breakForce);
+    float getStickyBreakTorque() const;
+    void setStickyBreakTorque(float breakTorque);
 
     const CollisionFilter& getCollisionFilter() const;
     void setCollisionFilter(const CollisionFilter& newFilter);

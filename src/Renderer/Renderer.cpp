@@ -928,6 +928,34 @@ void Renderer::drawWeldJoint(const WeldJoint& joint) const
     const RigidBody* bodyA = joint.getBodyA();
     const RigidBody* bodyB = joint.getBodyB();
 
+    if (joint.isStickyBond())
+    {
+        // Adhesive / suction contact bond pad
+        float strain = 0.0f;
+        if (joint.getMaxForce() > 0.0f)
+        {
+            const float curForce = joint.getAccumulatedLinearImpulse().magnitude() * 60.0f;
+            strain = std::clamp(curForce / joint.getMaxForce(), 0.0f, 1.0f);
+        }
+        const Uint8 r = static_cast<Uint8>(65.0f + 190.0f * strain);
+        const Uint8 g = static_cast<Uint8>(235.0f - 130.0f * strain);
+        const Uint8 b = static_cast<Uint8>(145.0f - 95.0f * strain);
+        const SDL_Color outerGlow{ r, g, b, 170 };
+        const SDL_Color bondCore{ 225, 255, 235, 255 };
+
+        if ((anchorA - anchorB).squaredMagnitude() > 0.0004f)
+        {
+            drawThickScreenLine(sdlRenderer, worldToScreen(anchorA), worldToScreen(anchorB), 4, outerGlow);
+            drawThickScreenLine(sdlRenderer, worldToScreen(anchorA), worldToScreen(anchorB), 2, bondCore);
+        }
+
+        const Vector2 mid = (anchorA + anchorB) * 0.5f;
+        drawFilledCircle(mid, 0.14f, outerGlow);
+        drawFilledCircle(mid, 0.075f, SDL_Color{ r, g, b, 255 });
+        drawFilledCircle(mid, 0.035f, bondCore);
+        return;
+    }
+
     const Vector2 endA = isSyntheticGroundAnchor(bodyA) ? anchorA : bodyA->getPosition();
     const Vector2 endB = isSyntheticGroundAnchor(bodyB) ? anchorB : bodyB->getPosition();
 

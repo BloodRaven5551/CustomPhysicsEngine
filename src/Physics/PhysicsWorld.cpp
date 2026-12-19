@@ -906,6 +906,45 @@ void PhysicsWorld::removeBody(RigidBody* body)
     eraseJointList(pulleyJoints);
     eraseJointList(wheelJoints);
 
+    // Clean owned sticky welds, unused plane anchors, and cooldowns referencing removed body.
+    std::vector<const RigidBody*> deadAnchors;
+    std::erase_if(
+        ownedStickyWelds,
+        [&](const std::unique_ptr<WeldJoint>& wj)
+        {
+            if (wj == nullptr || wj->getBodyA() == body || wj->getBodyB() == body)
+            {
+                if (wj != nullptr)
+                {
+                    if (stickyWeldPlanes.contains(wj.get()))
+                    {
+                        deadAnchors.push_back(wj->getBodyB());
+                        stickyWeldPlanes.erase(wj.get());
+                    }
+                }
+                return true;
+            }
+            return false;
+        }
+    );
+    if (!deadAnchors.empty())
+    {
+        std::erase_if(
+            ownedStickyPlaneAnchors,
+            [&](const std::unique_ptr<RigidBody>& anchor)
+            {
+                return std::find(deadAnchors.begin(), deadAnchors.end(), anchor.get()) != deadAnchors.end();
+            }
+        );
+    }
+    std::erase_if(
+        stickyCooldowns,
+        [body](const StickyCooldown& cd)
+        {
+            return cd.bodyA == body || cd.bodyB == body;
+        }
+    );
+
     std::erase_if(
         gearJoints,
         [&](GearJoint* gear)
@@ -1070,10 +1109,61 @@ void PhysicsWorld::addPlane(PlaneCollider* plane)
 
 void PhysicsWorld::removePlane(PlaneCollider* plane)
 {
-    if (plane != nullptr)
+    if (plane == nullptr)
     {
-        std::erase(planes, plane);
+        return;
     }
+
+    std::vector<const RigidBody*> deadAnchors;
+    std::vector<const WeldJoint*> deadWelds;
+    for (auto it = stickyWeldPlanes.begin(); it != stickyWeldPlanes.end();)
+    {
+        if (it->second == plane)
+        {
+            deadWelds.push_back(it->first);
+            if (it->first != nullptr)
+            {
+                deadAnchors.push_back(it->first->getBodyB());
+            }
+            it = stickyWeldPlanes.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+    if (!deadWelds.empty())
+    {
+        std::erase_if(
+            weldJoints,
+            [&](const WeldJoint* wj)
+            {
+                return std::find(deadWelds.begin(), deadWelds.end(), wj) != deadWelds.end();
+            }
+        );
+        std::erase_if(
+            ownedStickyWelds,
+            [&](const std::unique_ptr<WeldJoint>& wj)
+            {
+                return std::find(deadWelds.begin(), deadWelds.end(), wj.get()) != deadWelds.end();
+            }
+        );
+        std::erase_if(
+            ownedStickyPlaneAnchors,
+            [&](const std::unique_ptr<RigidBody>& anchor)
+            {
+                return std::find(deadAnchors.begin(), deadAnchors.end(), anchor.get()) != deadAnchors.end();
+            }
+        );
+    }
+    std::erase_if(
+        stickyCooldowns,
+        [plane](const StickyCooldown& cd)
+        {
+            return cd.plane == plane;
+        }
+    );
+    std::erase(planes, plane);
 }
 
 void PhysicsWorld::addDistanceJoint(DistanceJoint* joint)
@@ -1948,6 +2038,10 @@ std::size_t PhysicsWorld::processPendingFractures(
         const float parentLift = parent->getAeroLiftCoefficient();
         const float parentDrag = parent->getAeroDragCoefficient();
         const float parentMagnus = parent->getAeroMagnusCoefficient();
+        const bool parentSticky = parent->isSticky();
+        const float parentStickyThresh = parent->getStickyThreshold();
+        const float parentStickyForce = parent->getStickyBreakForce();
+        const float parentStickyTorque = parent->getStickyBreakTorque();
 
         removeBody(parent);
         fracturedParents++;
@@ -2002,6 +2096,10 @@ std::size_t PhysicsWorld::processPendingFractures(
             shard.setFractureImpulseThreshold(nextThreshold);
             shard.setFractureShardCount(nextShardCount);
             shard.setFracturable(nextGen < nextMaxDepth && sc.area >= 0.14f);
+            shard.setSticky(parentSticky);
+            shard.setStickyThreshold(parentStickyThresh);
+            shard.setStickyBreakForce(parentStickyForce);
+            shard.setStickyBreakTorque(parentStickyTorque);
             shard.setAwake(true);
 
             addBody(&shard);
@@ -2145,6 +2243,10 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
         const float parentLift = parent->getAeroLiftCoefficient();
         const float parentDrag = parent->getAeroDragCoefficient();
         const float parentMagnus = parent->getAeroMagnusCoefficient();
+        const bool parentSticky = parent->isSticky();
+        const float parentStickyThresh = parent->getStickyThreshold();
+        const float parentStickyForce = parent->getStickyBreakForce();
+        const float parentStickyTorque = parent->getStickyBreakTorque();
         const int parentGen = parent->getFractureGeneration();
         const int parentMaxDepth = parent->getMaxFractureDepth();
         const float parentFracThresh = parent->getFractureImpulseThreshold();
@@ -2202,6 +2304,10 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
             piece.setMaxFractureDepth(parentMaxDepth);
             piece.setFractureImpulseThreshold(parentFracThresh);
             piece.setFractureShardCount(parentFracShards);
+            piece.setSticky(parentSticky);
+            piece.setStickyThreshold(parentStickyThresh);
+            piece.setStickyBreakForce(parentStickyForce);
+            piece.setStickyBreakTorque(parentStickyTorque);
 
             addBody(&piece);
             res.shards.push_back(&piece);
@@ -2598,7 +2704,350 @@ std::size_t PhysicsWorld::sliceAllWithSegment(
 
     // 3. Bisect convex RigidBodies (Polygon / OBB / AABB / Circle)
     totalCuts += sliceBodiesWithSegment(segA, segB, shardStorage, outBodySlices);
+    cleanupBrokenStickyWelds(0.0f);
     return totalCuts;
+}
+
+std::size_t PhysicsWorld::getStickyWeldCount() const
+{
+    return ownedStickyWelds.size();
+}
+
+std::size_t PhysicsWorld::detachStickyWelds(RigidBody* body)
+{
+    if (body == nullptr)
+    {
+        return 0;
+    }
+
+    std::vector<const WeldJoint*> deadWelds;
+    std::vector<const RigidBody*> deadAnchors;
+    for (const auto& wj : ownedStickyWelds)
+    {
+        if (wj != nullptr && (wj->getBodyA() == body || wj->getBodyB() == body))
+        {
+            deadWelds.push_back(wj.get());
+            auto itPlane = stickyWeldPlanes.find(wj.get());
+            if (itPlane != stickyWeldPlanes.end())
+            {
+                deadAnchors.push_back(wj->getBodyB());
+                stickyCooldowns.push_back(StickyCooldown{ wj->getBodyA(), nullptr, itPlane->second, 0.45f });
+                stickyWeldPlanes.erase(itPlane);
+            }
+            else
+            {
+                stickyCooldowns.push_back(StickyCooldown{ wj->getBodyA(), wj->getBodyB(), nullptr, 0.45f });
+                if (wj->getBodyA() != nullptr && wj->getBodyA()->isDynamic()) wj->getBodyA()->setAwake(true);
+                if (wj->getBodyB() != nullptr && wj->getBodyB()->isDynamic()) wj->getBodyB()->setAwake(true);
+            }
+        }
+    }
+    if (deadWelds.empty())
+    {
+        return 0;
+    }
+    std::erase_if(
+        weldJoints,
+        [&](const WeldJoint* wj)
+        {
+            return std::find(deadWelds.begin(), deadWelds.end(), wj) != deadWelds.end();
+        }
+    );
+    std::erase_if(
+        ownedStickyWelds,
+        [&](const std::unique_ptr<WeldJoint>& wj)
+        {
+            return std::find(deadWelds.begin(), deadWelds.end(), wj.get()) != deadWelds.end();
+        }
+    );
+    if (!deadAnchors.empty())
+    {
+        std::erase_if(
+            ownedStickyPlaneAnchors,
+            [&](const std::unique_ptr<RigidBody>& anchor)
+            {
+                return std::find(deadAnchors.begin(), deadAnchors.end(), anchor.get()) != deadAnchors.end();
+            }
+        );
+    }
+    body->setAwake(true);
+    return deadWelds.size();
+}
+
+void PhysicsWorld::clearStickyWelds()
+{
+    if (!ownedStickyWelds.empty())
+    {
+        std::erase_if(
+            weldJoints,
+            [this](const WeldJoint* wj)
+            {
+                return std::any_of(
+                    ownedStickyWelds.begin(),
+                    ownedStickyWelds.end(),
+                    [wj](const std::unique_ptr<WeldJoint>& owned) { return owned.get() == wj; }
+                );
+            }
+        );
+    }
+    ownedStickyWelds.clear();
+    ownedStickyPlaneAnchors.clear();
+    stickyWeldPlanes.clear();
+    stickyCooldowns.clear();
+}
+
+void PhysicsWorld::cleanupBrokenStickyWelds(float deltaTime, float cooldownSeconds)
+{
+    if (deltaTime > 0.0f)
+    {
+        for (StickyCooldown& cd : stickyCooldowns)
+        {
+            cd.timer -= deltaTime;
+        }
+        std::erase_if(
+            stickyCooldowns,
+            [](const StickyCooldown& cd) { return cd.timer <= 0.0f; }
+        );
+    }
+
+    if (ownedStickyWelds.empty())
+    {
+        return;
+    }
+
+    std::vector<const WeldJoint*> deadWelds;
+    std::vector<const RigidBody*> deadAnchors;
+    for (const auto& wj : ownedStickyWelds)
+    {
+        if (wj == nullptr || wj->isBroken())
+        {
+            deadWelds.push_back(wj.get());
+            if (wj != nullptr)
+            {
+                auto itPlane = stickyWeldPlanes.find(wj.get());
+                if (itPlane != stickyWeldPlanes.end())
+                {
+                    deadAnchors.push_back(wj->getBodyB());
+                    if (wj->getBodyA() != nullptr)
+                    {
+                        stickyCooldowns.push_back(
+                            StickyCooldown{ wj->getBodyA(), nullptr, itPlane->second, cooldownSeconds }
+                        );
+                        wj->getBodyA()->setAwake(true);
+                    }
+                    stickyWeldPlanes.erase(itPlane);
+                }
+                else
+                {
+                    stickyCooldowns.push_back(
+                        StickyCooldown{ wj->getBodyA(), wj->getBodyB(), nullptr, cooldownSeconds }
+                    );
+                    if (wj->getBodyA() != nullptr && wj->getBodyA()->isDynamic()) wj->getBodyA()->setAwake(true);
+                    if (wj->getBodyB() != nullptr && wj->getBodyB()->isDynamic()) wj->getBodyB()->setAwake(true);
+                }
+            }
+        }
+    }
+    if (deadWelds.empty())
+    {
+        return;
+    }
+
+    std::erase_if(
+        weldJoints,
+        [&](const WeldJoint* wj)
+        {
+            return std::find(deadWelds.begin(), deadWelds.end(), wj) != deadWelds.end();
+        }
+    );
+    std::erase_if(
+        ownedStickyWelds,
+        [&](const std::unique_ptr<WeldJoint>& wj)
+        {
+            return std::find(deadWelds.begin(), deadWelds.end(), wj.get()) != deadWelds.end();
+        }
+    );
+    if (!deadAnchors.empty())
+    {
+        std::erase_if(
+            ownedStickyPlaneAnchors,
+            [&](const std::unique_ptr<RigidBody>& anchor)
+            {
+                return std::find(deadAnchors.begin(), deadAnchors.end(), anchor.get()) != deadAnchors.end();
+            }
+        );
+    }
+}
+
+void PhysicsWorld::processStickyContacts()
+{
+    auto isOnCooldown = [&](const RigidBody* a, const RigidBody* b, const PlaneCollider* plane) -> bool
+    {
+        for (const StickyCooldown& cd : stickyCooldowns)
+        {
+            if (plane != nullptr)
+            {
+                if (cd.plane == plane && cd.bodyA == a)
+                {
+                    return true;
+                }
+            }
+            else if ((cd.bodyA == a && cd.bodyB == b) || (cd.bodyA == b && cd.bodyB == a))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    auto hasActiveWeldBetween = [&](const RigidBody* a, const RigidBody* b, const PlaneCollider* plane) -> bool
+    {
+        if (plane != nullptr)
+        {
+            for (const auto& entry : stickyWeldPlanes)
+            {
+                if (entry.second == plane && entry.first != nullptr &&
+                    !entry.first->isBroken() && entry.first->getBodyA() == a)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+        for (const WeldJoint* wj : weldJoints)
+        {
+            if (wj == nullptr || wj->isBroken())
+            {
+                continue;
+            }
+            if ((wj->getBodyA() == a && wj->getBodyB() == b) ||
+                (wj->getBodyA() == b && wj->getBodyB() == a))
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    for (const CollisionEvent& ev : activeCollisionEvents)
+    {
+        const float imp = std::fabs(ev.normalImpulse);
+
+        // Dynamic sticky body vs infinite PlaneCollider (floor / wall)
+        if (ev.bodyA != nullptr && ev.bodyB == nullptr && ev.plane != nullptr)
+        {
+            RigidBody* a = ev.bodyA;
+            if (!a->isSticky() || !a->isDynamic() || a->isSensor())
+            {
+                continue;
+            }
+            if (imp < a->getStickyThreshold())
+            {
+                continue;
+            }
+            if (isOnCooldown(a, nullptr, ev.plane) || hasActiveWeldBetween(a, nullptr, ev.plane))
+            {
+                continue;
+            }
+
+            auto anchor = std::make_unique<RigidBody>(0.0f, ev.contactPoint, 0.05f, 0.0f);
+            anchor->setSensor(true);
+            auto wj = std::make_unique<WeldJoint>(a, anchor.get(), ev.contactPoint, 0.0f, 0.0f, false);
+            wj->setMaxForce(a->getStickyBreakForce());
+            wj->setMaxTorque(a->getStickyBreakTorque());
+            wj->setStickyBond(true);
+            WeldJoint* wjRaw = wj.get();
+            ownedStickyPlaneAnchors.push_back(std::move(anchor));
+            stickyWeldPlanes[wjRaw] = ev.plane;
+            weldJoints.push_back(wjRaw);
+            ownedStickyWelds.push_back(std::move(wj));
+            // Inelastic splat: absorb rebound impulse on latch so the fresh weld does not immediately snap.
+            a->setVelocity(Vector2(0.0f, 0.0f));
+            a->setAngularVelocity(0.0f);
+            a->setAwake(true);
+            continue;
+        }
+
+        // Body vs Body (dynamic-dynamic, dynamic-static, dynamic-kinematic)
+        if (ev.bodyA == nullptr || ev.bodyB == nullptr || ev.bodyA == ev.bodyB)
+        {
+            continue;
+        }
+        RigidBody* a = ev.bodyA;
+        RigidBody* b = ev.bodyB;
+        if ((!a->isSticky() && !b->isSticky()) ||
+            (!a->isDynamic() && !b->isDynamic()) ||
+            a->isSensor() || b->isSensor())
+        {
+            continue;
+        }
+
+        float threshold = 0.0f;
+        float breakForce = 0.0f;
+        float breakTorque = 0.0f;
+        if (a->isSticky() && b->isSticky())
+        {
+            threshold = std::min(a->getStickyThreshold(), b->getStickyThreshold());
+            breakForce = (a->getStickyBreakForce() <= 0.0f || b->getStickyBreakForce() <= 0.0f)
+                ? 0.0f
+                : std::max(a->getStickyBreakForce(), b->getStickyBreakForce());
+            breakTorque = (a->getStickyBreakTorque() <= 0.0f || b->getStickyBreakTorque() <= 0.0f)
+                ? 0.0f
+                : std::max(a->getStickyBreakTorque(), b->getStickyBreakTorque());
+        }
+        else
+        {
+            const RigidBody* s = a->isSticky() ? a : b;
+            threshold = s->getStickyThreshold();
+            breakForce = s->getStickyBreakForce();
+            breakTorque = s->getStickyBreakTorque();
+        }
+
+        if (imp < threshold)
+        {
+            continue;
+        }
+        if (isOnCooldown(a, b, nullptr) || hasActiveWeldBetween(a, b, nullptr))
+        {
+            continue;
+        }
+
+        auto wj = std::make_unique<WeldJoint>(a, b, ev.contactPoint, 0.0f, 0.0f, false);
+        wj->setMaxForce(breakForce);
+        wj->setMaxTorque(breakTorque);
+        wj->setStickyBond(true);
+        WeldJoint* wjRaw = wj.get();
+        weldJoints.push_back(wjRaw);
+        ownedStickyWelds.push_back(std::move(wj));
+
+        // Inelastic latch: match velocities smoothly so post-bounce rebound does not snap the fresh weld.
+        if (!a->isDynamic() && b->isDynamic())
+        {
+            b->setVelocity(a->getVelocityAtWorldPoint(ev.contactPoint));
+            b->setAngularVelocity(a->getAngularVelocity());
+        }
+        else if (!b->isDynamic() && a->isDynamic())
+        {
+            a->setVelocity(b->getVelocityAtWorldPoint(ev.contactPoint));
+            a->setAngularVelocity(b->getAngularVelocity());
+        }
+        else if (a->isDynamic() && b->isDynamic())
+        {
+            const float mA = a->getMass();
+            const float mB = b->getMass();
+            const float totalM = mA + mB;
+            if (totalM > 1e-6f)
+            {
+                const Vector2 sharedVel = (a->getVelocity() * mA + b->getVelocity() * mB) / totalM;
+                a->setVelocity(sharedVel);
+                b->setVelocity(sharedVel);
+                a->setAngularVelocity(0.0f);
+                b->setAngularVelocity(0.0f);
+            }
+        }
+        if (a->isDynamic()) a->setAwake(true);
+        if (b->isDynamic()) b->setAwake(true);
+    }
 }
 
 const std::vector<PhysicsWorld::CutJointRemnant>& PhysicsWorld::getCutJointRemnants() const
@@ -6498,6 +6947,8 @@ void PhysicsWorld::update(float deltaTime)
     }
 
     updateCutJointRemnants(deltaTime);
+    cleanupBrokenStickyWelds(deltaTime);
+    processStickyContacts();
 
     // Keep BVH synchronized with final post-step positions for external spatial queries.
     syncSpatialProxies(0.0f);

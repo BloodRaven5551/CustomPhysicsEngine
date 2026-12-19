@@ -537,6 +537,16 @@ void WeldJoint::resetBroken()
     externalImpactImpulse = 0.0f;
 }
 
+bool WeldJoint::isStickyBond() const
+{
+    return stickyBond;
+}
+
+void WeldJoint::setStickyBond(bool sticky)
+{
+    stickyBond = sticky;
+}
+
 bool WeldJoint::evaluateBreakage(float deltaTime)
 {
     if (broken || deltaTime <= 0.0f)

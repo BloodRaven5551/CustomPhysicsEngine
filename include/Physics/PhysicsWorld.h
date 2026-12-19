@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <unordered_map>
 #include <vector>
 
@@ -331,6 +332,17 @@ private:
     std::vector<KinematicDriver*> kinematicDrivers;
     std::vector<PendingFracture> pendingFractures;
     std::vector<CutJointRemnant> cutJointRemnants;
+    struct StickyCooldown
+    {
+        RigidBody* bodyA = nullptr;
+        RigidBody* bodyB = nullptr;
+        const PlaneCollider* plane = nullptr;
+        float timer = 0.0f;
+    };
+    std::vector<std::unique_ptr<WeldJoint>> ownedStickyWelds;
+    std::vector<std::unique_ptr<RigidBody>> ownedStickyPlaneAnchors;
+    std::unordered_map<const WeldJoint*, const PlaneCollider*> stickyWeldPlanes;
+    std::vector<StickyCooldown> stickyCooldowns;
     mutable DynamicAABBTree broadPhaseTree;
     mutable std::unordered_map<RigidBody*, int> bodyProxies;
 
@@ -338,6 +350,8 @@ private:
     void applyKinematicDrivers(float deltaTime);
     void applyFluidsAndThrusters(float deltaTime);
     void updateCutJointRemnants(float deltaTime);
+    void cleanupBrokenStickyWelds(float deltaTime, float cooldownSeconds = 0.45f);
+    void processStickyContacts();
 
     void applyRollingResistance(
         RigidBody& body,
@@ -409,6 +423,9 @@ public:
     );
     const std::vector<CutJointRemnant>& getCutJointRemnants() const;
     void clearCutJointRemnants();
+    std::size_t getStickyWeldCount() const;
+    std::size_t detachStickyWelds(RigidBody* body);
+    void clearStickyWelds();
     void addKinematicDriver(KinematicDriver* driver);
     void removeKinematicDriver(KinematicDriver* driver);
     void clearKinematicDrivers();
