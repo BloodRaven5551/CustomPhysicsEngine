@@ -1689,6 +1689,180 @@ void Renderer::drawSPHFluid(const SPHFluid& sph, float animTimeSeconds) const
     }
 }
 
+void Renderer::drawMagneticField(
+    const PhysicsWorld::MagneticField& field,
+    float animTimeSeconds,
+    bool selected
+) const
+{
+    if (sdlRenderer == nullptr)
+    {
+        return;
+    }
+
+    const float minX = std::min(field.bounds.min.x, field.bounds.max.x);
+    const float maxX = std::max(field.bounds.min.x, field.bounds.max.x);
+    const float minY = std::min(field.bounds.min.y, field.bounds.max.y);
+    const float maxY = std::max(field.bounds.min.y, field.bounds.max.y);
+
+    const Vector2 sMin = worldToScreen(Vector2(minX, minY));
+    const Vector2 sMax = worldToScreen(Vector2(maxX, maxY));
+    const int rx = static_cast<int>(std::min(sMin.x, sMax.x));
+    const int ry = static_cast<int>(std::min(sMin.y, sMax.y));
+    const int rw = std::max(1, static_cast<int>(std::fabs(sMax.x - sMin.x)));
+    const int rh = std::max(1, static_cast<int>(std::fabs(sMax.y - sMin.y)));
+    const SDL_Rect rect{ rx, ry, rw, rh };
+
+    const bool outOfScreen = field.strengthB >= 0.0f;
+    const float pulse = 0.5f + 0.5f * std::sin(animTimeSeconds * 3.0f);
+    const Uint8 fillAlpha = field.enabled ? static_cast<Uint8>(34 + 14 * pulse) : 14;
+    const SDL_Color fillCol = outOfScreen
+        ? SDL_Color{ 118, 92, 235, fillAlpha }
+        : SDL_Color{ 195, 78, 198, fillAlpha };
+    const SDL_Color borderCol = selected
+        ? SDL_Color{ 255, 224, 102, 255 }
+        : (outOfScreen
+            ? SDL_Color{ 148, 128, 255, static_cast<Uint8>(field.enabled ? 210 : 100) }
+            : SDL_Color{ 228, 118, 232, static_cast<Uint8>(field.enabled ? 210 : 100) });
+
+    SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(sdlRenderer, fillCol.r, fillCol.g, fillCol.b, fillCol.a);
+    SDL_RenderFillRect(sdlRenderer, &rect);
+
+    SDL_SetRenderDrawColor(sdlRenderer, borderCol.r, borderCol.g, borderCol.b, borderCol.a);
+    SDL_RenderDrawRect(sdlRenderer, &rect);
+    if (selected)
+    {
+        const SDL_Rect outer{ rx - 2, ry - 2, rw + 4, rh + 4 };
+        SDL_RenderDrawRect(sdlRenderer, &outer);
+    }
+
+    // Draw standard physics B-field glyphs: dot-in-circle (out of page) or cross-in-circle (into page)
+    const float spacing = 1.25f;
+    const float glyphR = 0.14f;
+    for (float y = minY + spacing * 0.5f; y < maxY - 0.1f; y += spacing)
+    {
+        for (float x = minX + spacing * 0.5f; x < maxX - 0.1f; x += spacing)
+        {
+            const Vector2 c(x, y);
+            const Vector2 sc = worldToScreen(c);
+            const int sr = std::max(4, static_cast<int>(glyphR * pixelsPerUnit));
+            const int cx = static_cast<int>(sc.x);
+            const int cy = static_cast<int>(sc.y);
+
+            SDL_SetRenderDrawColor(sdlRenderer, borderCol.r, borderCol.g, borderCol.b, static_cast<Uint8>(field.enabled ? 175 : 75));
+            for (int seg = 0; seg < 12; ++seg)
+            {
+                const float a0 = kTwoPi * (static_cast<float>(seg) / 12.0f);
+                const float a1 = kTwoPi * (static_cast<float>(seg + 1) / 12.0f);
+                SDL_RenderDrawLine(
+                    sdlRenderer,
+                    cx + static_cast<int>(std::cos(a0) * sr),
+                    cy + static_cast<int>(std::sin(a0) * sr),
+                    cx + static_cast<int>(std::cos(a1) * sr),
+                    cy + static_cast<int>(std::sin(a1) * sr)
+                );
+            }
+            if (outOfScreen)
+            {
+                drawFilledCircle(c, 0.04f, borderCol);
+            }
+            else
+            {
+                const int cr = std::max(2, sr - 2);
+                SDL_RenderDrawLine(sdlRenderer, cx - cr, cy - cr, cx + cr, cy + cr);
+                SDL_RenderDrawLine(sdlRenderer, cx - cr, cy + cr, cx + cr, cy - cr);
+            }
+        }
+    }
+}
+
+void Renderer::drawChargeBadge(const RigidBody& body) const
+{
+    if (sdlRenderer == nullptr)
+    {
+        return;
+    }
+    const float q = body.getElectricCharge();
+    if (std::fabs(q) <= 1e-3f)
+    {
+        return;
+    }
+
+    const bool positive = (q > 0.0f);
+    const SDL_Color ringCol = positive
+        ? SDL_Color{ 255, 92, 92, 225 }
+        : SDL_Color{ 64, 198, 255, 225 };
+    const SDL_Color glowCol = positive
+        ? SDL_Color{ 255, 92, 92, 68 }
+        : SDL_Color{ 64, 198, 255, 68 };
+
+    const Vector2 pos = body.getPosition();
+    const float ringR = body.getBoundingRadius() + 0.14f;
+    drawFilledCircle(pos, ringR, glowCol);
+
+    const Vector2 sp = worldToScreen(pos);
+    const int sr = std::max(6, static_cast<int>(ringR * pixelsPerUnit));
+    const int cx = static_cast<int>(sp.x);
+    const int cy = static_cast<int>(sp.y);
+    SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(sdlRenderer, ringCol.r, ringCol.g, ringCol.b, ringCol.a);
+    for (int seg = 0; seg < 24; ++seg)
+    {
+        const float a0 = kTwoPi * (static_cast<float>(seg) / 24.0f);
+        const float a1 = kTwoPi * (static_cast<float>(seg + 1) / 24.0f);
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            cx + static_cast<int>(std::cos(a0) * sr),
+            cy + static_cast<int>(std::sin(a0) * sr),
+            cx + static_cast<int>(std::cos(a1) * sr),
+            cy + static_cast<int>(std::sin(a1) * sr)
+        );
+    }
+
+    // Crisp '+' or '-' badge at body center
+    SDL_SetRenderDrawColor(sdlRenderer, 255, 255, 255, 245);
+    SDL_RenderDrawLine(sdlRenderer, cx - 5, cy, cx + 5, cy);
+    SDL_RenderDrawLine(sdlRenderer, cx - 5, cy + 1, cx + 5, cy + 1);
+    if (positive)
+    {
+        SDL_RenderDrawLine(sdlRenderer, cx, cy - 5, cx, cy + 5);
+        SDL_RenderDrawLine(sdlRenderer, cx + 1, cy - 5, cx + 1, cy + 5);
+    }
+}
+
+void Renderer::drawCoulombLinks(const PhysicsWorld& world) const
+{
+    if (sdlRenderer == nullptr || world.getCoulombConstant() <= 0.0f)
+    {
+        return;
+    }
+
+    const auto& bodies = world.getBodies();
+    const std::size_t n = bodies.size();
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        const RigidBody* a = bodies[i];
+        if (a == nullptr || std::fabs(a->getElectricCharge()) <= 1e-3f) continue;
+        for (std::size_t j = i + 1; j < n; ++j)
+        {
+            const RigidBody* b = bodies[j];
+            if (b == nullptr || std::fabs(b->getElectricCharge()) <= 1e-3f) continue;
+            const Vector2 diff = b->getPosition() - a->getPosition();
+            const float dist = diff.magnitude();
+            if (dist > 14.0f || dist < 0.05f) continue;
+
+            const bool repel = (a->getElectricCharge() * b->getElectricCharge()) > 0.0f;
+            const float fade = std::clamp(1.0f - dist / 14.0f, 0.0f, 1.0f);
+            const Uint8 alpha = static_cast<Uint8>(130.0f * fade);
+            const SDL_Color lineCol = repel
+                ? SDL_Color{ 255, 110, 96, alpha }
+                : SDL_Color{ 98, 206, 255, alpha };
+            drawLineWorld(a->getPosition(), b->getPosition(), lineCol);
+        }
+    }
+}
+
 void Renderer::drawThruster(
     const PhysicsWorld::BodyThruster& thruster,
     float animTimeSeconds

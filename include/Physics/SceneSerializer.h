@@ -45,6 +45,7 @@ struct SerializedSceneData
     std::vector<WheelJoint> wheelJoints;
     std::vector<SoftBody> softBodies;
     std::vector<PhysicsWorld::FluidVolume> fluidVolumes;
+    std::vector<PhysicsWorld::MagneticField> magneticFields;
     std::vector<PhysicsWorld::BodyThruster> thrusters;
     std::vector<PhysicsWorld::GravityWell> gravityWells;
     std::vector<PhysicsWorld::StageDecoupler> stageDecouplers;

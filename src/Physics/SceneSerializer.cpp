@@ -45,6 +45,8 @@ void SerializedSceneData::clearAndReserve(
     softBodies.reserve(minSoft);
     fluidVolumes.clear();
     fluidVolumes.reserve(minFluids);
+    magneticFields.clear();
+    magneticFields.reserve(minFluids);
     thrusters.clear();
     thrusters.reserve(minThrusters);
     kinematicDrivers.clear();
@@ -595,6 +597,7 @@ std::string SceneSerializer::serializeToJson(
         << ",\n    \"warmStarting\": " << (world.isWarmStartingEnabled() ? "true" : "false")
         << ",\n    \"sleeping\": " << (world.isSleepingEnabled() ? "true" : "false")
         << ",\n    \"ccd\": " << (world.isContinuousCollisionEnabled() ? "true" : "false")
+        << ",\n    \"coulombConstant\": " << fmtNum(world.getCoulombConstant())
         << "\n  },\n";
 
     // Planes
@@ -655,6 +658,7 @@ std::string SceneSerializer::serializeToJson(
             << ",\n      \"stickyThreshold\": " << fmtNum(b->getStickyThreshold())
             << ",\n      \"stickyBreakForce\": " << fmtNum(b->getStickyBreakForce())
             << ",\n      \"stickyBreakTorque\": " << fmtNum(b->getStickyBreakTorque())
+            << ",\n      \"electricCharge\": " << fmtNum(b->getElectricCharge())
             << ",\n      \"filter\": ";
         writeFilter(oss, b->getCollisionFilter());
         oss << ",\n      \"shape\": " << escapeJsonString(colliderTypeToString(b->getColliderType())) << ",\n";
@@ -962,6 +966,22 @@ std::string SceneSerializer::serializeToJson(
     }
     oss << "  ],\n";
 
+    // Magnetic field zones (Lorentz force F = q v x B)
+    oss << "  \"magneticFields\": [\n";
+    const auto& magFields = world.getMagneticFields();
+    for (std::size_t i = 0; i < magFields.size(); ++i)
+    {
+        const PhysicsWorld::MagneticField* mf = magFields[i];
+        oss << "    {\"min\": ";
+        writeVec2(oss, mf->bounds.min);
+        oss << ", \"max\": ";
+        writeVec2(oss, mf->bounds.max);
+        oss << ", \"strengthB\": " << fmtNum(mf->strengthB)
+            << ", \"enabled\": " << (mf->enabled ? "true" : "false")
+            << "}" << ((i + 1 < magFields.size()) ? "," : "") << "\n";
+    }
+    oss << "  ],\n";
+
     // Thrusters
     oss << "  \"thrusters\": [\n";
     const auto& thrusters = world.getThrusters();
@@ -1155,6 +1175,7 @@ bool SceneSerializer::deserializeFromJson(
         outWorld.setWarmStarting(wObj->asBool("warmStarting", true));
         outWorld.setSleepingEnabled(wObj->asBool("sleeping", true));
         outWorld.setContinuousCollisionEnabled(wObj->asBool("ccd", true));
+        outWorld.setCoulombConstant(wObj->asFloat("coulombConstant", 25.0f));
     }
 
     // 2. Planes
@@ -1297,6 +1318,7 @@ bool SceneSerializer::deserializeFromJson(
             body.setStickyThreshold(bv.asFloat("stickyThreshold", 1.0f));
             body.setStickyBreakForce(bv.asFloat("stickyBreakForce", 35.0f));
             body.setStickyBreakTorque(bv.asFloat("stickyBreakTorque", 18.0f));
+            body.setElectricCharge(bv.asFloat("electricCharge", 0.0f));
             body.setCollisionFilter(readFilter(bv, "filter"));
 
             if (bType != BodyType::Static)
@@ -1597,6 +1619,22 @@ bool SceneSerializer::deserializeFromJson(
                 fv.asBool("enableBuoyancy", true)
             });
             outWorld.addFluidVolume(&outData.fluidVolumes.back());
+        }
+    }
+
+    // 6b. Magnetic fields
+    if (const JsonValue* magArr = root.find("magneticFields");
+        magArr != nullptr && magArr->type == JsonValue::Type::Array)
+    {
+        outData.magneticFields.reserve(std::max<std::size_t>(32, magArr->arrVal.size() + 8));
+        for (const JsonValue& mv : magArr->arrVal)
+        {
+            outData.magneticFields.push_back(PhysicsWorld::MagneticField{
+                WorldAABB{ readVec2(mv, "min"), readVec2(mv, "max") },
+                mv.asFloat("strengthB", 2.0f),
+                mv.asBool("enabled", true)
+            });
+            outWorld.addMagneticField(&outData.magneticFields.back());
         }
     }
 

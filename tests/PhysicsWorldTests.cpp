@@ -3790,6 +3790,101 @@ int main()
         assert(insideBowl >= 30);
     }
 
+    // Test 75: Electromagnetism (Electric Charge, Coulomb 1/r^2, Lorentz q(v x B), fracture conservation, JSON)
+    {
+        // 1) Coulomb repulsion (like charges push symmetrically apart)
+        PhysicsWorld emRepel;
+        emRepel.setGravity(Vector2(0.0f, 0.0f));
+        emRepel.setCoulombConstant(25.0f);
+        RigidBody p1(1.0f, Vector2(-1.0f, 0.0f), 0.3f, 0.2f);
+        RigidBody p2(1.0f, Vector2(1.0f, 0.0f), 0.3f, 0.2f);
+        p1.setElectricCharge(2.0f);
+        p2.setElectricCharge(2.0f);
+        emRepel.addBody(&p1);
+        emRepel.addBody(&p2);
+        for (int i = 0; i < 30; ++i)
+        {
+            emRepel.update(1.0f / 60.0f);
+        }
+        assert(p1.getPosition().x < -1.1f);
+        assert(p2.getPosition().x > 1.1f);
+        assert(std::fabs(p1.getVelocity().x + p2.getVelocity().x) < 1e-3f);
+
+        // 2) Coulomb attraction (opposite charges pull together cleanly with softening)
+        PhysicsWorld emAttract;
+        emAttract.setGravity(Vector2(0.0f, 0.0f));
+        emAttract.setCoulombConstant(25.0f);
+        RigidBody a1(1.0f, Vector2(-1.2f, 0.0f), 0.3f, 0.1f);
+        RigidBody a2(1.0f, Vector2(1.2f, 0.0f), 0.3f, 0.1f);
+        a1.setElectricCharge(2.0f);
+        a2.setElectricCharge(-2.0f);
+        emAttract.addBody(&a1);
+        emAttract.addBody(&a2);
+        for (int i = 0; i < 40; ++i)
+        {
+            emAttract.update(1.0f / 60.0f);
+        }
+        assert(std::isfinite(a1.getPosition().x) && std::isfinite(a2.getPosition().x));
+        assert((a2.getPosition().x - a1.getPosition().x) < 1.5f);
+
+        // 3) Lorentz deflection: F = q (v x B), B = +1.5 (+Z out of screen) bends (+q, +vx) toward -Y
+        PhysicsWorld lorentzWorld;
+        lorentzWorld.setGravity(Vector2(0.0f, 0.0f));
+        PhysicsWorld::MagneticField bField{ WorldAABB{ Vector2(-5.0f, -5.0f), Vector2(10.0f, 5.0f) }, 1.5f, true };
+        lorentzWorld.addMagneticField(&bField);
+        lorentzWorld.setCoulombConstant(18.0f);
+
+        RigidBody ion(1.0f, Vector2(0.0f, 0.0f), 0.25f, 0.2f);
+        ion.setElectricCharge(2.0f);
+        ion.setLinearDamping(0.0f);
+        ion.setVelocity(Vector2(5.0f, 0.0f));
+        RigidBody neutral(1.0f, Vector2(0.0f, 2.0f), 0.25f, 0.2f);
+        neutral.setElectricCharge(0.0f);
+        neutral.setLinearDamping(0.0f);
+        neutral.setVelocity(Vector2(5.0f, 0.0f));
+        lorentzWorld.addBody(&ion);
+        lorentzWorld.addBody(&neutral);
+
+        for (int i = 0; i < 15; ++i)
+        {
+            lorentzWorld.update(1.0f / 60.0f);
+        }
+        assert(ion.getVelocity().y < -0.5f); // bent downward in math Y (negative Y)
+        assert(std::fabs(ion.getVelocity().magnitude() - 5.0f) < 0.35f); // speed nearly conserved
+        assert(std::fabs(neutral.getVelocity().y) < 1e-4f); // neutral passes straight through
+
+        // 4) JSON round-trip for coulombConstant, electricCharge, and magneticFields
+        const std::string emJson = SceneSerializer::serializeToJson(lorentzWorld);
+        PhysicsWorld restoredEm;
+        SerializedSceneData restoredEmData;
+        restoredEmData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(emJson, restoredEm, restoredEmData));
+        assert(std::fabs(restoredEm.getCoulombConstant() - 18.0f) < 1e-3f);
+        assert(restoredEm.getMagneticFields().size() == 1);
+        assert(std::fabs(restoredEm.getMagneticFields()[0]->strengthB - 1.5f) < 1e-3f);
+        assert(std::fabs(restoredEm.getBodies()[0]->getElectricCharge() - 2.0f) < 1e-3f);
+
+        // 5) Fracture charge conservation
+        PhysicsWorld fracEm;
+        std::vector<RigidBody> fracStorage;
+        fracStorage.reserve(24);
+        fracStorage.emplace_back(4.0f, Vector2(0.0f, 0.0f), OBBCollider(1.2f, 0.8f), 0.0f, 0.2f);
+        RigidBody* chargedBlock = &fracStorage.back();
+        chargedBlock->setFracturable(true);
+        chargedBlock->setFractureShardCount(5);
+        chargedBlock->setElectricCharge(6.0f);
+        fracEm.addBody(chargedBlock);
+        fracEm.queueFracture(chargedBlock, Vector2(0.0f, 0.0f), Vector2(1.0f, 0.0f), 20.0f);
+        std::vector<PhysicsWorld::FractureResult> fracResults;
+        assert(fracEm.processPendingFractures(fracStorage, &fracResults) == 1);
+        float totalCharge = 0.0f;
+        for (const RigidBody* sh : fracResults[0].shards)
+        {
+            totalCharge += sh->getElectricCharge();
+        }
+        assert(std::fabs(totalCharge - 6.0f) < 1e-3f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

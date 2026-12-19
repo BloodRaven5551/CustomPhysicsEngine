@@ -151,6 +151,9 @@ struct EditorViewState
     int activeSceneIndex = 0; // 0 = Blank Canvas, 1..6 = Presets F1..F6
     int sphMaterial = 0;      // 0=Water, 1=Oil, 2=Lava, 3=Sand
     std::size_t sphParticleCount = 0;
+    float coulombConstant = 25.0f;
+    std::size_t magneticFieldCount = 0;
+    float magneticFieldStrength = 2.5f;
     std::vector<WorkspaceTabInfo> workspaceTabs;
     int activeWorkspaceTabIndex = 0;
     std::string currentScenePath;
@@ -279,6 +282,10 @@ struct EditorActions
     bool clearFluids = false;
     bool emitSPHPool = false;
     bool clearSPHParticles = false;
+    bool spawnMagneticFieldPos = false;
+    bool spawnMagneticFieldNeg = false;
+    bool clearMagneticFields = false;
+    bool magneticConfigChanged = false;
 
     bool captureSnapshot = false;
     bool restoreSnapshot = false;

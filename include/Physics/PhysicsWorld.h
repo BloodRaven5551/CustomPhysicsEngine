@@ -153,6 +153,17 @@ public:
     };
 
     /**
+     * @brief Out-of-plane uniform magnetic field zone curving moving charges via F = q (v x B).
+     *        Positive strengthB points out of the screen (+Z); negative points into the screen (-Z).
+     */
+    struct MagneticField
+    {
+        WorldAABB bounds;
+        float strengthB = 2.0f;
+        bool enabled = true;
+    };
+
+    /**
      * @brief Directional rocket / RCS thruster attached in a body's local coordinate frame.
      */
     struct BodyThruster
@@ -328,6 +339,8 @@ private:
     CollisionCallback collisionCallback;
     PreSolveCallback preSolveCallback;
     std::vector<FluidVolume*> fluidVolumes;
+    std::vector<MagneticField*> magneticFields;
+    float coulombConstant = 25.0f;
     std::vector<BodyThruster*> thrusters;
     std::vector<GravityWell*> gravityWells;
     std::vector<StageDecoupler*> stageDecouplers;
@@ -351,6 +364,7 @@ private:
     void syncSpatialProxies(float velocityLeadTime = 0.0f) const;
     void applyKinematicDrivers(float deltaTime);
     void applyFluidsAndThrusters(float deltaTime);
+    void applyElectromagnetism();
     void updateCutJointRemnants(float deltaTime);
     void cleanupBrokenStickyWelds(float deltaTime, float cooldownSeconds = 0.45f);
     void processStickyContacts();
@@ -383,6 +397,12 @@ public:
     void removeFluidVolume(FluidVolume* volume);
     void clearFluidVolumes();
     const std::vector<FluidVolume*>& getFluidVolumes() const;
+    void addMagneticField(MagneticField* field);
+    void removeMagneticField(MagneticField* field);
+    void clearMagneticFields();
+    const std::vector<MagneticField*>& getMagneticFields() const;
+    void setCoulombConstant(float k);
+    float getCoulombConstant() const;
     void addThruster(BodyThruster* thruster);
     void removeThruster(BodyThruster* thruster);
     void clearThrusters();

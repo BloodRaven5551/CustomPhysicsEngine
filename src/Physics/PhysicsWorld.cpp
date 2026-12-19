@@ -1272,6 +1272,133 @@ const std::vector<PhysicsWorld::FluidVolume*>& PhysicsWorld::getFluidVolumes() c
     return fluidVolumes;
 }
 
+void PhysicsWorld::addMagneticField(MagneticField* field)
+{
+    if (field != nullptr &&
+        std::find(magneticFields.begin(), magneticFields.end(), field) == magneticFields.end())
+    {
+        magneticFields.push_back(field);
+    }
+}
+
+void PhysicsWorld::removeMagneticField(MagneticField* field)
+{
+    if (field != nullptr)
+    {
+        std::erase(magneticFields, field);
+    }
+}
+
+void PhysicsWorld::clearMagneticFields()
+{
+    magneticFields.clear();
+}
+
+const std::vector<PhysicsWorld::MagneticField*>& PhysicsWorld::getMagneticFields() const
+{
+    return magneticFields;
+}
+
+void PhysicsWorld::setCoulombConstant(float k)
+{
+    coulombConstant = std::max(0.0f, k);
+}
+
+float PhysicsWorld::getCoulombConstant() const
+{
+    return coulombConstant;
+}
+
+void PhysicsWorld::applyElectromagnetism()
+{
+    // 1) Pairwise Coulomb electrostatic forces (F = k_e * q1 * q2 / (r^2 + eps^2))
+    if (coulombConstant > 0.0f && bodies.size() >= 2)
+    {
+        constexpr float kSoftSq = 0.35f * 0.35f;
+        constexpr float kMaxPairForce = 250.0f;
+        const std::size_t n = bodies.size();
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            RigidBody* a = bodies[i];
+            if (a == nullptr || a->isSensor()) continue;
+            const float qA = a->getElectricCharge();
+            if (std::fabs(qA) <= 1e-5f) continue;
+
+            for (std::size_t j = i + 1; j < n; ++j)
+            {
+                RigidBody* b = bodies[j];
+                if (b == nullptr || b->isSensor()) continue;
+                const float qB = b->getElectricCharge();
+                if (std::fabs(qB) <= 1e-5f) continue;
+                if (!a->isDynamic() && !b->isDynamic()) continue;
+
+                const Vector2 diff = b->getPosition() - a->getPosition();
+                const float rSq = diff.squaredMagnitude();
+                if (rSq <= 1e-8f) continue;
+                const float r = std::sqrt(rSq);
+                const Vector2 dir = diff / r;
+                float forceMag = coulombConstant * (qA * qB) / (rSq + kSoftSq);
+                forceMag = std::clamp(forceMag, -kMaxPairForce, kMaxPairForce);
+                // Positive forceMag (like charges) repels: pushes b along +dir, a along -dir
+                const Vector2 fOnB = dir * forceMag;
+                const Vector2 fOnA = fOnB * -1.0f;
+                const float absF = std::fabs(forceMag);
+
+                if (a->isDynamic())
+                {
+                    if (absF > 0.25f * a->getMass()) a->setAwake(true);
+                    a->applyForce(fOnA);
+                }
+                if (b->isDynamic())
+                {
+                    if (absF > 0.25f * b->getMass()) b->setAwake(true);
+                    b->applyForce(fOnB);
+                }
+            }
+        }
+    }
+
+    // 2) Lorentz magnetic field deflection: F = q (v x B) with B = (0, 0, strengthB)
+    if (!magneticFields.empty())
+    {
+        constexpr float kMaxLorentzForce = 250.0f;
+        for (const MagneticField* field : magneticFields)
+        {
+            if (field == nullptr || !field->enabled || std::fabs(field->strengthB) <= 1e-6f)
+            {
+                continue;
+            }
+            const float minX = std::min(field->bounds.min.x, field->bounds.max.x);
+            const float maxX = std::max(field->bounds.min.x, field->bounds.max.x);
+            const float minY = std::min(field->bounds.min.y, field->bounds.max.y);
+            const float maxY = std::max(field->bounds.min.y, field->bounds.max.y);
+
+            for (RigidBody* body : bodies)
+            {
+                if (body == nullptr || !body->isDynamic() || body->isSensor()) continue;
+                const float q = body->getElectricCharge();
+                if (std::fabs(q) <= 1e-5f) continue;
+
+                const Vector2 pos = body->getPosition();
+                if (pos.x < minX || pos.x > maxX || pos.y < minY || pos.y > maxY) continue;
+
+                const Vector2 v = body->getVelocity();
+                Vector2 fLorentz(v.y * field->strengthB * q, -v.x * field->strengthB * q);
+                const float fSq = fLorentz.squaredMagnitude();
+                if (fSq > kMaxLorentzForce * kMaxLorentzForce)
+                {
+                    fLorentz = fLorentz * (kMaxLorentzForce / std::sqrt(fSq));
+                }
+                if (fSq > 1e-6f)
+                {
+                    body->setAwake(true);
+                    body->applyForce(fLorentz);
+                }
+            }
+        }
+    }
+}
+
 void PhysicsWorld::addThruster(BodyThruster* thruster)
 {
     if (thruster != nullptr)
@@ -2042,6 +2169,7 @@ std::size_t PhysicsWorld::processPendingFractures(
         const float parentStickyThresh = parent->getStickyThreshold();
         const float parentStickyForce = parent->getStickyBreakForce();
         const float parentStickyTorque = parent->getStickyBreakTorque();
+        const float parentCharge = parent->getElectricCharge();
 
         removeBody(parent);
         fracturedParents++;
@@ -2100,6 +2228,7 @@ std::size_t PhysicsWorld::processPendingFractures(
             shard.setStickyThreshold(parentStickyThresh);
             shard.setStickyBreakForce(parentStickyForce);
             shard.setStickyBreakTorque(parentStickyTorque);
+            shard.setElectricCharge(parentCharge * (sc.area / totalShardArea));
             shard.setAwake(true);
 
             addBody(&shard);
@@ -2247,6 +2376,7 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
         const float parentStickyThresh = parent->getStickyThreshold();
         const float parentStickyForce = parent->getStickyBreakForce();
         const float parentStickyTorque = parent->getStickyBreakTorque();
+        const float parentCharge = parent->getElectricCharge();
         const int parentGen = parent->getFractureGeneration();
         const int parentMaxDepth = parent->getMaxFractureDepth();
         const float parentFracThresh = parent->getFractureImpulseThreshold();
@@ -2308,6 +2438,7 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
             piece.setStickyThreshold(parentStickyThresh);
             piece.setStickyBreakForce(parentStickyForce);
             piece.setStickyBreakTorque(parentStickyTorque);
+            piece.setElectricCharge(parentCharge * (hArea / totalArea));
 
             addBody(&piece);
             res.shards.push_back(&piece);
@@ -4465,6 +4596,7 @@ void PhysicsWorld::update(float deltaTime)
 
     // Apply thrusters and fluid medium forces (Archimedes buoyancy + drag) before integration.
     applyFluidsAndThrusters(deltaTime);
+    applyElectromagnetism();
 
     // Apply gravity and rolling resistance, then integrate velocities.
     for (RigidBody* body : bodies)

@@ -81,7 +81,7 @@
 
 ### Tier 3 — Field Physics, Pourable Liquids &amp; Thermodynamics
 - [x] **7. 2D SPH Fluid &amp; Granular Particle Solver:** $O(N)$ spatial-hash Smoothed-Particle Hydrodynamics (`SPHFluid`) with 2D Poly6/Spiky/Viscosity kernels, 2 internal substeps, and density-stratified `Water`, `Oil`, `Lava`, and granular `Sand` interacting two-way with `PlaneCollider`s, `RigidBody` shapes, and `ChainCollider` terrain bowls, plus layered fluid/glow/grain rendering, `Pour Fluid/Sand (U)` tool, `World` panel controls, and JSON serialization.
-- [ ] **8. Electromagnetism (Charge, Coulomb &amp; Lorentz Forces):** Per-body electric charge $q$ for $1/r^2$ attraction/repulsion plus magnetic field zones $\mathbf{B}$ curving moving charges via $\mathbf{F} = q\,\mathbf{v}\times\mathbf{B}$.
+- [x] **8. Electromagnetism (Charge, Coulomb &amp; Lorentz Forces):** Per-body electric charge $q$ (`[-50, +50] C`), softened $1/r^2$ pairwise Coulomb attraction/repulsion (`coulombConstant`), uniform out-of-plane `MagneticField` zones curving moving charges via $\mathbf{F} = q\,\mathbf{v}\times\mathbf{B}$, charge conservation on Voronoi fracture &amp; slicing, `⊙`/`⊗` field &amp; `+`/`-` badge/link rendering, JSON serialization, and `World`/`Inspect` UI controls.
 - [ ] **9. Portals &amp; Time-Dilation Zones:** Linked portal segment pairs transforming position and momentum cleanly across exit frames, plus localized slow-motion/fast-forward time-dilation regions.
 - [ ] **10. Temperature, Ignition &amp; Chain-Reaction Explosives:** Frictional/re-entry/exhaust heating, flammable ignition, and cascading fuel-tank / explosive-barrel blast reactions.
 

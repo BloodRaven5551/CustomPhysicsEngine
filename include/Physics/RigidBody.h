@@ -81,6 +81,8 @@ private:
     float stickyBreakForce = 35.0f;
     float stickyBreakTorque = 18.0f;
 
+    float electricCharge = 0.0f;
+
     Material material;
     CollisionFilter filter;
 
@@ -261,6 +263,9 @@ public:
     void setStickyBreakForce(float breakForce);
     float getStickyBreakTorque() const;
     void setStickyBreakTorque(float breakTorque);
+
+    float getElectricCharge() const;
+    void setElectricCharge(float charge);
 
     const CollisionFilter& getCollisionFilter() const;
     void setCollisionFilter(const CollisionFilter& newFilter);

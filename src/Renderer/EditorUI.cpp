@@ -1494,6 +1494,41 @@ int EditorUI::renderWorldTab(
         actions.clearSPHParticles = true;
     }
     sy += 28;
+
+    // 4c. Electromagnetism (Coulomb & Lorentz Magnetic Fields)
+    drawSectionLabel(
+        sdl,
+        sx,
+        sy,
+        sw,
+        ("ELECTROMAGNETISM (" + std::to_string(state.magneticFieldCount) + " B)").c_str(),
+        "Coulomb & Lorentz Forces",
+        "Set Electric Charge q on bodies in Inspect. Like charges repel; B-fields curve moving charges via q(v x B)."
+    );
+    sy += 22;
+    if (drawSlider(sdl, 325, sx, sy, sw, "Coulomb k", state.coulombConstant, 0.0f, 100.0f, "", 0, true))
+    {
+        actions.magneticConfigChanged = true;
+    }
+    sy += 25;
+    if (drawSlider(sdl, 326, sx, sy, sw, "New B-Field |B|", state.magneticFieldStrength, 0.5f, 8.0f, " T", 1, true))
+    {
+        // used when spawning new magnetic field zones
+    }
+    sy += 25;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 22 }, "+ B Out", false, SDL_Color{ 118, 92, 235, 255 }, true))
+    {
+        actions.spawnMagneticFieldPos = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 22 }, "+ B In", false, SDL_Color{ 195, 78, 198, 255 }, true))
+    {
+        actions.spawnMagneticFieldNeg = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 22 }, "Clear B", false, SDL_Color{ 210, 75, 75, 255 }, true))
+    {
+        actions.clearMagneticFields = true;
+    }
+    sy += 28;
     drawSlider(sdl, 320, sx, sy, sw, "Camera Zoom", state.cameraZoom, 0.25f, 4.0f, "x", 2, true);
     sy += 26;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Reset Camera View (Home)", false, blue, true))
@@ -2171,6 +2206,41 @@ int EditorUI::renderInspectTab(
                     actions.detachSelectedSticky = true;
                 }
                 sy += 25;
+
+                // Electromagnetism (Electric Charge q)
+                drawSectionLabel(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    "ELECTROMAGNETISM",
+                    "Electric Charge (q)",
+                    "Positive (+q, red) and negative (-q, cyan) bodies feel 1/r^2 Coulomb force and Lorentz q(v x B) deflection."
+                );
+                sy += 21;
+                float qVal = selectedBody->getElectricCharge();
+                if (drawSlider(sdl, 468, sx, sy, sw, "Charge q", qVal, -10.0f, 10.0f, " C", 1, true))
+                {
+                    selectedBody->setElectricCharge(qVal);
+                    selectedBody->setAwake(true);
+                }
+                sy += 24;
+                const int emThird = (sw - 8) / 3;
+                if (drawPillButton(sdl, SDL_Rect{ sx, sy, emThird, 19 }, "-2 C", qVal < -0.1f, SDL_Color{ 52, 168, 232, 255 }, true))
+                {
+                    selectedBody->setElectricCharge(-2.0f);
+                    selectedBody->setAwake(true);
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + emThird + 4, sy, emThird, 19 }, "Neutral", std::fabs(qVal) <= 0.1f, SDL_Color{ 92, 98, 112, 255 }, true))
+                {
+                    selectedBody->setElectricCharge(0.0f);
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + (emThird + 4) * 2, sy, emThird, 19 }, "+2 C", qVal > 0.1f, SDL_Color{ 225, 82, 82, 255 }, true))
+                {
+                    selectedBody->setElectricCharge(2.0f);
+                    selectedBody->setAwake(true);
+                }
+                sy += 24;
             }
 
             // Collision Filter Layers (categoryBits, maskBits, groupIndex)

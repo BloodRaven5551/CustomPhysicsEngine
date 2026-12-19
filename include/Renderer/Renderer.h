@@ -125,6 +125,13 @@ public:
     ) const;
     void drawCutJointRemnant(const PhysicsWorld::CutJointRemnant& remnant) const;
     void drawSPHFluid(const SPHFluid& sph, float animTimeSeconds = 0.0f) const;
+    void drawMagneticField(
+        const PhysicsWorld::MagneticField& field,
+        float animTimeSeconds = 0.0f,
+        bool selected = false
+    ) const;
+    void drawChargeBadge(const RigidBody& body) const;
+    void drawCoulombLinks(const PhysicsWorld& world) const;
     void drawThruster(
         const PhysicsWorld::BodyThruster& thruster,
         float animTimeSeconds = 0.0f

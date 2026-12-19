@@ -783,6 +783,16 @@ void RigidBody::setStickyBreakTorque(float breakTorque)
     stickyBreakTorque = std::max(0.0f, breakTorque);
 }
 
+float RigidBody::getElectricCharge() const
+{
+    return electricCharge;
+}
+
+void RigidBody::setElectricCharge(float charge)
+{
+    electricCharge = std::clamp(charge, -50.0f, 50.0f);
+}
+
 void RigidBody::setFractureGeneration(int generation)
 {
     fractureGeneration = std::max(0, generation);

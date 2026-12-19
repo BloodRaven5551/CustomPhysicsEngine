@@ -1269,6 +1269,7 @@ namespace
         copy.setStickyThreshold(src.getStickyThreshold());
         copy.setStickyBreakForce(src.getStickyBreakForce());
         copy.setStickyBreakTorque(src.getStickyBreakTorque());
+        copy.setElectricCharge(src.getElectricCharge());
         copy.setCollisionFilter(src.getCollisionFilter());
         if (src.isKinematic())
         {
@@ -1485,6 +1486,7 @@ int main()
             float stickyThreshold = 1.0f;
             float stickyBreakForce = 35.0f;
             float stickyBreakTorque = 18.0f;
+            float electricCharge = 0.0f;
             CollisionFilter filter;
             Vector2 originalPos{ 0.0f, 0.0f };
             float scaleFactor = 1.0f;
@@ -1544,6 +1546,7 @@ int main()
         auto& wheelJoints = studioScene.wheelJoints;
         auto& softBodies = studioScene.softBodies;
         auto& fluidVolumes = studioScene.fluidVolumes;
+        auto& magneticFields = studioScene.magneticFields;
         auto& thrusters = studioScene.thrusters;
         auto& kinematicDrivers = studioScene.kinematicDrivers;
         auto& gravityWells = studioScene.gravityWells;
@@ -2482,6 +2485,7 @@ int main()
             dst.stickyThreshold = src.getStickyThreshold();
             dst.stickyBreakForce = src.getStickyBreakForce();
             dst.stickyBreakTorque = src.getStickyBreakTorque();
+            dst.electricCharge = src.getElectricCharge();
             dst.filter = src.getCollisionFilter();
             dst.originalPos = src.getPosition();
             dst.scaleFactor = rigidScaleFactors.contains(&src) ? rigidScaleFactors[&src] : 1.0f;
@@ -2546,6 +2550,7 @@ int main()
             copy.setStickyThreshold(src.stickyThreshold);
             copy.setStickyBreakForce(src.stickyBreakForce);
             copy.setStickyBreakTorque(src.stickyBreakTorque);
+            copy.setElectricCharge(src.electricCharge);
             copy.setCollisionFilter(src.filter);
             if (src.bodyType == BodyType::Kinematic)
             {
@@ -4671,8 +4676,18 @@ int main()
                     }
                 }
             }
+            for (const PhysicsWorld::MagneticField* mf : world.getMagneticFields())
+            {
+                if (mf != nullptr)
+                {
+                    renderer.drawMagneticField(*mf, totalAnimSeconds, false);
+                }
+            }
+            renderer.drawCoulombLinks(world);
             renderer.drawSPHFluid(world.getSPHFluid(), totalAnimSeconds);
             viewState.sphParticleCount = world.getSPHFluid().size();
+            viewState.magneticFieldCount = world.getMagneticFields().size();
+            viewState.coulombConstant = world.getCoulombConstant();
             if (viewState.activeTool == WorkbenchTool::SketchTerrain && !terrainSketchPoints.empty())
             {
                 int mx = 0;
@@ -4696,6 +4711,7 @@ int main()
                 }
                 ++activeBodyCount;
                 renderer.drawBody(body);
+                renderer.drawChargeBadge(body);
 
                 if (conveyorSpeeds.contains(&body))
                 {
@@ -6012,6 +6028,37 @@ int main()
             {
                 world.clearSPHParticles();
                 setToast("Cleared SPH particles");
+            }
+            if (actions.magneticConfigChanged)
+            {
+                world.setCoulombConstant(viewState.coulombConstant);
+                world.wakeAllBodies();
+            }
+            if (actions.spawnMagneticFieldPos || actions.spawnMagneticFieldNeg)
+            {
+                if (magneticFields.size() < magneticFields.capacity())
+                {
+                    recordUndoSnapshot();
+                    const int cx = canvasRect.x + canvasRect.w / 2;
+                    const int cy = canvasRect.y + canvasRect.h / 2;
+                    const Vector2 cw = renderer.screenToWorld(cx, cy);
+                    const float sign = actions.spawnMagneticFieldPos ? 1.0f : -1.0f;
+                    magneticFields.push_back(PhysicsWorld::MagneticField{
+                        WorldAABB{ cw + Vector2(-3.2f, -2.2f), cw + Vector2(3.2f, 2.2f) },
+                        sign * std::max(0.5f, viewState.magneticFieldStrength),
+                        true
+                    });
+                    world.addMagneticField(&magneticFields.back());
+                    world.wakeAllBodies();
+                    setToast(actions.spawnMagneticFieldPos ? "Added B-Field (Out of screen)" : "Added B-Field (Into screen)");
+                }
+            }
+            if (actions.clearMagneticFields)
+            {
+                recordUndoSnapshot();
+                world.clearMagneticFields();
+                magneticFields.clear();
+                setToast("Cleared magnetic fields");
             }
             if (actions.commitTerrainSketch)
             {
