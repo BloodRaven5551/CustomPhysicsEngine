@@ -1863,6 +1863,124 @@ void Renderer::drawCoulombLinks(const PhysicsWorld& world) const
     }
 }
 
+void Renderer::drawPortalPair(
+    const PhysicsWorld::PortalPair& portal,
+    float animTimeSeconds
+) const
+{
+    if (sdlRenderer == nullptr)
+    {
+        return;
+    }
+
+    const float flash = std::clamp(portal.flashTimer / 0.35f, 0.0f, 1.0f);
+    const float pulse = 0.5f + 0.5f * std::sin(animTimeSeconds * 5.0f);
+
+    // Subtle link line between linked portals
+    drawLineWorld(
+        portal.centerA,
+        portal.centerB,
+        SDL_Color{ 185, 195, 255, static_cast<Uint8>(portal.enabled ? (52 + 75 * flash) : 24) }
+    );
+
+    auto drawGate = [&](const Vector2& center, const Vector2& normalRaw, float halfLen, SDL_Color baseCol)
+    {
+        const Vector2 n = (normalRaw.squaredMagnitude() > 1e-6f) ? normalRaw.normalized() : Vector2(1.0f, 0.0f);
+        const Vector2 t(-n.y, n.x);
+        const Vector2 p0 = center - t * halfLen;
+        const Vector2 p1 = center + t * halfLen;
+
+        const Uint8 coreR = static_cast<Uint8>(std::min(255.0f, baseCol.r + (255 - baseCol.r) * flash));
+        const Uint8 coreG = static_cast<Uint8>(std::min(255.0f, baseCol.g + (255 - baseCol.g) * flash));
+        const Uint8 coreB = static_cast<Uint8>(std::min(255.0f, baseCol.b + (255 - baseCol.b) * flash));
+        const Uint8 outerAlpha = portal.enabled ? static_cast<Uint8>(110 + 55 * pulse + 80 * flash) : 45;
+
+        const SDL_Color outerCol{ baseCol.r, baseCol.g, baseCol.b, outerAlpha };
+        const SDL_Color coreCol{ coreR, coreG, coreB, static_cast<Uint8>(portal.enabled ? 245 : 95) };
+
+        drawThickScreenLine(sdlRenderer, worldToScreen(p0 - n * 0.07f), worldToScreen(p1 - n * 0.07f), 5, outerCol);
+        drawThickScreenLine(sdlRenderer, worldToScreen(p0 + n * 0.07f), worldToScreen(p1 + n * 0.07f), 5, outerCol);
+        drawThickScreenLine(sdlRenderer, worldToScreen(p0), worldToScreen(p1), 3, coreCol);
+
+        drawFilledCircle(p0, 0.09f, coreCol);
+        drawFilledCircle(p1, 0.09f, coreCol);
+
+        // Exit-normal chevron arrow
+        const Vector2 tip = center + n * 0.45f;
+        drawLineWorld(center, tip, coreCol);
+        drawLineWorld(tip, tip - n * 0.16f + t * 0.12f, coreCol);
+        drawLineWorld(tip, tip - n * 0.16f - t * 0.12f, coreCol);
+    };
+
+    drawGate(portal.centerA, portal.normalA, portal.halfLengthA, SDL_Color{ 52, 198, 255, 255 });
+    drawGate(portal.centerB, portal.normalB, portal.halfLengthB, SDL_Color{ 255, 148, 48, 255 });
+}
+
+void Renderer::drawTimeZone(
+    const PhysicsWorld::TimeZone& zone,
+    float animTimeSeconds
+) const
+{
+    if (sdlRenderer == nullptr)
+    {
+        return;
+    }
+
+    const float minX = std::min(zone.bounds.min.x, zone.bounds.max.x);
+    const float maxX = std::max(zone.bounds.min.x, zone.bounds.max.x);
+    const float minY = std::min(zone.bounds.min.y, zone.bounds.max.y);
+    const float maxY = std::max(zone.bounds.min.y, zone.bounds.max.y);
+
+    const Vector2 sMin = worldToScreen(Vector2(minX, minY));
+    const Vector2 sMax = worldToScreen(Vector2(maxX, maxY));
+    const int rx = static_cast<int>(std::min(sMin.x, sMax.x));
+    const int ry = static_cast<int>(std::min(sMin.y, sMax.y));
+    const int rw = std::max(1, static_cast<int>(std::fabs(sMax.x - sMin.x)));
+    const int rh = std::max(1, static_cast<int>(std::fabs(sMax.y - sMin.y)));
+    const SDL_Rect rect{ rx, ry, rw, rh };
+
+    const bool slowMo = zone.timeScale < 1.0f;
+    const SDL_Color fillCol = slowMo
+        ? SDL_Color{ 36, 185, 198, static_cast<Uint8>(zone.enabled ? 36 : 12) }
+        : SDL_Color{ 238, 172, 42, static_cast<Uint8>(zone.enabled ? 36 : 12) };
+    const SDL_Color borderCol = slowMo
+        ? SDL_Color{ 78, 224, 232, static_cast<Uint8>(zone.enabled ? 210 : 85) }
+        : SDL_Color{ 255, 202, 78, static_cast<Uint8>(zone.enabled ? 210 : 85) };
+
+    SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(sdlRenderer, fillCol.r, fillCol.g, fillCol.b, fillCol.a);
+    SDL_RenderFillRect(sdlRenderer, &rect);
+    SDL_SetRenderDrawColor(sdlRenderer, borderCol.r, borderCol.g, borderCol.b, borderCol.a);
+    SDL_RenderDrawRect(sdlRenderer, &rect);
+
+    // Animated chronometer dial in center spinning at local timeScale!
+    const Vector2 center(0.5f * (minX + maxX), 0.5f * (minY + maxY));
+    const float dialR = std::clamp(std::min(maxX - minX, maxY - minY) * 0.24f, 0.35f, 1.25f);
+    const Vector2 sc = worldToScreen(center);
+    const int sr = std::max(8, static_cast<int>(dialR * pixelsPerUnit));
+    const int cx = static_cast<int>(sc.x);
+    const int cy = static_cast<int>(sc.y);
+
+    SDL_SetRenderDrawColor(sdlRenderer, borderCol.r, borderCol.g, borderCol.b, static_cast<Uint8>(zone.enabled ? 145 : 60));
+    for (int seg = 0; seg < 24; ++seg)
+    {
+        const float a0 = kTwoPi * (static_cast<float>(seg) / 24.0f);
+        const float a1 = kTwoPi * (static_cast<float>(seg + 1) / 24.0f);
+        SDL_RenderDrawLine(
+            sdlRenderer,
+            cx + static_cast<int>(std::cos(a0) * sr),
+            cy + static_cast<int>(std::sin(a0) * sr),
+            cx + static_cast<int>(std::cos(a1) * sr),
+            cy + static_cast<int>(std::sin(a1) * sr)
+        );
+    }
+
+    const float handAngle = animTimeSeconds * zone.timeScale * 2.4f - 1.5707963f;
+    const Vector2 handTip = center + Vector2(std::cos(handAngle), std::sin(handAngle)) * (dialR * 0.85f);
+    drawLineWorld(center, handTip, borderCol);
+    drawFilledCircle(center, 0.06f, borderCol);
+}
+
 void Renderer::drawThruster(
     const PhysicsWorld::BodyThruster& thruster,
     float animTimeSeconds

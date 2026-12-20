@@ -132,6 +132,14 @@ public:
     ) const;
     void drawChargeBadge(const RigidBody& body) const;
     void drawCoulombLinks(const PhysicsWorld& world) const;
+    void drawPortalPair(
+        const PhysicsWorld::PortalPair& portal,
+        float animTimeSeconds = 0.0f
+    ) const;
+    void drawTimeZone(
+        const PhysicsWorld::TimeZone& zone,
+        float animTimeSeconds = 0.0f
+    ) const;
     void drawThruster(
         const PhysicsWorld::BodyThruster& thruster,
         float animTimeSeconds = 0.0f

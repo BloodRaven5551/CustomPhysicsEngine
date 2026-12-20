@@ -47,6 +47,10 @@ void SerializedSceneData::clearAndReserve(
     fluidVolumes.reserve(minFluids);
     magneticFields.clear();
     magneticFields.reserve(minFluids);
+    portalPairs.clear();
+    portalPairs.reserve(minFluids);
+    timeZones.clear();
+    timeZones.reserve(minFluids);
     thrusters.clear();
     thrusters.reserve(minThrusters);
     kinematicDrivers.clear();
@@ -982,6 +986,45 @@ std::string SceneSerializer::serializeToJson(
     }
     oss << "  ],\n";
 
+    // Linked portal pairs
+    oss << "  \"portalPairs\": [\n";
+    const auto& portals = world.getPortalPairs();
+    for (std::size_t i = 0; i < portals.size(); ++i)
+    {
+        const PhysicsWorld::PortalPair* pp = portals[i];
+        oss << "    {\"centerA\": ";
+        writeVec2(oss, pp->centerA);
+        oss << ", \"normalA\": ";
+        writeVec2(oss, pp->normalA);
+        oss << ", \"halfLengthA\": " << fmtNum(pp->halfLengthA)
+            << ", \"centerB\": ";
+        writeVec2(oss, pp->centerB);
+        oss << ", \"normalB\": ";
+        writeVec2(oss, pp->normalB);
+        oss << ", \"halfLengthB\": " << fmtNum(pp->halfLengthB)
+            << ", \"enabled\": " << (pp->enabled ? "true" : "false")
+            << ", \"bidirectional\": " << (pp->bidirectional ? "true" : "false")
+            << ", \"exitSpeedBoost\": " << fmtNum(pp->exitSpeedBoost)
+            << "}" << ((i + 1 < portals.size()) ? "," : "") << "\n";
+    }
+    oss << "  ],\n";
+
+    // Time-dilation zones
+    oss << "  \"timeZones\": [\n";
+    const auto& tZones = world.getTimeZones();
+    for (std::size_t i = 0; i < tZones.size(); ++i)
+    {
+        const PhysicsWorld::TimeZone* tz = tZones[i];
+        oss << "    {\"min\": ";
+        writeVec2(oss, tz->bounds.min);
+        oss << ", \"max\": ";
+        writeVec2(oss, tz->bounds.max);
+        oss << ", \"timeScale\": " << fmtNum(tz->timeScale)
+            << ", \"enabled\": " << (tz->enabled ? "true" : "false")
+            << "}" << ((i + 1 < tZones.size()) ? "," : "") << "\n";
+    }
+    oss << "  ],\n";
+
     // Thrusters
     oss << "  \"thrusters\": [\n";
     const auto& thrusters = world.getThrusters();
@@ -1635,6 +1678,44 @@ bool SceneSerializer::deserializeFromJson(
                 mv.asBool("enabled", true)
             });
             outWorld.addMagneticField(&outData.magneticFields.back());
+        }
+    }
+
+    // 6c. Portal pairs
+    if (const JsonValue* portalArr = root.find("portalPairs");
+        portalArr != nullptr && portalArr->type == JsonValue::Type::Array)
+    {
+        outData.portalPairs.reserve(std::max<std::size_t>(32, portalArr->arrVal.size() + 8));
+        for (const JsonValue& pv : portalArr->arrVal)
+        {
+            PhysicsWorld::PortalPair pp;
+            pp.centerA = readVec2(pv, "centerA");
+            pp.normalA = readVec2(pv, "normalA", Vector2(1.0f, 0.0f));
+            pp.halfLengthA = std::max(0.25f, pv.asFloat("halfLengthA", 0.85f));
+            pp.centerB = readVec2(pv, "centerB");
+            pp.normalB = readVec2(pv, "normalB", Vector2(-1.0f, 0.0f));
+            pp.halfLengthB = std::max(0.25f, pv.asFloat("halfLengthB", 0.85f));
+            pp.enabled = pv.asBool("enabled", true);
+            pp.bidirectional = pv.asBool("bidirectional", true);
+            pp.exitSpeedBoost = pv.asFloat("exitSpeedBoost", 1.0f);
+            outData.portalPairs.push_back(pp);
+            outWorld.addPortalPair(&outData.portalPairs.back());
+        }
+    }
+
+    // 6d. Time-dilation zones
+    if (const JsonValue* tzArr = root.find("timeZones");
+        tzArr != nullptr && tzArr->type == JsonValue::Type::Array)
+    {
+        outData.timeZones.reserve(std::max<std::size_t>(32, tzArr->arrVal.size() + 8));
+        for (const JsonValue& tv : tzArr->arrVal)
+        {
+            outData.timeZones.push_back(PhysicsWorld::TimeZone{
+                WorldAABB{ readVec2(tv, "min"), readVec2(tv, "max") },
+                std::clamp(tv.asFloat("timeScale", 0.25f), 0.05f, 4.0f),
+                tv.asBool("enabled", true)
+            });
+            outWorld.addTimeZone(&outData.timeZones.back());
         }
     }
 

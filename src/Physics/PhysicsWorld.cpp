@@ -944,6 +944,13 @@ void PhysicsWorld::removeBody(RigidBody* body)
             return cd.bodyA == body || cd.bodyB == body;
         }
     );
+    std::erase_if(
+        portalCooldowns,
+        [body](const PortalCooldown& cd)
+        {
+            return cd.body == body;
+        }
+    );
 
     std::erase_if(
         gearJoints,
@@ -1307,6 +1314,210 @@ void PhysicsWorld::setCoulombConstant(float k)
 float PhysicsWorld::getCoulombConstant() const
 {
     return coulombConstant;
+}
+
+void PhysicsWorld::addPortalPair(PortalPair* portal)
+{
+    if (portal != nullptr &&
+        std::find(portalPairs.begin(), portalPairs.end(), portal) == portalPairs.end())
+    {
+        portalPairs.push_back(portal);
+    }
+}
+
+void PhysicsWorld::removePortalPair(PortalPair* portal)
+{
+    if (portal != nullptr)
+    {
+        std::erase_if(
+            portalCooldowns,
+            [portal](const PortalCooldown& cd) { return cd.portal == portal; }
+        );
+        std::erase(portalPairs, portal);
+    }
+}
+
+void PhysicsWorld::clearPortalPairs()
+{
+    portalPairs.clear();
+    portalCooldowns.clear();
+}
+
+const std::vector<PhysicsWorld::PortalPair*>& PhysicsWorld::getPortalPairs() const
+{
+    return portalPairs;
+}
+
+void PhysicsWorld::addTimeZone(TimeZone* zone)
+{
+    if (zone != nullptr &&
+        std::find(timeZones.begin(), timeZones.end(), zone) == timeZones.end())
+    {
+        timeZones.push_back(zone);
+    }
+}
+
+void PhysicsWorld::removeTimeZone(TimeZone* zone)
+{
+    if (zone != nullptr)
+    {
+        std::erase(timeZones, zone);
+    }
+}
+
+void PhysicsWorld::clearTimeZones()
+{
+    timeZones.clear();
+}
+
+const std::vector<PhysicsWorld::TimeZone*>& PhysicsWorld::getTimeZones() const
+{
+    return timeZones;
+}
+
+float PhysicsWorld::getBodyTimeScale(const RigidBody* body) const
+{
+    if (body == nullptr || timeZones.empty())
+    {
+        return 1.0f;
+    }
+
+    const Vector2 pos = body->getPosition();
+    float scale = 1.0f;
+    bool hitAny = false;
+    for (const TimeZone* zone : timeZones)
+    {
+        if (zone == nullptr || !zone->enabled) continue;
+        const float minX = std::min(zone->bounds.min.x, zone->bounds.max.x);
+        const float maxX = std::max(zone->bounds.min.x, zone->bounds.max.x);
+        const float minY = std::min(zone->bounds.min.y, zone->bounds.max.y);
+        const float maxY = std::max(zone->bounds.min.y, zone->bounds.max.y);
+        if (pos.x >= minX && pos.x <= maxX && pos.y >= minY && pos.y <= maxY)
+        {
+            scale *= std::clamp(zone->timeScale, 0.05f, 4.0f);
+            hitAny = true;
+        }
+    }
+    return hitAny ? std::clamp(scale, 0.05f, 4.0f) : 1.0f;
+}
+
+void PhysicsWorld::updatePortals(float deltaTime)
+{
+    if (deltaTime > 0.0f)
+    {
+        for (PortalCooldown& cd : portalCooldowns)
+        {
+            cd.timer -= deltaTime;
+        }
+        std::erase_if(
+            portalCooldowns,
+            [](const PortalCooldown& cd) { return cd.timer <= 0.0f; }
+        );
+        for (PortalPair* portal : portalPairs)
+        {
+            if (portal != nullptr && portal->flashTimer > 0.0f)
+            {
+                portal->flashTimer = std::max(0.0f, portal->flashTimer - deltaTime);
+            }
+        }
+    }
+
+    if (portalPairs.empty())
+    {
+        return;
+    }
+
+    auto onCooldown = [&](const RigidBody* body, const PortalPair* portal) -> bool
+    {
+        for (const PortalCooldown& cd : portalCooldowns)
+        {
+            if (cd.body == body && cd.portal == portal)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+
+    auto tryTeleport = [&](
+        RigidBody* body,
+        PortalPair* portal,
+        const Vector2& inCenter,
+        const Vector2& inNormalRaw,
+        float inHalfLen,
+        const Vector2& outCenter,
+        const Vector2& outNormalRaw,
+        float outHalfLen
+    ) -> bool
+    {
+        const Vector2 nIn = (inNormalRaw.squaredMagnitude() > 1e-6f) ? inNormalRaw.normalized() : Vector2(1.0f, 0.0f);
+        const Vector2 nOut = (outNormalRaw.squaredMagnitude() > 1e-6f) ? outNormalRaw.normalized() : Vector2(-1.0f, 0.0f);
+        const Vector2 tIn(-nIn.y, nIn.x);
+        const Vector2 tOut(-nOut.y, nOut.x);
+
+        const Vector2 vel = body->getVelocity();
+        const float vNorm = vel.dot(nIn);
+        if (vNorm >= -0.05f)
+        {
+            return false; // moving away from or parallel to portal face
+        }
+
+        const float r = std::max(0.15f, body->getMinimumExtent());
+        const Vector2 rel = body->getPosition() - inCenter;
+        const float dNorm = rel.dot(nIn);
+        const float slab = std::max(0.28f, r * 0.78f);
+        if (std::fabs(dNorm) > slab)
+        {
+            return false;
+        }
+        const float u = rel.dot(tIn);
+        if (std::fabs(u) > inHalfLen + r * 0.35f)
+        {
+            return false;
+        }
+
+        const float clampedU = std::clamp(u, -outHalfLen * 0.85f, outHalfLen * 0.85f);
+        const float boost = std::clamp(portal->exitSpeedBoost, 0.1f, 5.0f);
+        const float vTang = vel.dot(tIn);
+        const Vector2 exitPos = outCenter + tOut * (-clampedU) + nOut * (r + 0.16f);
+        const Vector2 exitVel = (nOut * (-vNorm) + tOut * (-vTang)) * boost;
+        const float rotDelta = std::atan2(nOut.y, nOut.x) - std::atan2(-nIn.y, -nIn.x);
+
+        body->setPosition(exitPos);
+        body->setVelocity(exitVel);
+        body->setRotation(body->getRotation() + rotDelta);
+        body->setAwake(true);
+
+        portal->flashTimer = 0.35f;
+        portalCooldowns.push_back(PortalCooldown{ body, portal, 0.22f });
+        return true;
+    };
+
+    for (PortalPair* portal : portalPairs)
+    {
+        if (portal == nullptr || !portal->enabled) continue;
+        for (RigidBody* body : bodies)
+        {
+            if (body == nullptr || !body->isDynamic() || body->isSensor()) continue;
+            if (onCooldown(body, portal)) continue;
+
+            if (tryTeleport(
+                    body, portal,
+                    portal->centerA, portal->normalA, portal->halfLengthA,
+                    portal->centerB, portal->normalB, portal->halfLengthB))
+            {
+                continue;
+            }
+            if (portal->bidirectional)
+            {
+                tryTeleport(
+                    body, portal,
+                    portal->centerB, portal->normalB, portal->halfLengthB,
+                    portal->centerA, portal->normalA, portal->halfLengthA
+                );
+            }
+        }
+    }
 }
 
 void PhysicsWorld::applyElectromagnetism()
@@ -4618,7 +4829,7 @@ void PhysicsWorld::update(float deltaTime)
             );
         }
 
-        body->integrateVelocities(deltaTime);
+        body->integrateVelocities(deltaTime * getBodyTimeScale(body));
     }
 
     // Build collision exclusion lookup for joints with collideConnected == false.
@@ -5891,7 +6102,7 @@ void PhysicsWorld::update(float deltaTime)
         const float remainingDt = (1.0f - bodyTime[i]) * deltaTime;
         if (remainingDt > 0.0f)
         {
-            body->integratePositions(remainingDt);
+            body->integratePositions(remainingDt * getBodyTimeScale(body));
         }
     }
 
@@ -7097,6 +7308,7 @@ void PhysicsWorld::update(float deltaTime)
     cleanupBrokenStickyWelds(deltaTime);
     processStickyContacts();
     sphFluid.step(deltaTime, gravity, bodies, planes);
+    updatePortals(deltaTime);
 
     // Keep BVH synchronized with final post-step positions for external spatial queries.
     syncSpatialProxies(0.0f);

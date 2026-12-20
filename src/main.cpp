@@ -1547,6 +1547,8 @@ int main()
         auto& softBodies = studioScene.softBodies;
         auto& fluidVolumes = studioScene.fluidVolumes;
         auto& magneticFields = studioScene.magneticFields;
+        auto& portalPairs = studioScene.portalPairs;
+        auto& timeZones = studioScene.timeZones;
         auto& thrusters = studioScene.thrusters;
         auto& kinematicDrivers = studioScene.kinematicDrivers;
         auto& gravityWells = studioScene.gravityWells;
@@ -4683,10 +4685,26 @@ int main()
                     renderer.drawMagneticField(*mf, totalAnimSeconds, false);
                 }
             }
+            for (const PhysicsWorld::TimeZone* tz : world.getTimeZones())
+            {
+                if (tz != nullptr)
+                {
+                    renderer.drawTimeZone(*tz, totalAnimSeconds);
+                }
+            }
+            for (const PhysicsWorld::PortalPair* pp : world.getPortalPairs())
+            {
+                if (pp != nullptr)
+                {
+                    renderer.drawPortalPair(*pp, totalAnimSeconds);
+                }
+            }
             renderer.drawCoulombLinks(world);
             renderer.drawSPHFluid(world.getSPHFluid(), totalAnimSeconds);
             viewState.sphParticleCount = world.getSPHFluid().size();
             viewState.magneticFieldCount = world.getMagneticFields().size();
+            viewState.portalPairCount = world.getPortalPairs().size();
+            viewState.timeZoneCount = world.getTimeZones().size();
             viewState.coulombConstant = world.getCoulombConstant();
             if (viewState.activeTool == WorkbenchTool::SketchTerrain && !terrainSketchPoints.empty())
             {
@@ -6059,6 +6077,64 @@ int main()
                 world.clearMagneticFields();
                 magneticFields.clear();
                 setToast("Cleared magnetic fields");
+            }
+            if (actions.spawnPortalPair)
+            {
+                if (portalPairs.size() < portalPairs.capacity())
+                {
+                    recordUndoSnapshot();
+                    const int cx = canvasRect.x + canvasRect.w / 2;
+                    const int cy = canvasRect.y + canvasRect.h / 2;
+                    const Vector2 cw = renderer.screenToWorld(cx, cy);
+                    PhysicsWorld::PortalPair pp;
+                    pp.centerA = cw + Vector2(-3.2f, 2.0f);
+                    pp.normalA = Vector2(0.0f, -1.0f); // floor portal facing up
+                    pp.halfLengthA = 1.15f;
+                    pp.centerB = cw + Vector2(3.2f, -2.0f);
+                    pp.normalB = Vector2(-0.7071f, 0.7071f); // angled exit launcher
+                    pp.halfLengthB = 1.15f;
+                    pp.enabled = true;
+                    pp.bidirectional = true;
+                    pp.exitSpeedBoost = 1.0f;
+                    portalPairs.push_back(pp);
+                    world.addPortalPair(&portalPairs.back());
+                    setToast("Added linked Portal Pair (Cyan <-> Orange)");
+                }
+            }
+            if (actions.clearPortalPairs)
+            {
+                recordUndoSnapshot();
+                world.clearPortalPairs();
+                portalPairs.clear();
+                setToast("Cleared portal pairs");
+            }
+            if (actions.spawnSlowMoZone || actions.spawnFastFwdZone)
+            {
+                if (timeZones.size() < timeZones.capacity())
+                {
+                    recordUndoSnapshot();
+                    const int cx = canvasRect.x + canvasRect.w / 2;
+                    const int cy = canvasRect.y + canvasRect.h / 2;
+                    const Vector2 cw = renderer.screenToWorld(cx, cy);
+                    const float ts = actions.spawnSlowMoZone
+                        ? std::clamp(viewState.newTimeZoneScale, 0.1f, 0.9f)
+                        : std::clamp(viewState.newTimeZoneScale < 1.1f ? 2.25f : viewState.newTimeZoneScale, 1.1f, 3.0f);
+                    timeZones.push_back(PhysicsWorld::TimeZone{
+                        WorldAABB{ cw + Vector2(-3.0f, -2.2f), cw + Vector2(3.0f, 2.2f) },
+                        ts,
+                        true
+                    });
+                    world.addTimeZone(&timeZones.back());
+                    world.wakeAllBodies();
+                    setToast(actions.spawnSlowMoZone ? "Added Slow-Mo Time Zone" : "Added Fast-Forward Time Zone");
+                }
+            }
+            if (actions.clearTimeZones)
+            {
+                recordUndoSnapshot();
+                world.clearTimeZones();
+                timeZones.clear();
+                setToast("Cleared time-dilation zones");
             }
             if (actions.commitTerrainSketch)
             {

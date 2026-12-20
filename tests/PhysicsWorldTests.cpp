@@ -3885,6 +3885,91 @@ int main()
         assert(std::fabs(totalCharge - 6.0f) < 1e-3f);
     }
 
+    // Test 76: Linked Portal Pairs & Localized Time-Dilation Zones
+    {
+        // 1) Portal A (facing -X) -> Portal B (facing -Y upward): momentum conserved & orientation rotated
+        PhysicsWorld portalWorld;
+        portalWorld.setGravity(Vector2(0.0f, 0.0f));
+        PhysicsWorld::PortalPair pp;
+        pp.centerA = Vector2(2.0f, 0.0f);
+        pp.normalA = Vector2(-1.0f, 0.0f);
+        pp.halfLengthA = 1.2f;
+        pp.centerB = Vector2(8.0f, 4.0f);
+        pp.normalB = Vector2(0.0f, -1.0f);
+        pp.halfLengthB = 1.2f;
+        pp.enabled = true;
+        pp.bidirectional = true;
+        pp.exitSpeedBoost = 1.0f;
+        portalWorld.addPortalPair(&pp);
+
+        RigidBody runner(1.0f, Vector2(0.0f, 0.0f), 0.35f, 0.2f);
+        runner.setLinearDamping(0.0f);
+        runner.setVelocity(Vector2(10.0f, 0.0f));
+        portalWorld.addBody(&runner);
+
+        for (int i = 0; i < 20; ++i)
+        {
+            portalWorld.update(1.0f / 60.0f);
+        }
+        // Should have teleported out of Portal B moving straight upward (-Y) near x=8, speed=10
+        assert(runner.getPosition().x > 7.5f && runner.getPosition().x < 8.5f);
+        assert(runner.getPosition().y < 4.0f);
+        assert(runner.getVelocity().y < -9.5f);
+        assert(std::fabs(runner.getVelocity().magnitude() - 10.0f) < 0.05f);
+        assert(std::fabs(runner.getRotation() - (-1.5707963f)) < 0.05f);
+
+        // 2) Exit speed boost (1.5x)
+        pp.exitSpeedBoost = 1.5f;
+        RigidBody booster(1.0f, Vector2(1.0f, 0.0f), 0.35f, 0.2f);
+        booster.setLinearDamping(0.0f);
+        booster.setVelocity(Vector2(8.0f, 0.0f));
+        portalWorld.addBody(&booster);
+        for (int i = 0; i < 12; ++i)
+        {
+            portalWorld.update(1.0f / 60.0f);
+        }
+        assert(std::fabs(booster.getVelocity().magnitude() - 12.0f) < 0.05f);
+
+        // 3) Localized Time-Dilation Zones (0.25x slow-mo, 1.0x normal, 2.5x fast-forward)
+        PhysicsWorld tzWorld;
+        tzWorld.setGravity(Vector2(0.0f, 0.0f));
+        PhysicsWorld::TimeZone slowZone{ WorldAABB{ Vector2(-2.0f, -2.0f), Vector2(10.0f, 2.0f) }, 0.25f, true };
+        PhysicsWorld::TimeZone fastZone{ WorldAABB{ Vector2(-2.0f, 8.0f), Vector2(10.0f, 12.0f) }, 2.5f, true };
+        tzWorld.addTimeZone(&slowZone);
+        tzWorld.addTimeZone(&fastZone);
+
+        RigidBody bSlow(1.0f, Vector2(0.0f, 0.0f), 0.25f, 0.1f);
+        RigidBody bNorm(1.0f, Vector2(0.0f, 5.0f), 0.25f, 0.1f);
+        RigidBody bFast(1.0f, Vector2(0.0f, 10.0f), 0.25f, 0.1f);
+        bSlow.setLinearDamping(0.0f); bSlow.setVelocity(Vector2(2.0f, 0.0f));
+        bNorm.setLinearDamping(0.0f); bNorm.setVelocity(Vector2(2.0f, 0.0f));
+        bFast.setLinearDamping(0.0f); bFast.setVelocity(Vector2(2.0f, 0.0f));
+        tzWorld.addBody(&bSlow);
+        tzWorld.addBody(&bNorm);
+        tzWorld.addBody(&bFast);
+
+        for (int i = 0; i < 60; ++i)
+        {
+            tzWorld.update(1.0f / 60.0f);
+        }
+        assert(std::fabs(bSlow.getPosition().x - 0.5f) < 0.05f);
+        assert(std::fabs(bNorm.getPosition().x - 2.0f) < 0.05f);
+        assert(std::fabs(bFast.getPosition().x - 5.0f) < 0.05f);
+
+        // 4) JSON round-trip persistence for portalPairs and timeZones
+        tzWorld.addPortalPair(&pp);
+        const std::string tzJson = SceneSerializer::serializeToJson(tzWorld);
+        PhysicsWorld restoredTz;
+        SerializedSceneData restoredTzData;
+        restoredTzData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(tzJson, restoredTz, restoredTzData));
+        assert(restoredTz.getPortalPairs().size() == 1);
+        assert(std::fabs(restoredTz.getPortalPairs()[0]->exitSpeedBoost - 1.5f) < 1e-3f);
+        assert(restoredTz.getTimeZones().size() == 2);
+        assert(std::fabs(restoredTz.getTimeZones()[0]->timeScale - 0.25f) < 1e-3f);
+        assert(std::fabs(restoredTz.getTimeZones()[1]->timeScale - 2.5f) < 1e-3f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

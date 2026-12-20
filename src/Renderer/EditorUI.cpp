@@ -1529,6 +1529,43 @@ int EditorUI::renderWorldTab(
         actions.clearMagneticFields = true;
     }
     sy += 28;
+
+    // 4d. Portals & Time-Dilation Zones
+    drawSectionLabel(
+        sdl,
+        sx,
+        sy,
+        sw,
+        ("PORTALS (" + std::to_string(state.portalPairCount) + ") & TIME (" + std::to_string(state.timeZoneCount) + ")").c_str(),
+        "Portals & Time Dilation",
+        "Linked portal pairs transform position and momentum across exit frames. Time zones slow or accelerate local physics."
+    );
+    sy += 22;
+    const int portalHalfW = (sw - 6) / 2;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 22 }, "+ Portal Pair", false, SDL_Color{ 52, 168, 232, 255 }, true))
+    {
+        actions.spawnPortalPair = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + portalHalfW + 6, sy, portalHalfW, 22 }, "Clear Portals", false, SDL_Color{ 210, 75, 75, 255 }, true))
+    {
+        actions.clearPortalPairs = true;
+    }
+    sy += 26;
+    drawSlider(sdl, 327, sx, sy, sw, "Time Zone Scale", state.newTimeZoneScale, 0.1f, 3.0f, "x", 2, true);
+    sy += 25;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, thirdW, 22 }, "+ Slow-Mo", false, SDL_Color{ 36, 185, 198, 255 }, true))
+    {
+        actions.spawnSlowMoZone = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + thirdW + 4, sy, thirdW, 22 }, "+ Fast", false, SDL_Color{ 238, 172, 42, 255 }, true))
+    {
+        actions.spawnFastFwdZone = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + (thirdW + 4) * 2, sy, thirdW, 22 }, "Clear TZ", false, SDL_Color{ 210, 75, 75, 255 }, true))
+    {
+        actions.clearTimeZones = true;
+    }
+    sy += 28;
     drawSlider(sdl, 320, sx, sy, sw, "Camera Zoom", state.cameraZoom, 0.25f, 4.0f, "x", 2, true);
     sy += 26;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Reset Camera View (Home)", false, blue, true))

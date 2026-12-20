@@ -164,6 +164,36 @@ public:
     };
 
     /**
+     * @brief Linked portal segment pair transforming position, velocity, and orientation
+     *        cleanly between portal A and portal B exit frames.
+     */
+    struct PortalPair
+    {
+        Vector2 centerA;
+        Vector2 normalA = Vector2(1.0f, 0.0f);
+        float halfLengthA = 0.85f;
+
+        Vector2 centerB;
+        Vector2 normalB = Vector2(-1.0f, 0.0f);
+        float halfLengthB = 0.85f;
+
+        bool enabled = true;
+        bool bidirectional = true;
+        float exitSpeedBoost = 1.0f;
+        float flashTimer = 0.0f;
+    };
+
+    /**
+     * @brief Localized slow-motion (<1.0) or fast-forward (>1.0) time-dilation zone.
+     */
+    struct TimeZone
+    {
+        WorldAABB bounds;
+        float timeScale = 0.25f;
+        bool enabled = true;
+    };
+
+    /**
      * @brief Directional rocket / RCS thruster attached in a body's local coordinate frame.
      */
     struct BodyThruster
@@ -340,6 +370,15 @@ private:
     PreSolveCallback preSolveCallback;
     std::vector<FluidVolume*> fluidVolumes;
     std::vector<MagneticField*> magneticFields;
+    std::vector<PortalPair*> portalPairs;
+    std::vector<TimeZone*> timeZones;
+    struct PortalCooldown
+    {
+        RigidBody* body = nullptr;
+        const PortalPair* portal = nullptr;
+        float timer = 0.0f;
+    };
+    std::vector<PortalCooldown> portalCooldowns;
     float coulombConstant = 25.0f;
     std::vector<BodyThruster*> thrusters;
     std::vector<GravityWell*> gravityWells;
@@ -365,6 +404,8 @@ private:
     void applyKinematicDrivers(float deltaTime);
     void applyFluidsAndThrusters(float deltaTime);
     void applyElectromagnetism();
+    void updatePortals(float deltaTime);
+    float getBodyTimeScale(const RigidBody* body) const;
     void updateCutJointRemnants(float deltaTime);
     void cleanupBrokenStickyWelds(float deltaTime, float cooldownSeconds = 0.45f);
     void processStickyContacts();
@@ -403,6 +444,14 @@ public:
     const std::vector<MagneticField*>& getMagneticFields() const;
     void setCoulombConstant(float k);
     float getCoulombConstant() const;
+    void addPortalPair(PortalPair* portal);
+    void removePortalPair(PortalPair* portal);
+    void clearPortalPairs();
+    const std::vector<PortalPair*>& getPortalPairs() const;
+    void addTimeZone(TimeZone* zone);
+    void removeTimeZone(TimeZone* zone);
+    void clearTimeZones();
+    const std::vector<TimeZone*>& getTimeZones() const;
     void addThruster(BodyThruster* thruster);
     void removeThruster(BodyThruster* thruster);
     void clearThrusters();
