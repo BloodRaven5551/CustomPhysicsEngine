@@ -1571,6 +1571,48 @@ int EditorUI::renderWorldTab(
         actions.spawnExplosiveBarrel = true;
     }
     sy += 27;
+
+    // 4e. No-Code Trigger Wiring & Playable Game Mode
+    drawSectionLabel(
+        sdl,
+        sx,
+        sy,
+        sw,
+        ("PLAY MODE & WIRES (" + std::to_string(state.triggerRuleCount) + ")").c_str(),
+        "No-Code Trigger Wiring",
+        "Enable Play Mode so WASD/Arrows/Space/E fire wired rules live (Space jumps or blasts selected body)."
+    );
+    sy += 22;
+    drawSwitchRow(
+        sdl,
+        sx,
+        sy,
+        sw,
+        "Play Mode (WASD / Space)",
+        state.playModeEnabled,
+        "Playable Game Mode",
+        "Routes WASD, Arrows, Space, and E directly into TriggerRule actuators instead of pausing.",
+        SDL_Color{ 62, 212, 138, 255 }
+    );
+    sy += 24;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 20 }, "Space->Jump", false, SDL_Color{ 46, 152, 232, 255 }, true))
+    {
+        actions.wireSpaceJumpSelected = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + portalHalfW + 6, sy, portalHalfW, 20 }, "Space->Blast", false, SDL_Color{ 225, 82, 62, 255 }, true))
+    {
+        actions.wireSpaceBlastSelected = true;
+    }
+    sy += 24;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 20 }, "2s->Stage 2", false, SDL_Color{ 218, 152, 42, 255 }, true))
+    {
+        actions.wireTimerStage2 = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + portalHalfW + 6, sy, portalHalfW, 20 }, "Clear Wires", false, SDL_Color{ 210, 75, 75, 255 }, true))
+    {
+        actions.clearTriggerRules = true;
+    }
+    sy += 26;
     drawSlider(sdl, 320, sx, sy, sw, "Camera Zoom", state.cameraZoom, 0.25f, 4.0f, "x", 2, true);
     sy += 26;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Reset Camera View (Home)", false, blue, true))

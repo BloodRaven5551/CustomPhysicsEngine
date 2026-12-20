@@ -1,6 +1,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -203,6 +204,44 @@ public:
         float peakImpulse = 28.0f;
     };
 
+    enum class TriggerEventType : int
+    {
+        SensorEnter = 0,
+        ImpactThreshold = 1,
+        TimerInterval = 2,
+        KeyPressed = 3
+    };
+
+    enum class TriggerActionType : int
+    {
+        FireThruster = 0,
+        TriggerDecoupler = 1,
+        SetMotorSpeed = 2,
+        TogglePortal = 3,
+        SpawnImpulse = 4,
+        DetonateBlast = 5
+    };
+
+    /**
+     * @brief No-code event-to-action rule linking sensors, impacts, timers, and
+     *        Play-Mode keys (WASD/Arrows/Space/E) to physics actuators.
+     */
+    struct TriggerRule
+    {
+        TriggerEventType eventType = TriggerEventType::SensorEnter;
+        TriggerActionType actionType = TriggerActionType::DetonateBlast;
+        RigidBody* sourceBody = nullptr;
+        RigidBody* targetBody = nullptr;
+        float threshold = 2.0f;
+        float actionValue = 16.0f;
+        int keyCode = 4; // 0=W,1=A,2=S,3=D,4=Space,5=Up,6=Down,7=Left,8=Right,9=E
+        bool oneShot = false;
+        bool fired = false;
+        bool enabled = true;
+        float timerAccum = 0.0f;
+        float flashTimer = 0.0f;
+    };
+
     /**
      * @brief Directional rocket / RCS thruster attached in a body's local coordinate frame.
      */
@@ -390,6 +429,9 @@ private:
     };
     std::vector<PortalCooldown> portalCooldowns;
     std::vector<ThermalBlastEvent> thermalBlastEvents;
+    std::vector<TriggerRule*> triggerRules;
+    std::array<bool, 10> triggerKeyStates{};
+    std::array<bool, 10> prevTriggerKeyStates{};
     float coulombConstant = 25.0f;
     std::vector<BodyThruster*> thrusters;
     std::vector<GravityWell*> gravityWells;
@@ -417,6 +459,7 @@ private:
     void applyElectromagnetism();
     void updatePortals(float deltaTime);
     void updateThermodynamics(float deltaTime);
+    void evaluateTriggerRules(float deltaTime);
     float getBodyTimeScale(const RigidBody* body) const;
     void updateCutJointRemnants(float deltaTime);
     void cleanupBrokenStickyWelds(float deltaTime, float cooldownSeconds = 0.45f);
@@ -466,6 +509,12 @@ public:
     const std::vector<TimeZone*>& getTimeZones() const;
     std::vector<ThermalBlastEvent> drainThermalBlastEvents();
     void detonateBody(RigidBody* body);
+    void addTriggerRule(TriggerRule* rule);
+    void removeTriggerRule(TriggerRule* rule);
+    void clearTriggerRules();
+    const std::vector<TriggerRule*>& getTriggerRules() const;
+    void setTriggerKeyState(int keyIndex, bool pressed);
+    void clearTriggerKeys();
     void addThruster(BodyThruster* thruster);
     void removeThruster(BodyThruster* thruster);
     void clearThrusters();

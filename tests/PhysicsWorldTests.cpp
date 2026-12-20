@@ -4053,6 +4053,93 @@ int main()
         assert(std::fabs(restoredTh.getBodies()[0]->getIgnitionTemp() - 150.0f) < 1e-2f);
     }
 
+    // Test 78: No-Code Trigger Wiring & Playable Game Mode
+    {
+        // 1) SensorEnter -> DetonateBlast
+        PhysicsWorld trigWorld;
+        trigWorld.setGravity(Vector2(0.0f, 0.0f));
+        RigidBody zone(0.0f, Vector2(0.0f, 0.0f), 1.0f, 0.0f);
+        zone.setSensor(true);
+        RigidBody target(1.0f, Vector2(0.6f, 0.0f), 0.3f, 0.2f);
+        target.setVelocity(Vector2(-2.0f, 0.0f));
+        trigWorld.addBody(&zone);
+        trigWorld.addBody(&target);
+
+        PhysicsWorld::TriggerRule sensorRule;
+        sensorRule.eventType = PhysicsWorld::TriggerEventType::SensorEnter;
+        sensorRule.actionType = PhysicsWorld::TriggerActionType::DetonateBlast;
+        sensorRule.sourceBody = &zone;
+        sensorRule.targetBody = &target;
+        sensorRule.actionValue = 20.0f;
+        sensorRule.oneShot = true;
+        trigWorld.addTriggerRule(&sensorRule);
+
+        int blastCount = 0;
+        for (int i = 0; i < 15; ++i)
+        {
+            trigWorld.update(1.0f / 60.0f);
+            blastCount += static_cast<int>(trigWorld.drainThermalBlastEvents().size());
+        }
+        assert(sensorRule.fired);
+        assert(blastCount == 1);
+
+        // 2) KeyPressed (Space = 4) -> SpawnImpulse (jump upward in screen-down -Y)
+        PhysicsWorld keyWorld;
+        keyWorld.setGravity(Vector2(0.0f, 9.81f));
+        RigidBody player(1.0f, Vector2(0.0f, 0.0f), 0.35f, 0.2f);
+        keyWorld.addBody(&player);
+        PhysicsWorld::TriggerRule jumpRule;
+        jumpRule.eventType = PhysicsWorld::TriggerEventType::KeyPressed;
+        jumpRule.actionType = PhysicsWorld::TriggerActionType::SpawnImpulse;
+        jumpRule.targetBody = &player;
+        jumpRule.keyCode = 4;
+        jumpRule.actionValue = 8.0f;
+        keyWorld.addTriggerRule(&jumpRule);
+
+        keyWorld.setTriggerKeyState(4, true);
+        keyWorld.update(1.0f / 60.0f);
+        assert(player.getVelocity().y < -5.0f);
+        keyWorld.setTriggerKeyState(4, false);
+
+        // 3) TimerInterval -> SetMotorSpeed on a connected RevoluteJoint
+        PhysicsWorld motorWorld;
+        motorWorld.setGravity(Vector2(0.0f, 0.0f));
+        RigidBody pin(0.0f, Vector2(0.0f, 0.0f), 0.1f, 0.1f);
+        RigidBody arm(1.0f, Vector2(1.0f, 0.0f), OBBCollider(0.5f, 0.2f), 0.0f, 0.1f);
+        RevoluteJoint hinge(&pin, &arm, Vector2(0.0f, 0.0f), false);
+        motorWorld.addBody(&pin);
+        motorWorld.addBody(&arm);
+        motorWorld.addRevoluteJoint(&hinge);
+
+        PhysicsWorld::TriggerRule timerRule;
+        timerRule.eventType = PhysicsWorld::TriggerEventType::TimerInterval;
+        timerRule.actionType = PhysicsWorld::TriggerActionType::SetMotorSpeed;
+        timerRule.targetBody = &arm;
+        timerRule.threshold = 0.25f;
+        timerRule.actionValue = 6.0f;
+        timerRule.oneShot = true;
+        motorWorld.addTriggerRule(&timerRule);
+
+        for (int i = 0; i < 25; ++i)
+        {
+            motorWorld.update(1.0f / 60.0f);
+        }
+        assert(timerRule.fired);
+        assert(hinge.isMotorEnabled());
+        assert(std::fabs(hinge.getMotorSpeed() - 6.0f) < 1e-3f);
+
+        // 4) JSON round-trip persistence for triggerRules
+        const std::string trJson = SceneSerializer::serializeToJson(trigWorld);
+        PhysicsWorld restoredTr;
+        SerializedSceneData restoredTrData;
+        restoredTrData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(trJson, restoredTr, restoredTrData));
+        assert(restoredTr.getTriggerRules().size() == 1);
+        assert(restoredTr.getTriggerRules()[0]->eventType == PhysicsWorld::TriggerEventType::SensorEnter);
+        assert(restoredTr.getTriggerRules()[0]->actionType == PhysicsWorld::TriggerActionType::DetonateBlast);
+        assert(restoredTr.getTriggerRules()[0]->oneShot);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

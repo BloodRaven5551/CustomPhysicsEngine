@@ -951,6 +951,12 @@ void PhysicsWorld::removeBody(RigidBody* body)
             return cd.body == body;
         }
     );
+    for (TriggerRule* rule : triggerRules)
+    {
+        if (rule == nullptr) continue;
+        if (rule->sourceBody == body) rule->sourceBody = nullptr;
+        if (rule->targetBody == body) rule->targetBody = nullptr;
+    }
 
     std::erase_if(
         gearJoints,
@@ -1581,6 +1587,242 @@ void PhysicsWorld::updateThermodynamics(float deltaTime)
     {
         detonateBody(bomb);
     }
+}
+
+void PhysicsWorld::addTriggerRule(TriggerRule* rule)
+{
+    if (rule != nullptr &&
+        std::find(triggerRules.begin(), triggerRules.end(), rule) == triggerRules.end())
+    {
+        triggerRules.push_back(rule);
+    }
+}
+
+void PhysicsWorld::removeTriggerRule(TriggerRule* rule)
+{
+    if (rule != nullptr)
+    {
+        std::erase(triggerRules, rule);
+    }
+}
+
+void PhysicsWorld::clearTriggerRules()
+{
+    triggerRules.clear();
+}
+
+const std::vector<PhysicsWorld::TriggerRule*>& PhysicsWorld::getTriggerRules() const
+{
+    return triggerRules;
+}
+
+void PhysicsWorld::setTriggerKeyState(int keyIndex, bool pressed)
+{
+    if (keyIndex >= 0 && keyIndex < static_cast<int>(triggerKeyStates.size()))
+    {
+        triggerKeyStates[static_cast<std::size_t>(keyIndex)] = pressed;
+    }
+}
+
+void PhysicsWorld::clearTriggerKeys()
+{
+    triggerKeyStates.fill(false);
+    prevTriggerKeyStates.fill(false);
+}
+
+void PhysicsWorld::evaluateTriggerRules(float deltaTime)
+{
+    if (triggerRules.empty())
+    {
+        prevTriggerKeyStates = triggerKeyStates;
+        return;
+    }
+
+    auto executeAction = [&](TriggerRule& rule)
+    {
+        rule.fired = true;
+        rule.flashTimer = 0.45f;
+
+        switch (rule.actionType)
+        {
+            case TriggerActionType::FireThruster:
+            {
+                if (rule.targetBody != nullptr)
+                {
+                    for (BodyThruster* t : thrusters)
+                    {
+                        if (t != nullptr && t->body == rule.targetBody)
+                        {
+                            t->enabled = true;
+                        }
+                    }
+                    if (rule.targetBody->isDynamic()) rule.targetBody->setAwake(true);
+                }
+                else
+                {
+                    triggerRocketStage(std::clamp(static_cast<int>(std::round(rule.actionValue)), 1, 4));
+                }
+                break;
+            }
+            case TriggerActionType::TriggerDecoupler:
+            {
+                const int stageNum = std::clamp(static_cast<int>(std::round(rule.actionValue)), 1, 4);
+                triggerRocketStage(stageNum);
+                break;
+            }
+            case TriggerActionType::SetMotorSpeed:
+            {
+                for (RevoluteJoint* rj : revoluteJoints)
+                {
+                    if (rj != nullptr &&
+                        (rule.targetBody == nullptr || rj->getBodyA() == rule.targetBody || rj->getBodyB() == rule.targetBody))
+                    {
+                        rj->enableMotor(true);
+                        rj->setMotorSpeed(rule.actionValue);
+                        if (rj->getBodyA() != nullptr && rj->getBodyA()->isDynamic()) rj->getBodyA()->setAwake(true);
+                        if (rj->getBodyB() != nullptr && rj->getBodyB()->isDynamic()) rj->getBodyB()->setAwake(true);
+                    }
+                }
+                for (PrismaticJoint* pj : prismaticJoints)
+                {
+                    if (pj != nullptr &&
+                        (rule.targetBody == nullptr || pj->getBodyA() == rule.targetBody || pj->getBodyB() == rule.targetBody))
+                    {
+                        pj->enableMotor(true);
+                        pj->setMotorSpeed(rule.actionValue);
+                        if (pj->getBodyA() != nullptr && pj->getBodyA()->isDynamic()) pj->getBodyA()->setAwake(true);
+                        if (pj->getBodyB() != nullptr && pj->getBodyB()->isDynamic()) pj->getBodyB()->setAwake(true);
+                    }
+                }
+                for (WheelJoint* wj : wheelJoints)
+                {
+                    if (wj != nullptr &&
+                        (rule.targetBody == nullptr || wj->getBodyA() == rule.targetBody || wj->getBodyB() == rule.targetBody))
+                    {
+                        wj->enableMotor(true);
+                        wj->setMotorSpeed(rule.actionValue);
+                        if (wj->getBodyA() != nullptr && wj->getBodyA()->isDynamic()) wj->getBodyA()->setAwake(true);
+                        if (wj->getBodyB() != nullptr && wj->getBodyB()->isDynamic()) wj->getBodyB()->setAwake(true);
+                    }
+                }
+                break;
+            }
+            case TriggerActionType::TogglePortal:
+            {
+                const int idx = std::max(0, static_cast<int>(std::round(rule.actionValue)));
+                if (static_cast<std::size_t>(idx) < portalPairs.size() && portalPairs[idx] != nullptr)
+                {
+                    portalPairs[idx]->enabled = !portalPairs[idx]->enabled;
+                    portalPairs[idx]->flashTimer = 0.3f;
+                }
+                break;
+            }
+            case TriggerActionType::SpawnImpulse:
+            {
+                RigidBody* target = (rule.targetBody != nullptr) ? rule.targetBody : rule.sourceBody;
+                if (target != nullptr && target->isDynamic())
+                {
+                    target->setAwake(true);
+                    target->applyImpulse(Vector2(0.0f, -rule.actionValue * target->getMass()));
+                }
+                break;
+            }
+            case TriggerActionType::DetonateBlast:
+            {
+                RigidBody* target = (rule.targetBody != nullptr) ? rule.targetBody : rule.sourceBody;
+                if (target != nullptr)
+                {
+                    if (target->isExplosive())
+                    {
+                        detonateBody(target);
+                    }
+                    else
+                    {
+                        const Vector2 pos = target->getPosition();
+                        const float radius = 4.5f;
+                        const float strength = std::max(4.0f, rule.actionValue);
+                        thermalBlastEvents.push_back(ThermalBlastEvent{ pos, radius, strength });
+                        applyExplosion(pos, radius, strength, 0.25f);
+                    }
+                }
+                break;
+            }
+        }
+    };
+
+    for (TriggerRule* rule : triggerRules)
+    {
+        if (rule == nullptr) continue;
+        if (rule->flashTimer > 0.0f)
+        {
+            rule->flashTimer = std::max(0.0f, rule->flashTimer - deltaTime);
+        }
+        if (!rule->enabled || (rule->oneShot && rule->fired)) continue;
+
+        bool triggered = false;
+        switch (rule->eventType)
+        {
+            case TriggerEventType::SensorEnter:
+                for (const SensorOverlapEvent& ev : sensorBeginEvents)
+                {
+                    if (rule->sourceBody == nullptr || ev.sensor == rule->sourceBody)
+                    {
+                        triggered = true;
+                        break;
+                    }
+                }
+                break;
+            case TriggerEventType::ImpactThreshold:
+                for (const CollisionEvent& ev : activeCollisionEvents)
+                {
+                    const bool match = (rule->sourceBody == nullptr) ||
+                                       (ev.bodyA == rule->sourceBody) ||
+                                       (ev.bodyB == rule->sourceBody);
+                    if (match && std::fabs(ev.normalImpulse) >= rule->threshold)
+                    {
+                        triggered = true;
+                        break;
+                    }
+                }
+                break;
+            case TriggerEventType::TimerInterval:
+            {
+                rule->timerAccum += deltaTime;
+                const float interval = std::max(0.1f, rule->threshold);
+                if (rule->timerAccum >= interval)
+                {
+                    rule->timerAccum -= interval;
+                    triggered = true;
+                }
+                break;
+            }
+            case TriggerEventType::KeyPressed:
+            {
+                const int idx = std::clamp(rule->keyCode, 0, static_cast<int>(triggerKeyStates.size()) - 1);
+                const bool now = triggerKeyStates[static_cast<std::size_t>(idx)];
+                const bool prev = prevTriggerKeyStates[static_cast<std::size_t>(idx)];
+                if (rule->actionType == TriggerActionType::SpawnImpulse ||
+                    rule->actionType == TriggerActionType::DetonateBlast ||
+                    rule->actionType == TriggerActionType::TriggerDecoupler ||
+                    rule->actionType == TriggerActionType::TogglePortal)
+                {
+                    triggered = now && !prev; // clean rising edge
+                }
+                else
+                {
+                    triggered = now;
+                }
+                break;
+            }
+        }
+
+        if (triggered)
+        {
+            executeAction(*rule);
+        }
+    }
+
+    prevTriggerKeyStates = triggerKeyStates;
 }
 
 float PhysicsWorld::getBodyTimeScale(const RigidBody* body) const
@@ -7539,6 +7781,7 @@ void PhysicsWorld::update(float deltaTime)
     sphFluid.step(deltaTime, gravity, bodies, planes);
     updatePortals(deltaTime);
     updateThermodynamics(deltaTime);
+    evaluateTriggerRules(deltaTime);
 
     // Keep BVH synchronized with final post-step positions for external spatial queries.
     syncSpatialProxies(0.0f);

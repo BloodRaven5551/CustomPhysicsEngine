@@ -1564,6 +1564,7 @@ int main()
         auto& magneticFields = studioScene.magneticFields;
         auto& portalPairs = studioScene.portalPairs;
         auto& timeZones = studioScene.timeZones;
+        auto& triggerRules = studioScene.triggerRules;
         auto& thrusters = studioScene.thrusters;
         auto& kinematicDrivers = studioScene.kinematicDrivers;
         auto& gravityWells = studioScene.gravityWells;
@@ -2946,8 +2947,11 @@ int main()
                         break;
                     }
                     case SDLK_SPACE:
-                        viewState.paused = !viewState.paused;
-                        syncWindowTitle();
+                        if (!viewState.playModeEnabled)
+                        {
+                            viewState.paused = !viewState.paused;
+                            syncWindowTitle();
+                        }
                         break;
                     case SDLK_n:
                         if ((event.key.keysym.mod & KMOD_CTRL) != 0)
@@ -4586,6 +4590,23 @@ int main()
                         const int rcsCmd = noMods
                             ? ((kb[SDL_SCANCODE_A] ? -1 : 0) + (kb[SDL_SCANCODE_D] ? 1 : 0))
                             : 0;
+                        if (viewState.playModeEnabled)
+                        {
+                            world.setTriggerKeyState(0, kb[SDL_SCANCODE_W] != 0);
+                            world.setTriggerKeyState(1, kb[SDL_SCANCODE_A] != 0);
+                            world.setTriggerKeyState(2, kb[SDL_SCANCODE_S] != 0);
+                            world.setTriggerKeyState(3, kb[SDL_SCANCODE_D] != 0);
+                            world.setTriggerKeyState(4, kb[SDL_SCANCODE_SPACE] != 0);
+                            world.setTriggerKeyState(5, kb[SDL_SCANCODE_UP] != 0);
+                            world.setTriggerKeyState(6, kb[SDL_SCANCODE_DOWN] != 0);
+                            world.setTriggerKeyState(7, kb[SDL_SCANCODE_LEFT] != 0);
+                            world.setTriggerKeyState(8, kb[SDL_SCANCODE_RIGHT] != 0);
+                            world.setTriggerKeyState(9, kb[SDL_SCANCODE_E] != 0);
+                        }
+                        else
+                        {
+                            world.clearTriggerKeys();
+                        }
                         for (PhysicsWorld::BodyThruster* t : world.getThrusters())
                         {
                             if (t == nullptr || !t->isRCS || t->body == nullptr || removedBodies.contains(t->body))
@@ -4726,12 +4747,20 @@ int main()
                     renderer.drawPortalPair(*pp, totalAnimSeconds);
                 }
             }
+            for (const PhysicsWorld::TriggerRule* tr : world.getTriggerRules())
+            {
+                if (tr != nullptr)
+                {
+                    renderer.drawTriggerWire(*tr, totalAnimSeconds);
+                }
+            }
             renderer.drawCoulombLinks(world);
             renderer.drawSPHFluid(world.getSPHFluid(), totalAnimSeconds);
             viewState.sphParticleCount = world.getSPHFluid().size();
             viewState.magneticFieldCount = world.getMagneticFields().size();
             viewState.portalPairCount = world.getPortalPairs().size();
             viewState.timeZoneCount = world.getTimeZones().size();
+            viewState.triggerRuleCount = world.getTriggerRules().size();
             viewState.coulombConstant = world.getCoulombConstant();
             if (viewState.activeTool == WorkbenchTool::SketchTerrain && !terrainSketchPoints.empty())
             {
@@ -6206,6 +6235,50 @@ int main()
             for (const PhysicsWorld::ThermalBlastEvent& be : world.drainThermalBlastEvents())
             {
                 shockwaves.push_back(ShockwaveFX{ be.center, 0.0f, 0.42f, be.radius });
+            }
+            if (actions.wireSpaceJumpSelected && selectedBody != nullptr && triggerRules.size() < triggerRules.capacity())
+            {
+                PhysicsWorld::TriggerRule rule;
+                rule.eventType = PhysicsWorld::TriggerEventType::KeyPressed;
+                rule.actionType = PhysicsWorld::TriggerActionType::SpawnImpulse;
+                rule.targetBody = selectedBody;
+                rule.keyCode = 4; // Space
+                rule.actionValue = 8.5f;
+                triggerRules.push_back(rule);
+                world.addTriggerRule(&triggerRules.back());
+                viewState.playModeEnabled = true;
+                setToast("Wired Space -> Jump (Play Mode ON)");
+            }
+            if (actions.wireSpaceBlastSelected && selectedBody != nullptr && triggerRules.size() < triggerRules.capacity())
+            {
+                PhysicsWorld::TriggerRule rule;
+                rule.eventType = PhysicsWorld::TriggerEventType::KeyPressed;
+                rule.actionType = PhysicsWorld::TriggerActionType::DetonateBlast;
+                rule.targetBody = selectedBody;
+                rule.keyCode = 4; // Space
+                rule.actionValue = 28.0f;
+                triggerRules.push_back(rule);
+                world.addTriggerRule(&triggerRules.back());
+                viewState.playModeEnabled = true;
+                setToast("Wired Space -> Blast (Play Mode ON)");
+            }
+            if (actions.wireTimerStage2 && triggerRules.size() < triggerRules.capacity())
+            {
+                PhysicsWorld::TriggerRule rule;
+                rule.eventType = PhysicsWorld::TriggerEventType::TimerInterval;
+                rule.actionType = PhysicsWorld::TriggerActionType::TriggerDecoupler;
+                rule.threshold = 2.0f;
+                rule.actionValue = 2.0f;
+                rule.oneShot = true;
+                triggerRules.push_back(rule);
+                world.addTriggerRule(&triggerRules.back());
+                setToast("Wired 2.0s Timer -> Stage 2 Decouple");
+            }
+            if (actions.clearTriggerRules)
+            {
+                world.clearTriggerRules();
+                triggerRules.clear();
+                setToast("Cleared trigger rules");
             }
             if (actions.commitTerrainSketch)
             {

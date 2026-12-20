@@ -157,6 +157,8 @@ struct EditorViewState
     std::size_t portalPairCount = 0;
     std::size_t timeZoneCount = 0;
     float newTimeZoneScale = 0.25f;
+    std::size_t triggerRuleCount = 0;
+    bool playModeEnabled = false;
     std::vector<WorkspaceTabInfo> workspaceTabs;
     int activeWorkspaceTabIndex = 0;
     std::string currentScenePath;
@@ -297,6 +299,10 @@ struct EditorActions
     bool spawnExplosiveBarrel = false;
     bool igniteSelectedBody = false;
     bool detonateSelectedBody = false;
+    bool wireSpaceJumpSelected = false;
+    bool wireSpaceBlastSelected = false;
+    bool wireTimerStage2 = false;
+    bool clearTriggerRules = false;
 
     bool captureSnapshot = false;
     bool restoreSnapshot = false;

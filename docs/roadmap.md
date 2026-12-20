@@ -86,7 +86,7 @@
 - [x] **10. Temperature, Ignition &amp; Chain-Reaction Explosives:** Per-body thermodynamics (`temperature`, `ignitionTemp`, `coolingRate`, `flammable`, `burning`, `explosive`, `explosiveRadius`, `explosiveStrength`, `explosiveFuse`) with ambient cooling, frictional/impact, high-speed aero/re-entry, thruster-exhaust, SPH `Lava`, and blast heating, radiative fire spread, cascading barrel detonations (`detonateBody` / `ThermalBlastEvent` shockwaves), heat aura / flame / hazard diamond rendering, JSON serialization, and `Inspect` / `World` UI controls.
 
 ### Tier 4 — Playable Game Logic, Robotics &amp; VFX Studio
-- [ ] **11. No-Code Trigger Wiring &amp; Playable Game Mode:** Wire `Sensor` triggers, impact thresholds, timers, and keyboard inputs (`WASD`/Arrows/`Space`) directly to thrusters, decouplers, motors, portals, spawners, and blasts.
+- [x] **11. No-Code Trigger Wiring &amp; Playable Game Mode:** `TriggerRule` event-to-action system linking `SensorEnter`, `ImpactThreshold`, `TimerInterval`, and live Play-Mode `KeyPressed` inputs (`WASD`/Arrows/`Space`/`E`) directly to `FireThruster`, `TriggerDecoupler`, `SetMotorSpeed`, `TogglePortal`, `SpawnImpulse`, and `DetonateBlast`, with animated signal wires, JSON serialization, and `World` tab Play Mode &amp; quick-wire controls.
 - [ ] **12. Ragdoll / Articulated Robot &amp; IK Builder:** 1-click Ragdoll, Rover, Rocket Assembly, and Robotic Arm templates with motorized limits and target Inverse Kinematics.
 - [ ] **13. Multi-Layer VFX Particles, Orbit Trails &amp; Camera Tracking:** Exhaust plumes, shock diamonds, sparks, splashes, shatter dust, persistent motion/orbit ribbon trails, Camera Lock-On (`Track Selected`), and CSV/frame export.
 

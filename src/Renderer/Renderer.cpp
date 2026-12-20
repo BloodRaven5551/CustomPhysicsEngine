@@ -2054,6 +2054,44 @@ void Renderer::drawThermalOverlay(
     }
 }
 
+void Renderer::drawTriggerWire(
+    const PhysicsWorld::TriggerRule& rule,
+    float animTimeSeconds
+) const
+{
+    if (sdlRenderer == nullptr || rule.sourceBody == nullptr || rule.targetBody == nullptr)
+    {
+        return;
+    }
+    if (rule.sourceBody == rule.targetBody)
+    {
+        return;
+    }
+
+    const Vector2 a = rule.sourceBody->getPosition();
+    const Vector2 b = rule.targetBody->getPosition();
+    const float flash = std::clamp(rule.flashTimer / 0.45f, 0.0f, 1.0f);
+    const SDL_Color wireCol = rule.enabled
+        ? SDL_Color{
+            static_cast<Uint8>(92 + 163 * flash),
+            static_cast<Uint8>(218 + 37 * flash),
+            static_cast<Uint8>(148 - 70 * flash),
+            static_cast<Uint8>(110 + 135 * flash)
+          }
+        : SDL_Color{ 110, 118, 128, 65 };
+
+    drawLineWorld(a, b, wireCol);
+
+    // Animated signal pulse dot traveling source -> target when fired (or gently when active)
+    const float pulseT = (flash > 0.01f)
+        ? (1.0f - flash)
+        : std::fmod(animTimeSeconds * 0.65f, 1.0f);
+    const Vector2 pulsePos = a + (b - a) * pulseT;
+    drawFilledCircle(pulsePos, flash > 0.01f ? 0.11f : 0.06f, wireCol);
+    drawFilledCircle(a, 0.055f, SDL_Color{ 245, 215, 90, static_cast<Uint8>(rule.enabled ? 220 : 90) });
+    drawFilledCircle(b, 0.065f, wireCol);
+}
+
 void Renderer::drawThruster(
     const PhysicsWorld::BodyThruster& thruster,
     float animTimeSeconds

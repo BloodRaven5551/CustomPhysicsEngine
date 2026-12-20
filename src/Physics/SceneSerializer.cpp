@@ -51,6 +51,8 @@ void SerializedSceneData::clearAndReserve(
     portalPairs.reserve(minFluids);
     timeZones.clear();
     timeZones.reserve(minFluids);
+    triggerRules.clear();
+    triggerRules.reserve(64);
     thrusters.clear();
     thrusters.reserve(minThrusters);
     kinematicDrivers.clear();
@@ -1034,6 +1036,25 @@ std::string SceneSerializer::serializeToJson(
     }
     oss << "  ],\n";
 
+    // No-code trigger wiring rules
+    oss << "  \"triggerRules\": [\n";
+    const auto& tRules = world.getTriggerRules();
+    for (std::size_t i = 0; i < tRules.size(); ++i)
+    {
+        const PhysicsWorld::TriggerRule* tr = tRules[i];
+        oss << "    {\"eventType\": " << static_cast<int>(tr->eventType)
+            << ", \"actionType\": " << static_cast<int>(tr->actionType)
+            << ", \"sourceBody\": " << indexOfBody(tr->sourceBody)
+            << ", \"targetBody\": " << indexOfBody(tr->targetBody)
+            << ", \"threshold\": " << fmtNum(tr->threshold)
+            << ", \"actionValue\": " << fmtNum(tr->actionValue)
+            << ", \"keyCode\": " << tr->keyCode
+            << ", \"oneShot\": " << (tr->oneShot ? "true" : "false")
+            << ", \"enabled\": " << (tr->enabled ? "true" : "false")
+            << "}" << ((i + 1 < tRules.size()) ? "," : "") << "\n";
+    }
+    oss << "  ],\n";
+
     // Thrusters
     oss << "  \"thrusters\": [\n";
     const auto& thrusters = world.getThrusters();
@@ -1734,6 +1755,28 @@ bool SceneSerializer::deserializeFromJson(
                 tv.asBool("enabled", true)
             });
             outWorld.addTimeZone(&outData.timeZones.back());
+        }
+    }
+
+    // 6e. No-code trigger rules
+    if (const JsonValue* ruleArr = root.find("triggerRules");
+        ruleArr != nullptr && ruleArr->type == JsonValue::Type::Array)
+    {
+        outData.triggerRules.reserve(std::max<std::size_t>(64, ruleArr->arrVal.size() + 16));
+        for (const JsonValue& rv : ruleArr->arrVal)
+        {
+            PhysicsWorld::TriggerRule tr;
+            tr.eventType = static_cast<PhysicsWorld::TriggerEventType>(std::clamp(rv.asInt("eventType", 0), 0, 3));
+            tr.actionType = static_cast<PhysicsWorld::TriggerActionType>(std::clamp(rv.asInt("actionType", 5), 0, 5));
+            tr.sourceBody = resolveBody(rv.asInt("sourceBody", -1));
+            tr.targetBody = resolveBody(rv.asInt("targetBody", -1));
+            tr.threshold = rv.asFloat("threshold", 2.0f);
+            tr.actionValue = rv.asFloat("actionValue", 16.0f);
+            tr.keyCode = std::clamp(rv.asInt("keyCode", 4), 0, 9);
+            tr.oneShot = rv.asBool("oneShot", false);
+            tr.enabled = rv.asBool("enabled", true);
+            outData.triggerRules.push_back(tr);
+            outWorld.addTriggerRule(&outData.triggerRules.back());
         }
     }
 

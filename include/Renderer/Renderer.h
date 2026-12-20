@@ -144,6 +144,10 @@ public:
         const RigidBody& body,
         float animTimeSeconds = 0.0f
     ) const;
+    void drawTriggerWire(
+        const PhysicsWorld::TriggerRule& rule,
+        float animTimeSeconds = 0.0f
+    ) const;
     void drawThruster(
         const PhysicsWorld::BodyThruster& thruster,
         float animTimeSeconds = 0.0f
