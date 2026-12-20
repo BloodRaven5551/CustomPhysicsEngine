@@ -6,6 +6,7 @@
 #include <cassert>
 #include <cmath>
 
+#include "Physics/PhysicsAssembler.h"
 #include "Physics/PhysicsWorld.h"
 #include "Physics/SceneSerializer.h"
 #include "Physics/SimulationRecorder.h"
@@ -4138,6 +4139,67 @@ int main()
         assert(restoredTr.getTriggerRules()[0]->eventType == PhysicsWorld::TriggerEventType::SensorEnter);
         assert(restoredTr.getTriggerRules()[0]->actionType == PhysicsWorld::TriggerActionType::DetonateBlast);
         assert(restoredTr.getTriggerRules()[0]->oneShot);
+    }
+
+    // Test 79: PhysicsAssembler Templates (Ragdoll, Rover, 2-Stage Rocket) & 2-Bone IK Robotic Arm
+    {
+        // 1) Ragdoll: 11 bodies, 10 angle-limited revolute joints, simulates cleanly
+        PhysicsWorld rdWorld;
+        rdWorld.setGravity(Vector2(0.0f, 9.81f));
+        PlaneCollider rdFloor(Vector2(0.0f, -1.0f), -6.0f);
+        rdWorld.addPlane(&rdFloor);
+        std::vector<RigidBody> rdBodies; rdBodies.reserve(32);
+        std::vector<RevoluteJoint> rdJoints; rdJoints.reserve(32);
+        const RagdollHandle rd = PhysicsAssembler::spawnRagdoll(rdWorld, rdBodies, rdJoints, Vector2(0.0f, 2.0f));
+        assert(rd.bodies.size() == 11);
+        assert(rd.joints.size() == 10);
+        for (int i = 0; i < 60; ++i) rdWorld.update(1.0f / 60.0f);
+        for (const RigidBody* b : rd.bodies)
+        {
+            assert(std::isfinite(b->getPosition().x) && std::isfinite(b->getPosition().y));
+        }
+
+        // 2) Suspension Rover: motorized wheels propel chassis forward
+        PhysicsWorld rvWorld;
+        rvWorld.setGravity(Vector2(0.0f, 9.81f));
+        PlaneCollider rvFloor(Vector2(0.0f, -1.0f), -4.0f, 0.1f, 1.2f, 1.0f);
+        rvWorld.addPlane(&rvFloor);
+        std::vector<RigidBody> rvBodies; rvBodies.reserve(16);
+        std::vector<WheelJoint> rvWheels; rvWheels.reserve(8);
+        const RoverHandle rv = PhysicsAssembler::spawnSuspensionRover(rvWorld, rvBodies, rvWheels, Vector2(0.0f, 2.8f), 7.0f);
+        assert(rv.chassis != nullptr && rv.rearJoint != nullptr && rv.frontJoint != nullptr);
+        for (int i = 0; i < 90; ++i) rvWorld.update(1.0f / 60.0f);
+        assert(rv.chassis->getPosition().x > 1.0f);
+
+        // 3) 2-Bone IK Robotic Arm converges physically onto target
+        PhysicsWorld armWorld;
+        armWorld.setGravity(Vector2(0.0f, 0.0f));
+        std::vector<RigidBody> armBodies; armBodies.reserve(16);
+        std::vector<RevoluteJoint> armJoints; armJoints.reserve(8);
+        RoboticArmHandle arm = PhysicsAssembler::spawnRoboticArm(armWorld, armBodies, armJoints, Vector2(0.0f, 0.0f), 1.4f, 1.25f);
+        arm.target = Vector2(1.4f, -1.3f);
+        arm.ikEnabled = true;
+        for (int i = 0; i < 150; ++i)
+        {
+            PhysicsAssembler::updateRoboticArmIK(arm);
+            armWorld.update(1.0f / 60.0f);
+        }
+        const Vector2 tipWorld = arm.foreArm->getWorldPoint(Vector2(arm.length2 * 0.5f, 0.0f));
+        assert((tipWorld - arm.target).magnitude() < 0.35f);
+
+        // 4) 2-Stage Rocket Assembly decouples cleanly on Stage 2 trigger
+        PhysicsWorld rkWorld;
+        rkWorld.setGravity(Vector2(0.0f, 0.0f));
+        std::vector<RigidBody> rkBodies; rkBodies.reserve(16);
+        std::vector<WeldJoint> rkWelds; rkWelds.reserve(8);
+        std::vector<PhysicsWorld::BodyThruster> rkThrusters; rkThrusters.reserve(8);
+        std::vector<PhysicsWorld::StageDecoupler> rkDecouplers; rkDecouplers.reserve(8);
+        const RocketAssemblyHandle rk = PhysicsAssembler::spawnRocketAssembly(rkWorld, rkBodies, rkWelds, rkThrusters, rkDecouplers, Vector2(0.0f, 0.0f));
+        assert(rk.stage1 != nullptr && rk.stage2 != nullptr && rk.decouplerWeld != nullptr);
+        assert(!rk.decouplerWeld->isBroken());
+        rkWorld.triggerRocketStage(2);
+        assert(rk.decouplerWeld->isBroken());
+        assert(rk.thruster2->enabled);
     }
 
     std::cout << "All extended PhysicsWorld tests passed!\n";

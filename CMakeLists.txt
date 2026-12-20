@@ -24,6 +24,7 @@ add_executable(CustomPhysicsEngine
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/PhysicsAssembler.cpp
     src/Physics/SceneSerializer.cpp
     src/Physics/SimulationRecorder.cpp
     src/Physics/SoftBody.cpp
@@ -144,6 +145,7 @@ add_executable(PhysicsWorldTests
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/PhysicsAssembler.cpp
     src/Physics/SceneSerializer.cpp
     src/Physics/SimulationRecorder.cpp
     src/Physics/SoftBody.cpp
@@ -270,6 +272,7 @@ add_executable(
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/PhysicsAssembler.cpp
     src/Physics/SceneSerializer.cpp
     src/Physics/SimulationRecorder.cpp
     src/Physics/SoftBody.cpp
@@ -312,6 +315,7 @@ add_executable(
     src/Physics/WeldJoint.cpp
     src/Physics/WheelJoint.cpp
     src/Physics/PhysicsWorld.cpp
+    src/Physics/PhysicsAssembler.cpp
     src/Physics/SceneSerializer.cpp
     src/Physics/SimulationRecorder.cpp
     src/Physics/SoftBody.cpp

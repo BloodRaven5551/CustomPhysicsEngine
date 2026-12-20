@@ -1613,6 +1613,48 @@ int EditorUI::renderWorldTab(
         actions.clearTriggerRules = true;
     }
     sy += 26;
+
+    // 4f. Articulated Assemblies & Inverse Kinematics (IK)
+    drawSectionLabel(
+        sdl,
+        sx,
+        sy,
+        sw,
+        "ASSEMBLIES & IK",
+        "1-Click Robotics & Ragdoll",
+        "Spawns ready-made Ragdoll, Suspension Rover, 2-Stage Rocket, or Motorized 2-Bone IK Robotic Arm."
+    );
+    sy += 22;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 20 }, "+ Ragdoll", false, SDL_Color{ 148, 112, 232, 255 }, true))
+    {
+        actions.spawnRagdollTemplate = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + portalHalfW + 6, sy, portalHalfW, 20 }, "+ Rover", false, SDL_Color{ 48, 162, 128, 255 }, true))
+    {
+        actions.spawnRoverTemplate = true;
+    }
+    sy += 24;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 20 }, "+ Robot Arm", false, SDL_Color{ 225, 92, 168, 255 }, true))
+    {
+        actions.spawnRobotArmTemplate = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + portalHalfW + 6, sy, portalHalfW, 20 }, "+ Rocket", false, SDL_Color{ 235, 132, 48, 255 }, true))
+    {
+        actions.spawnRocketTemplate = true;
+    }
+    sy += 24;
+    drawSwitchRow(
+        sdl,
+        sx,
+        sy,
+        sw,
+        "Arm IK Follow Cursor",
+        state.armIKFollowCursor,
+        "Inverse Kinematics",
+        "Drives spawned Robotic Arm motors via analytical 2-bone law-of-cosines IK to track your mouse.",
+        SDL_Color{ 225, 92, 168, 255 }
+    );
+    sy += 24;
     drawSlider(sdl, 320, sx, sy, sw, "Camera Zoom", state.cameraZoom, 0.25f, 4.0f, "x", 2, true);
     sy += 26;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Reset Camera View (Home)", false, blue, true))

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Collision/BroadPhase.h"
+#include "Physics/PhysicsAssembler.h"
 #include "Physics/PhysicsDiagnostics.h"
 #include "Physics/PhysicsWorld.h"
 #include "Physics/SceneSerializer.h"
@@ -1565,6 +1566,7 @@ int main()
         auto& portalPairs = studioScene.portalPairs;
         auto& timeZones = studioScene.timeZones;
         auto& triggerRules = studioScene.triggerRules;
+        std::vector<RoboticArmHandle> activeRobotArms;
         auto& thrusters = studioScene.thrusters;
         auto& kinematicDrivers = studioScene.kinematicDrivers;
         auto& gravityWells = studioScene.gravityWells;
@@ -4569,6 +4571,32 @@ int main()
                             );
                         }
                     }
+                    if (!activeRobotArms.empty())
+                    {
+                        int ikx = 0;
+                        int iky = 0;
+                        SDL_GetMouseState(&ikx, &iky);
+                        const Vector2 ikCursor = renderer.screenToWorld(ikx, iky);
+                        const bool cursorOnCanvas = !editorUI.isPointerOverUI(ikx, iky);
+                        const auto& liveBodies = world.getBodies();
+                        for (RoboticArmHandle& arm : activeRobotArms)
+                        {
+                            if (arm.base == nullptr || arm.upperArm == nullptr || arm.foreArm == nullptr ||
+                                removedBodies.contains(arm.base) || removedBodies.contains(arm.upperArm) || removedBodies.contains(arm.foreArm) ||
+                                std::find(liveBodies.begin(), liveBodies.end(), arm.base) == liveBodies.end() ||
+                                std::find(liveBodies.begin(), liveBodies.end(), arm.upperArm) == liveBodies.end() ||
+                                std::find(liveBodies.begin(), liveBodies.end(), arm.foreArm) == liveBodies.end())
+                            {
+                                continue;
+                            }
+                            if (viewState.armIKFollowCursor && cursorOnCanvas)
+                            {
+                                arm.target = ikCursor;
+                                arm.ikEnabled = true;
+                            }
+                            PhysicsAssembler::updateRoboticArmIK(arm);
+                        }
+                    }
 
                     // Apply upward air-current force to bodies inside a sensor trigger.
                     for (const auto& overlap : world.getActiveSensorOverlaps())
@@ -6279,6 +6307,60 @@ int main()
                 world.clearTriggerRules();
                 triggerRules.clear();
                 setToast("Cleared trigger rules");
+            }
+            if (actions.spawnRagdollTemplate)
+            {
+                recordUndoSnapshot();
+                const int cx = canvasRect.x + canvasRect.w / 2;
+                const int cy = canvasRect.y + canvasRect.h / 2;
+                const Vector2 cw = renderer.screenToWorld(cx, cy);
+                const RagdollHandle rd = PhysicsAssembler::spawnRagdoll(world, bodies, revoluteJoints, cw + Vector2(0.0f, -1.0f));
+                if (!rd.bodies.empty())
+                {
+                    selectedBody = rd.bodies[1];
+                    setToast("Spawned 11-part Articulated Ragdoll");
+                }
+            }
+            if (actions.spawnRoverTemplate)
+            {
+                recordUndoSnapshot();
+                const int cx = canvasRect.x + canvasRect.w / 2;
+                const int cy = canvasRect.y + canvasRect.h / 2;
+                const Vector2 cw = renderer.screenToWorld(cx, cy);
+                const RoverHandle rv = PhysicsAssembler::spawnSuspensionRover(world, bodies, wheelJoints, cw, 6.0f);
+                if (rv.chassis != nullptr)
+                {
+                    selectedBody = rv.chassis;
+                    setToast("Spawned Motorized Suspension Rover");
+                }
+            }
+            if (actions.spawnRobotArmTemplate)
+            {
+                recordUndoSnapshot();
+                const int cx = canvasRect.x + canvasRect.w / 2;
+                const int cy = canvasRect.y + canvasRect.h / 2;
+                const Vector2 cw = renderer.screenToWorld(cx, cy);
+                RoboticArmHandle arm = PhysicsAssembler::spawnRoboticArm(world, bodies, revoluteJoints, cw + Vector2(0.0f, 1.2f));
+                if (arm.base != nullptr)
+                {
+                    activeRobotArms.push_back(arm);
+                    viewState.armIKFollowCursor = true;
+                    selectedBody = arm.foreArm;
+                    setToast("Spawned 2-Bone IK Robotic Arm (Follows Cursor)");
+                }
+            }
+            if (actions.spawnRocketTemplate)
+            {
+                recordUndoSnapshot();
+                const int cx = canvasRect.x + canvasRect.w / 2;
+                const int cy = canvasRect.h / 2 + canvasRect.y;
+                const Vector2 cw = renderer.screenToWorld(cx, cy);
+                const RocketAssemblyHandle rk = PhysicsAssembler::spawnRocketAssembly(world, bodies, weldJoints, thrusters, stageDecouplers, cw);
+                if (rk.stage1 != nullptr)
+                {
+                    selectedBody = rk.stage1;
+                    setToast("Spawned 2-Stage Rocket Assembly");
+                }
             }
             if (actions.commitTerrainSketch)
             {

@@ -159,6 +159,7 @@ struct EditorViewState
     float newTimeZoneScale = 0.25f;
     std::size_t triggerRuleCount = 0;
     bool playModeEnabled = false;
+    bool armIKFollowCursor = false;
     std::vector<WorkspaceTabInfo> workspaceTabs;
     int activeWorkspaceTabIndex = 0;
     std::string currentScenePath;
@@ -303,6 +304,10 @@ struct EditorActions
     bool wireSpaceBlastSelected = false;
     bool wireTimerStage2 = false;
     bool clearTriggerRules = false;
+    bool spawnRagdollTemplate = false;
+    bool spawnRoverTemplate = false;
+    bool spawnRobotArmTemplate = false;
+    bool spawnRocketTemplate = false;
 
     bool captureSnapshot = false;
     bool restoreSnapshot = false;
