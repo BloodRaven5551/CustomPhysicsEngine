@@ -1375,6 +1375,214 @@ const std::vector<PhysicsWorld::TimeZone*>& PhysicsWorld::getTimeZones() const
     return timeZones;
 }
 
+std::vector<PhysicsWorld::ThermalBlastEvent> PhysicsWorld::drainThermalBlastEvents()
+{
+    std::vector<ThermalBlastEvent> out;
+    out.swap(thermalBlastEvents);
+    return out;
+}
+
+void PhysicsWorld::detonateBody(RigidBody* body)
+{
+    if (body == nullptr)
+    {
+        return;
+    }
+
+    const Vector2 center = body->getPosition();
+    const float radius = body->getExplosiveRadius();
+    const float strength = body->getExplosiveStrength();
+
+    // Disarm before blasting so chain reactions never double-detonate the same body.
+    body->setExplosive(false);
+    body->setBurning(false);
+    body->setBurnTimer(0.0f);
+    body->setTemperature(std::max(body->getTemperature(), 550.0f));
+    body->setAwake(true);
+
+    thermalBlastEvents.push_back(ThermalBlastEvent{ center, radius, strength });
+    applyExplosion(center, radius, strength, 0.28f);
+
+    // Extra radiant heat wave out to 1.35x blast radius so adjacent barrels ignite reliably.
+    const float heatRadius = radius * 1.35f;
+    const float heatRadiusSq = heatRadius * heatRadius;
+    for (RigidBody* other : bodies)
+    {
+        if (other == nullptr || other == body || other->isSensor()) continue;
+        const float distSq = (other->getPosition() - center).squaredMagnitude();
+        if (distSq <= heatRadiusSq)
+        {
+            const float falloff = 1.0f - std::sqrt(distSq) / heatRadius;
+            other->addHeat(360.0f * falloff);
+            if (other->isDynamic()) other->setAwake(true);
+        }
+    }
+
+    if (body->isFracturable())
+    {
+        queueFracture(body, center, Vector2(0.0f, -1.0f), strength);
+    }
+}
+
+void PhysicsWorld::updateThermodynamics(float deltaTime)
+{
+    if (deltaTime <= 0.0f || bodies.empty())
+    {
+        return;
+    }
+
+    constexpr float kAmbientTemp = 20.0f;
+
+    // 1) Passive cooling & high-speed aerodynamic / re-entry heating
+    for (RigidBody* body : bodies)
+    {
+        if (body == nullptr) continue;
+        const float curTemp = body->getTemperature();
+        if (std::fabs(curTemp - kAmbientTemp) > 0.01f)
+        {
+            const float coolFactor = std::min(1.0f, body->getCoolingRate() * 0.02f * deltaTime);
+            body->setTemperature(curTemp + (kAmbientTemp - curTemp) * coolFactor);
+        }
+        if (body->isDynamic())
+        {
+            const float speed = body->getVelocity().magnitude();
+            if (speed > 14.0f)
+            {
+                const float excess = speed - 14.0f;
+                const float coeff = body->isAerodynamicsEnabled() ? 0.85f : 0.35f;
+                body->addHeat(excess * excess * coeff * deltaTime);
+            }
+        }
+    }
+
+    // 2) Frictional & impact collision heating
+    for (const CollisionEvent& ev : activeCollisionEvents)
+    {
+        const float heat = std::fabs(ev.tangentImpulse) * 14.0f + std::fabs(ev.normalImpulse) * 4.5f;
+        if (heat > 0.25f)
+        {
+            if (ev.bodyA != nullptr) ev.bodyA->addHeat(heat);
+            if (ev.bodyB != nullptr) ev.bodyB->addHeat(heat);
+        }
+    }
+
+    // 3) Active thruster exhaust plume heating
+    for (const BodyThruster* thruster : thrusters)
+    {
+        if (thruster == nullptr || !thruster->enabled || thruster->body == nullptr) continue;
+        if (thruster->fuelCapacity > 0.0f && thruster->fuelRemaining <= 0.0f) continue;
+
+        const Vector2 origin = thruster->body->getWorldPoint(thruster->localPoint);
+        const Vector2 plumeDir = thruster->body->getWorldVector(thruster->localDirection * -1.0f);
+        if (plumeDir.squaredMagnitude() <= 1e-6f) continue;
+        const Vector2 dir = plumeDir.normalized();
+        constexpr float kPlumeLen = 4.0f;
+
+        for (RigidBody* body : bodies)
+        {
+            if (body == nullptr || body == thruster->body || body->isSensor()) continue;
+            const Vector2 toB = body->getPosition() - origin;
+            const float dist = toB.magnitude();
+            if (dist <= 0.05f || dist > kPlumeLen + body->getBoundingRadius()) continue;
+            const float align = (toB / dist).dot(dir);
+            if (align > 0.72f)
+            {
+                const float falloff = 1.0f - std::clamp(dist / (kPlumeLen + body->getBoundingRadius()), 0.0f, 1.0f);
+                body->addHeat(240.0f * falloff * deltaTime);
+            }
+        }
+    }
+
+    // 4) SPH Lava thermal transfer
+    if (!sphFluid.empty())
+    {
+        const auto& particles = sphFluid.getParticles();
+        for (RigidBody* body : bodies)
+        {
+            if (body == nullptr || body->isSensor()) continue;
+            const float r = body->getBoundingRadius() + 0.42f;
+            const float rSq = r * r;
+            const Vector2 pos = body->getPosition();
+            int lavaHits = 0;
+            for (const SPHParticle& p : particles)
+            {
+                if (p.material != SPHMaterial::Lava) continue;
+                if ((p.position - pos).squaredMagnitude() <= rSq)
+                {
+                    ++lavaHits;
+                    if (lavaHits >= 4) break;
+                }
+            }
+            if (lavaHits > 0)
+            {
+                body->addHeat(180.0f * static_cast<float>(lavaHits) * deltaTime);
+            }
+        }
+    }
+
+    // 5) Radiative / contact fire spread between nearby bodies
+    const std::size_t n = bodies.size();
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        RigidBody* src = bodies[i];
+        if (src == nullptr || (!src->isBurning() && src->getTemperature() < 180.0f)) continue;
+        const float srcRadius = src->getBoundingRadius();
+        const float srcPower = src->isBurning() ? 185.0f : 65.0f;
+        for (std::size_t j = 0; j < n; ++j)
+        {
+            if (i == j) continue;
+            RigidBody* dst = bodies[j];
+            if (dst == nullptr || dst->isSensor()) continue;
+            const float maxRange = srcRadius + dst->getBoundingRadius() + 1.45f;
+            const float distSq = (dst->getPosition() - src->getPosition()).squaredMagnitude();
+            if (distSq <= maxRange * maxRange)
+            {
+                const float falloff = 1.0f - std::sqrt(distSq) / maxRange;
+                dst->addHeat(srcPower * falloff * deltaTime);
+            }
+        }
+    }
+
+    // 6) Ignition, burn timers & cascading detonations
+    std::vector<RigidBody*> toDetonate;
+    for (RigidBody* body : bodies)
+    {
+        if (body == nullptr) continue;
+
+        if (!body->isBurning() &&
+            (body->isFlammable() || body->isExplosive()) &&
+            body->getTemperature() >= body->getIgnitionTemp())
+        {
+            body->setBurning(true);
+            body->setBurnTimer(body->isExplosive() ? body->getExplosiveFuse() : 6.0f);
+            if (body->isDynamic()) body->setAwake(true);
+        }
+
+        if (body->isBurning())
+        {
+            body->setTemperature(std::max(body->getTemperature(), body->getIgnitionTemp() + 180.0f));
+            body->setBurnTimer(body->getBurnTimer() - deltaTime);
+            if (body->getBurnTimer() <= 0.0f)
+            {
+                if (body->isExplosive())
+                {
+                    toDetonate.push_back(body);
+                }
+                else
+                {
+                    body->setBurning(false);
+                    body->setBurnTimer(0.0f);
+                }
+            }
+        }
+    }
+
+    for (RigidBody* bomb : toDetonate)
+    {
+        detonateBody(bomb);
+    }
+}
+
 float PhysicsWorld::getBodyTimeScale(const RigidBody* body) const
 {
     if (body == nullptr || timeZones.empty())
@@ -2381,6 +2589,11 @@ std::size_t PhysicsWorld::processPendingFractures(
         const float parentStickyForce = parent->getStickyBreakForce();
         const float parentStickyTorque = parent->getStickyBreakTorque();
         const float parentCharge = parent->getElectricCharge();
+        const float parentTemp = parent->getTemperature();
+        const float parentIgTemp = parent->getIgnitionTemp();
+        const bool parentFlammable = parent->isFlammable();
+        const bool parentBurning = parent->isBurning();
+        const float parentBurnTimer = parent->getBurnTimer();
 
         removeBody(parent);
         fracturedParents++;
@@ -2440,6 +2653,11 @@ std::size_t PhysicsWorld::processPendingFractures(
             shard.setStickyBreakForce(parentStickyForce);
             shard.setStickyBreakTorque(parentStickyTorque);
             shard.setElectricCharge(parentCharge * (sc.area / totalShardArea));
+            shard.setTemperature(parentTemp);
+            shard.setIgnitionTemp(parentIgTemp);
+            shard.setFlammable(parentFlammable);
+            shard.setBurning(parentBurning);
+            shard.setBurnTimer(parentBurnTimer);
             shard.setAwake(true);
 
             addBody(&shard);
@@ -2588,6 +2806,11 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
         const float parentStickyForce = parent->getStickyBreakForce();
         const float parentStickyTorque = parent->getStickyBreakTorque();
         const float parentCharge = parent->getElectricCharge();
+        const float parentTemp = parent->getTemperature();
+        const float parentIgTemp = parent->getIgnitionTemp();
+        const bool parentFlammable = parent->isFlammable();
+        const bool parentBurning = parent->isBurning();
+        const float parentBurnTimer = parent->getBurnTimer();
         const int parentGen = parent->getFractureGeneration();
         const int parentMaxDepth = parent->getMaxFractureDepth();
         const float parentFracThresh = parent->getFractureImpulseThreshold();
@@ -2650,6 +2873,11 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
             piece.setStickyBreakForce(parentStickyForce);
             piece.setStickyBreakTorque(parentStickyTorque);
             piece.setElectricCharge(parentCharge * (hArea / totalArea));
+            piece.setTemperature(parentTemp);
+            piece.setIgnitionTemp(parentIgTemp);
+            piece.setFlammable(parentFlammable);
+            piece.setBurning(parentBurning);
+            piece.setBurnTimer(parentBurnTimer);
 
             addBody(&piece);
             res.shards.push_back(&piece);
@@ -3738,6 +3966,7 @@ std::size_t PhysicsWorld::applyExplosion(
                 body->getPosition() +
                 tangent * (angularScatter * std::min(radius, 0.35f));
             body->applyImpulseAtPoint(impulse, hitPoint);
+            body->addHeat(340.0f * falloff);
             if (body->isFracturable() && impulse.magnitude() >= body->getFractureImpulseThreshold())
             {
                 queueFracture(body, hitPoint, dir, impulse.magnitude());
@@ -7309,6 +7538,7 @@ void PhysicsWorld::update(float deltaTime)
     processStickyContacts();
     sphFluid.step(deltaTime, gravity, bodies, planes);
     updatePortals(deltaTime);
+    updateThermodynamics(deltaTime);
 
     // Keep BVH synchronized with final post-step positions for external spatial queries.
     syncSpatialProxies(0.0f);

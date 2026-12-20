@@ -1566,6 +1566,11 @@ int EditorUI::renderWorldTab(
         actions.clearTimeZones = true;
     }
     sy += 28;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 22 }, "+ Explosive Fuel Barrel", false, SDL_Color{ 225, 72, 58, 255 }, true))
+    {
+        actions.spawnExplosiveBarrel = true;
+    }
+    sy += 27;
     drawSlider(sdl, 320, sx, sy, sw, "Camera Zoom", state.cameraZoom, 0.25f, 4.0f, "x", 2, true);
     sy += 26;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Reset Camera View (Home)", false, blue, true))
@@ -2276,6 +2281,66 @@ int EditorUI::renderInspectTab(
                 {
                     selectedBody->setElectricCharge(2.0f);
                     selectedBody->setAwake(true);
+                }
+                sy += 24;
+
+                // Thermal, Ignition & Explosive Barrels
+                const std::string thTitle = selectedBody->isBurning()
+                    ? ("THERMAL (" + std::to_string(static_cast<int>(selectedBody->getTemperature())) + " C - FIRE)")
+                    : ("THERMAL (" + std::to_string(static_cast<int>(selectedBody->getTemperature())) + " C)");
+                drawSectionLabel(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    thTitle.c_str(),
+                    "Ignition & Explosives",
+                    "Friction, blasts, exhaust plumes, and Lava heat bodies. Explosive barrels chain-detonate after their fuse."
+                );
+                sy += 21;
+                bool flamOn = selectedBody->isFlammable();
+                if (drawSwitchRow(sdl, sx, sy, sw, "Flammable", flamOn, "Flammable Material", "Ignites at Ignition C and spreads heat to neighbors.", SDL_Color{ 245, 138, 42, 255 }))
+                {
+                    selectedBody->setFlammable(flamOn);
+                }
+                sy += 22;
+                bool expOn = selectedBody->isExplosive();
+                if (drawSwitchRow(sdl, sx, sy, sw, "Explosive Barrel", expOn, "Explosive Body", "Triggers radial shockwave + heat blast after fuse burns down.", SDL_Color{ 225, 68, 58, 255 }))
+                {
+                    selectedBody->setExplosive(expOn);
+                }
+                sy += 22;
+                float igTemp = selectedBody->getIgnitionTemp();
+                if (drawSlider(sdl, 470, sx, sy, halfW, "Ignite", igTemp, 60.0f, 800.0f, " C", 0, flamOn || expOn))
+                {
+                    selectedBody->setIgnitionTemp(igTemp);
+                }
+                float blastR = selectedBody->getExplosiveRadius();
+                if (drawSlider(sdl, 471, sx + halfW + 6, sy, halfW, "Blast R", blastR, 1.5f, 10.0f, " m", 1, expOn))
+                {
+                    selectedBody->setExplosiveRadius(blastR);
+                }
+                sy += 24;
+                float fuseS = selectedBody->getExplosiveFuse();
+                if (drawSlider(sdl, 472, sx, sy, sw, "Fuse Delay", fuseS, 0.0f, 2.5f, " s", 2, expOn))
+                {
+                    selectedBody->setExplosiveFuse(fuseS);
+                }
+                sy += 24;
+                const int thThird = (sw - 8) / 3;
+                if (drawPillButton(sdl, SDL_Rect{ sx, sy, thThird, 19 }, "Ignite", selectedBody->isBurning(), SDL_Color{ 238, 128, 38, 255 }, true))
+                {
+                    actions.igniteSelectedBody = true;
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + thThird + 4, sy, thThird, 19 }, "Cool", false, SDL_Color{ 52, 168, 212, 255 }, true))
+                {
+                    selectedBody->setTemperature(20.0f);
+                    selectedBody->setBurning(false);
+                    selectedBody->setBurnTimer(0.0f);
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + (thThird + 4) * 2, sy, thThird, 19 }, "Detonate", false, SDL_Color{ 218, 58, 52, 255 }, true))
+                {
+                    actions.detonateSelectedBody = true;
                 }
                 sy += 24;
             }

@@ -1270,6 +1270,15 @@ namespace
         copy.setStickyBreakForce(src.getStickyBreakForce());
         copy.setStickyBreakTorque(src.getStickyBreakTorque());
         copy.setElectricCharge(src.getElectricCharge());
+        copy.setTemperature(src.getTemperature());
+        copy.setIgnitionTemp(src.getIgnitionTemp());
+        copy.setFlammable(src.isFlammable());
+        copy.setBurning(src.isBurning());
+        copy.setBurnTimer(src.getBurnTimer());
+        copy.setExplosive(src.isExplosive());
+        copy.setExplosiveRadius(src.getExplosiveRadius());
+        copy.setExplosiveStrength(src.getExplosiveStrength());
+        copy.setExplosiveFuse(src.getExplosiveFuse());
         copy.setCollisionFilter(src.getCollisionFilter());
         if (src.isKinematic())
         {
@@ -1487,6 +1496,12 @@ int main()
             float stickyBreakForce = 35.0f;
             float stickyBreakTorque = 18.0f;
             float electricCharge = 0.0f;
+            float ignitionTemp = 260.0f;
+            bool flammable = false;
+            bool explosive = false;
+            float explosiveRadius = 4.2f;
+            float explosiveStrength = 28.0f;
+            float explosiveFuse = 0.65f;
             CollisionFilter filter;
             Vector2 originalPos{ 0.0f, 0.0f };
             float scaleFactor = 1.0f;
@@ -2488,6 +2503,12 @@ int main()
             dst.stickyBreakForce = src.getStickyBreakForce();
             dst.stickyBreakTorque = src.getStickyBreakTorque();
             dst.electricCharge = src.getElectricCharge();
+            dst.ignitionTemp = src.getIgnitionTemp();
+            dst.flammable = src.isFlammable();
+            dst.explosive = src.isExplosive();
+            dst.explosiveRadius = src.getExplosiveRadius();
+            dst.explosiveStrength = src.getExplosiveStrength();
+            dst.explosiveFuse = src.getExplosiveFuse();
             dst.filter = src.getCollisionFilter();
             dst.originalPos = src.getPosition();
             dst.scaleFactor = rigidScaleFactors.contains(&src) ? rigidScaleFactors[&src] : 1.0f;
@@ -2553,6 +2574,12 @@ int main()
             copy.setStickyBreakForce(src.stickyBreakForce);
             copy.setStickyBreakTorque(src.stickyBreakTorque);
             copy.setElectricCharge(src.electricCharge);
+            copy.setIgnitionTemp(src.ignitionTemp);
+            copy.setFlammable(src.flammable);
+            copy.setExplosive(src.explosive);
+            copy.setExplosiveRadius(src.explosiveRadius);
+            copy.setExplosiveStrength(src.explosiveStrength);
+            copy.setExplosiveFuse(src.explosiveFuse);
             copy.setCollisionFilter(src.filter);
             if (src.bodyType == BodyType::Kinematic)
             {
@@ -4730,6 +4757,7 @@ int main()
                 ++activeBodyCount;
                 renderer.drawBody(body);
                 renderer.drawChargeBadge(body);
+                renderer.drawThermalOverlay(body, totalAnimSeconds);
 
                 if (conveyorSpeeds.contains(&body))
                 {
@@ -6135,6 +6163,49 @@ int main()
                 world.clearTimeZones();
                 timeZones.clear();
                 setToast("Cleared time-dilation zones");
+            }
+            if (actions.spawnExplosiveBarrel)
+            {
+                if (bodies.size() < bodies.capacity())
+                {
+                    recordUndoSnapshot();
+                    const int cx = canvasRect.x + canvasRect.w / 2;
+                    const int cy = canvasRect.y + canvasRect.h / 2;
+                    const Vector2 cw = renderer.screenToWorld(cx, cy);
+                    bodies.emplace_back(1.8f, cw, OBBCollider(0.38f, 0.54f), 0.0f, 0.2f);
+                    RigidBody& barrel = bodies.back();
+                    barrel.setFlammable(true);
+                    barrel.setExplosive(true);
+                    barrel.setIgnitionTemp(220.0f);
+                    barrel.setExplosiveRadius(4.8f);
+                    barrel.setExplosiveStrength(32.0f);
+                    barrel.setExplosiveFuse(0.55f);
+                    barrel.setFracturable(true);
+                    barrel.setFractureShardCount(6);
+                    world.addBody(&barrel);
+                    selectedBody = &barrel;
+                    setToast("Spawned Explosive Fuel Barrel");
+                }
+            }
+            if (actions.igniteSelectedBody && selectedBody != nullptr)
+            {
+                selectedBody->setFlammable(true);
+                selectedBody->setTemperature(std::max(selectedBody->getTemperature(), selectedBody->getIgnitionTemp() + 120.0f));
+                selectedBody->setBurning(true);
+                selectedBody->setBurnTimer(selectedBody->isExplosive() ? selectedBody->getExplosiveFuse() : 6.0f);
+                selectedBody->setAwake(true);
+                setToast("Ignited body!");
+            }
+            if (actions.detonateSelectedBody && selectedBody != nullptr)
+            {
+                recordUndoSnapshot();
+                world.detonateBody(selectedBody);
+                flushPendingFractures();
+                setToast("Detonated!");
+            }
+            for (const PhysicsWorld::ThermalBlastEvent& be : world.drainThermalBlastEvents())
+            {
+                shockwaves.push_back(ShockwaveFX{ be.center, 0.0f, 0.42f, be.radius });
             }
             if (actions.commitTerrainSketch)
             {

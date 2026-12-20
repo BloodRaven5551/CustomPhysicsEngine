@@ -3970,6 +3970,89 @@ int main()
         assert(std::fabs(restoredTz.getTimeZones()[1]->timeScale - 2.5f) < 1e-3f);
     }
 
+    // Test 77: Temperature, Ignition, Lava Heating & Chain-Reaction Explosive Barrels
+    {
+        // 1) Passive ambient cooling toward 20C
+        PhysicsWorld coolWorld;
+        coolWorld.setGravity(Vector2(0.0f, 0.0f));
+        RigidBody hot(1.0f, Vector2(0.0f, 0.0f), 0.3f, 0.2f);
+        hot.setTemperature(400.0f);
+        coolWorld.addBody(&hot);
+        for (int i = 0; i < 60; ++i)
+        {
+            coolWorld.update(1.0f / 60.0f);
+        }
+        assert(hot.getTemperature() < 340.0f && hot.getTemperature() > 20.0f);
+
+        // 2) Fire spread between adjacent flammable crates
+        PhysicsWorld fireWorld;
+        fireWorld.setGravity(Vector2(0.0f, 0.0f));
+        RigidBody c1(1.0f, Vector2(0.0f, 0.0f), 0.4f, 0.2f);
+        RigidBody c2(1.0f, Vector2(1.2f, 0.0f), 0.4f, 0.2f);
+        c1.setFlammable(true); c1.setIgnitionTemp(200.0f); c1.setTemperature(250.0f);
+        c2.setFlammable(true); c2.setIgnitionTemp(200.0f); c2.setTemperature(20.0f);
+        fireWorld.addBody(&c1);
+        fireWorld.addBody(&c2);
+        for (int i = 0; i < 240; ++i)
+        {
+            fireWorld.update(1.0f / 60.0f);
+        }
+        assert(c1.isBurning());
+        assert(c2.isBurning());
+
+        // 3) Chain-reaction explosive barrels (b1 -> b2 -> b3)
+        PhysicsWorld chainWorld;
+        chainWorld.setGravity(Vector2(0.0f, 0.0f));
+        RigidBody b1(2.0f, Vector2(0.0f, 0.0f), 0.4f, 0.2f);
+        RigidBody b2(2.0f, Vector2(2.0f, 0.0f), 0.4f, 0.2f);
+        RigidBody b3(2.0f, Vector2(4.0f, 0.0f), 0.4f, 0.2f);
+        for (RigidBody* b : { &b1, &b2, &b3 })
+        {
+            b->setExplosive(true);
+            b->setIgnitionTemp(200.0f);
+            b->setExplosiveRadius(4.8f);
+            b->setExplosiveStrength(16.0f);
+            b->setExplosiveFuse(0.25f);
+            chainWorld.addBody(b);
+        }
+        b1.setTemperature(260.0f); // spark barrel 1
+
+        int totalBlasts = 0;
+        for (int i = 0; i < 120; ++i)
+        {
+            chainWorld.update(1.0f / 60.0f);
+            totalBlasts += static_cast<int>(chainWorld.drainThermalBlastEvents().size());
+        }
+        assert(totalBlasts == 3);
+        assert(!b1.isExplosive() && !b2.isExplosive() && !b3.isExplosive());
+        assert(b3.getVelocity().magnitude() > 0.2f);
+
+        // 4) SPH Lava heats a nearby flammable body past ignition
+        PhysicsWorld lavaHeatWorld;
+        lavaHeatWorld.setGravity(Vector2(0.0f, 0.0f));
+        RigidBody crate(1.0f, Vector2(0.0f, 0.0f), 0.5f, 0.2f);
+        crate.setFlammable(true);
+        crate.setIgnitionTemp(150.0f);
+        crate.setTemperature(20.0f);
+        lavaHeatWorld.addBody(&crate);
+        lavaHeatWorld.getSPHFluid().emitBlock(Vector2(0.0f, 0.65f), 4, 2, 0.16f, SPHMaterial::Lava);
+        for (int i = 0; i < 90; ++i)
+        {
+            lavaHeatWorld.update(1.0f / 60.0f);
+        }
+        assert(crate.isBurning());
+
+        // 5) JSON round-trip persistence for thermal & explosive properties
+        const std::string thJson = SceneSerializer::serializeToJson(lavaHeatWorld);
+        PhysicsWorld restoredTh;
+        SerializedSceneData restoredThData;
+        restoredThData.clearAndReserve();
+        assert(SceneSerializer::deserializeFromJson(thJson, restoredTh, restoredThData));
+        assert(restoredTh.getBodies()[0]->isFlammable());
+        assert(restoredTh.getBodies()[0]->isBurning());
+        assert(std::fabs(restoredTh.getBodies()[0]->getIgnitionTemp() - 150.0f) < 1e-2f);
+    }
+
     std::cout << "All extended PhysicsWorld tests passed!\n";
 
     return 0;

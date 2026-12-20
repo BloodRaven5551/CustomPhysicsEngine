@@ -83,6 +83,17 @@ private:
 
     float electricCharge = 0.0f;
 
+    float temperature = 20.0f;
+    float ignitionTemp = 260.0f;
+    float coolingRate = 18.0f;
+    bool flammable = false;
+    bool burning = false;
+    float burnTimer = 0.0f;
+    bool explosive = false;
+    float explosiveRadius = 4.2f;
+    float explosiveStrength = 28.0f;
+    float explosiveFuse = 0.65f;
+
     Material material;
     CollisionFilter filter;
 
@@ -266,6 +277,28 @@ public:
 
     float getElectricCharge() const;
     void setElectricCharge(float charge);
+
+    float getTemperature() const;
+    void setTemperature(float tempCelsius);
+    void addHeat(float deltaCelsius);
+    float getIgnitionTemp() const;
+    void setIgnitionTemp(float tempCelsius);
+    float getCoolingRate() const;
+    void setCoolingRate(float rate);
+    bool isFlammable() const;
+    void setFlammable(bool enabled);
+    bool isBurning() const;
+    void setBurning(bool enabled);
+    float getBurnTimer() const;
+    void setBurnTimer(float seconds);
+    bool isExplosive() const;
+    void setExplosive(bool enabled);
+    float getExplosiveRadius() const;
+    void setExplosiveRadius(float radius);
+    float getExplosiveStrength() const;
+    void setExplosiveStrength(float strength);
+    float getExplosiveFuse() const;
+    void setExplosiveFuse(float seconds);
 
     const CollisionFilter& getCollisionFilter() const;
     void setCollisionFilter(const CollisionFilter& newFilter);

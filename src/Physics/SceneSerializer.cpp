@@ -663,6 +663,15 @@ std::string SceneSerializer::serializeToJson(
             << ",\n      \"stickyBreakForce\": " << fmtNum(b->getStickyBreakForce())
             << ",\n      \"stickyBreakTorque\": " << fmtNum(b->getStickyBreakTorque())
             << ",\n      \"electricCharge\": " << fmtNum(b->getElectricCharge())
+            << ",\n      \"temperature\": " << fmtNum(b->getTemperature())
+            << ",\n      \"ignitionTemp\": " << fmtNum(b->getIgnitionTemp())
+            << ",\n      \"flammable\": " << (b->isFlammable() ? "true" : "false")
+            << ",\n      \"burning\": " << (b->isBurning() ? "true" : "false")
+            << ",\n      \"burnTimer\": " << fmtNum(b->getBurnTimer())
+            << ",\n      \"explosive\": " << (b->isExplosive() ? "true" : "false")
+            << ",\n      \"explosiveRadius\": " << fmtNum(b->getExplosiveRadius())
+            << ",\n      \"explosiveStrength\": " << fmtNum(b->getExplosiveStrength())
+            << ",\n      \"explosiveFuse\": " << fmtNum(b->getExplosiveFuse())
             << ",\n      \"filter\": ";
         writeFilter(oss, b->getCollisionFilter());
         oss << ",\n      \"shape\": " << escapeJsonString(colliderTypeToString(b->getColliderType())) << ",\n";
@@ -1362,6 +1371,15 @@ bool SceneSerializer::deserializeFromJson(
             body.setStickyBreakForce(bv.asFloat("stickyBreakForce", 35.0f));
             body.setStickyBreakTorque(bv.asFloat("stickyBreakTorque", 18.0f));
             body.setElectricCharge(bv.asFloat("electricCharge", 0.0f));
+            body.setTemperature(bv.asFloat("temperature", 20.0f));
+            body.setIgnitionTemp(bv.asFloat("ignitionTemp", 260.0f));
+            body.setFlammable(bv.asBool("flammable", false));
+            body.setBurning(bv.asBool("burning", false));
+            body.setBurnTimer(bv.asFloat("burnTimer", 0.0f));
+            body.setExplosive(bv.asBool("explosive", false));
+            body.setExplosiveRadius(bv.asFloat("explosiveRadius", 4.2f));
+            body.setExplosiveStrength(bv.asFloat("explosiveStrength", 28.0f));
+            body.setExplosiveFuse(bv.asFloat("explosiveFuse", 0.65f));
             body.setCollisionFilter(readFilter(bv, "filter"));
 
             if (bType != BodyType::Static)

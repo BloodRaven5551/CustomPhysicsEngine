@@ -793,6 +793,28 @@ void RigidBody::setElectricCharge(float charge)
     electricCharge = std::clamp(charge, -50.0f, 50.0f);
 }
 
+float RigidBody::getTemperature() const { return temperature; }
+void RigidBody::setTemperature(float tempCelsius) { temperature = std::clamp(tempCelsius, 0.0f, 3000.0f); }
+void RigidBody::addHeat(float deltaCelsius) { temperature = std::clamp(temperature + deltaCelsius, 0.0f, 3000.0f); }
+float RigidBody::getIgnitionTemp() const { return ignitionTemp; }
+void RigidBody::setIgnitionTemp(float tempCelsius) { ignitionTemp = std::clamp(tempCelsius, 40.0f, 2500.0f); }
+float RigidBody::getCoolingRate() const { return coolingRate; }
+void RigidBody::setCoolingRate(float rate) { coolingRate = std::max(0.0f, rate); }
+bool RigidBody::isFlammable() const { return flammable; }
+void RigidBody::setFlammable(bool enabled) { flammable = enabled; }
+bool RigidBody::isBurning() const { return burning; }
+void RigidBody::setBurning(bool enabled) { burning = enabled; }
+float RigidBody::getBurnTimer() const { return burnTimer; }
+void RigidBody::setBurnTimer(float seconds) { burnTimer = std::max(0.0f, seconds); }
+bool RigidBody::isExplosive() const { return explosive; }
+void RigidBody::setExplosive(bool enabled) { explosive = enabled; }
+float RigidBody::getExplosiveRadius() const { return explosiveRadius; }
+void RigidBody::setExplosiveRadius(float radius) { explosiveRadius = std::clamp(radius, 0.5f, 20.0f); }
+float RigidBody::getExplosiveStrength() const { return explosiveStrength; }
+void RigidBody::setExplosiveStrength(float strength) { explosiveStrength = std::clamp(strength, 1.0f, 200.0f); }
+float RigidBody::getExplosiveFuse() const { return explosiveFuse; }
+void RigidBody::setExplosiveFuse(float seconds) { explosiveFuse = std::clamp(seconds, 0.0f, 10.0f); }
+
 void RigidBody::setFractureGeneration(int generation)
 {
     fractureGeneration = std::max(0, generation);

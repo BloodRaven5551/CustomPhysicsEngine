@@ -194,6 +194,16 @@ public:
     };
 
     /**
+     * @brief Visual/diagnostic record emitted when an explosive body detonates.
+     */
+    struct ThermalBlastEvent
+    {
+        Vector2 center;
+        float radius = 4.2f;
+        float peakImpulse = 28.0f;
+    };
+
+    /**
      * @brief Directional rocket / RCS thruster attached in a body's local coordinate frame.
      */
     struct BodyThruster
@@ -379,6 +389,7 @@ private:
         float timer = 0.0f;
     };
     std::vector<PortalCooldown> portalCooldowns;
+    std::vector<ThermalBlastEvent> thermalBlastEvents;
     float coulombConstant = 25.0f;
     std::vector<BodyThruster*> thrusters;
     std::vector<GravityWell*> gravityWells;
@@ -405,6 +416,7 @@ private:
     void applyFluidsAndThrusters(float deltaTime);
     void applyElectromagnetism();
     void updatePortals(float deltaTime);
+    void updateThermodynamics(float deltaTime);
     float getBodyTimeScale(const RigidBody* body) const;
     void updateCutJointRemnants(float deltaTime);
     void cleanupBrokenStickyWelds(float deltaTime, float cooldownSeconds = 0.45f);
@@ -452,6 +464,8 @@ public:
     void removeTimeZone(TimeZone* zone);
     void clearTimeZones();
     const std::vector<TimeZone*>& getTimeZones() const;
+    std::vector<ThermalBlastEvent> drainThermalBlastEvents();
+    void detonateBody(RigidBody* body);
     void addThruster(BodyThruster* thruster);
     void removeThruster(BodyThruster* thruster);
     void clearThrusters();

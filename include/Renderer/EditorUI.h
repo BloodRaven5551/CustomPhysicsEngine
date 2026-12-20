@@ -294,6 +294,9 @@ struct EditorActions
     bool spawnSlowMoZone = false;
     bool spawnFastFwdZone = false;
     bool clearTimeZones = false;
+    bool spawnExplosiveBarrel = false;
+    bool igniteSelectedBody = false;
+    bool detonateSelectedBody = false;
 
     bool captureSnapshot = false;
     bool restoreSnapshot = false;

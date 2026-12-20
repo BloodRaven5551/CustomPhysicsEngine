@@ -1981,6 +1981,79 @@ void Renderer::drawTimeZone(
     drawFilledCircle(center, 0.06f, borderCol);
 }
 
+void Renderer::drawThermalOverlay(
+    const RigidBody& body,
+    float animTimeSeconds
+) const
+{
+    if (sdlRenderer == nullptr)
+    {
+        return;
+    }
+
+    const float temp = body.getTemperature();
+    const bool burning = body.isBurning();
+    const bool explosive = body.isExplosive();
+    if (temp <= 75.0f && !burning && !explosive)
+    {
+        return;
+    }
+
+    const Vector2 pos = body.getPosition();
+    const float r = body.getBoundingRadius();
+
+    // 1. Heat aura scaling amber -> orange -> incandescent yellow
+    if (temp > 75.0f)
+    {
+        const float heatT = std::clamp((temp - 75.0f) / 480.0f, 0.0f, 1.0f);
+        const SDL_Color aura{
+            255,
+            static_cast<Uint8>(std::clamp(115.0f + 115.0f * heatT, 0.0f, 255.0f)),
+            static_cast<Uint8>(std::clamp(24.0f + 120.0f * heatT * heatT, 0.0f, 255.0f)),
+            static_cast<Uint8>(38.0f + 85.0f * heatT)
+        };
+        drawFilledCircle(pos, r + 0.14f * heatT + 0.05f, aura);
+    }
+
+    // 2. Explosive hazard pulsing crimson ring + diamond core
+    if (explosive)
+    {
+        const float pulseSpeed = burning ? 18.0f : 4.2f;
+        const float pulse = 0.5f + 0.5f * std::sin(animTimeSeconds * pulseSpeed);
+        const SDL_Color ringCol{ 255, static_cast<Uint8>(55 + 95 * pulse), 50, static_cast<Uint8>(165 + 75 * pulse) };
+        const Vector2 sp = worldToScreen(pos);
+        const int sr = std::max(8, static_cast<int>((r * 0.65f) * pixelsPerUnit));
+        const int cx = static_cast<int>(sp.x);
+        const int cy = static_cast<int>(sp.y);
+        SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(sdlRenderer, ringCol.r, ringCol.g, ringCol.b, ringCol.a);
+        SDL_RenderDrawLine(sdlRenderer, cx, cy - sr, cx + sr, cy);
+        SDL_RenderDrawLine(sdlRenderer, cx + sr, cy, cx, cy + sr);
+        SDL_RenderDrawLine(sdlRenderer, cx, cy + sr, cx - sr, cy);
+        SDL_RenderDrawLine(sdlRenderer, cx - sr, cy, cx, cy - sr);
+    }
+
+    // 3. Animated flickering flame tongues rising upward (-Y in screen-down world)
+    if (burning)
+    {
+        const float baseY = pos.y - r * 0.35f;
+        for (int i = 0; i < 4; ++i)
+        {
+            const float phase = animTimeSeconds * 11.5f + static_cast<float>(i) * 1.7f;
+            const float swayX = std::sin(phase) * (r * 0.25f);
+            const float offX = (static_cast<float>(i) - 1.5f) * (r * 0.36f);
+            const float flameH = r * (0.65f + 0.35f * (0.5f + 0.5f * std::cos(phase * 1.3f)));
+            const Vector2 base(pos.x + offX, baseY);
+            const Vector2 tip(pos.x + offX + swayX, baseY - flameH);
+            const SDL_Color outerF{ 255, static_cast<Uint8>(105 + (i % 2) * 40), 20, 210 };
+            const SDL_Color innerF{ 255, 228, 108, 235 };
+            drawThickScreenLine(sdlRenderer, worldToScreen(base), worldToScreen(tip), 5, outerF);
+            drawThickScreenLine(sdlRenderer, worldToScreen(base), worldToScreen((base + tip) * 0.5f), 3, innerF);
+            drawFilledCircle(base, r * 0.19f, outerF);
+        }
+    }
+}
+
 void Renderer::drawThruster(
     const PhysicsWorld::BodyThruster& thruster,
     float animTimeSeconds
