@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <fstream>
 #include <iostream>
 #include <cassert>
 #include <cmath>
@@ -10,6 +11,7 @@
 #include "Physics/PhysicsWorld.h"
 #include "Physics/SceneSerializer.h"
 #include "Physics/SimulationRecorder.h"
+#include "Renderer/VFXSystem.h"
 
 bool nearlyEqual(float a, float b)
 {
@@ -4214,6 +4216,58 @@ int main()
         rkWorld.triggerRocketStage(2);
         assert(rk.decouplerWeld->isBroken());
         assert(rk.thruster2->enabled);
+    }
+
+    // Test 80: Multi-Layer VFX Particles, Motion Trails & CSV Telemetry Export
+    {
+        VFXSystem vfxSys;
+        vfxSys.emitExhaustPlume(Vector2(0.0f, 0.0f), Vector2(0.0f, 1.0f), 1.2f, true);
+        vfxSys.emitSparks(Vector2(1.0f, 0.0f), Vector2(0.0f, -1.0f), 10, 6.0f);
+        vfxSys.emitDust(Vector2(-1.0f, 0.0f), 0.8f, 8);
+        vfxSys.emitSplash(Vector2(2.0f, 0.0f), 6);
+        assert(vfxSys.getParticleCount() > 20);
+
+        for (int i = 0; i < 10; ++i)
+        {
+            vfxSys.update(1.0f / 60.0f, Vector2(0.0f, 9.81f));
+        }
+        assert(vfxSys.getParticleCount() > 0);
+        // Step past all particle lifetimes
+        for (int i = 0; i < 120; ++i)
+        {
+            vfxSys.update(1.0f / 60.0f, Vector2(0.0f, 9.81f));
+        }
+        assert(vfxSys.getParticleCount() == 0);
+
+        // Motion trail skips jitter, caps length at kMaxTrailPoints, and removes body cleanly
+        RigidBody rocket(2.0f, Vector2(0.0f, 0.0f), 0.3f, 0.2f);
+        vfxSys.recordTrailPoint(&rocket, Vector2(0.0f, 0.0f), 0.0f);
+        vfxSys.recordTrailPoint(&rocket, Vector2(0.01f, 0.01f), 0.1f); // skipped jitter
+        assert(vfxSys.getTrails().at(&rocket).points.size() == 1);
+        for (int i = 1; i <= 120; ++i)
+        {
+            vfxSys.recordTrailPoint(&rocket, Vector2(static_cast<float>(i) * 0.2f, 0.0f), 4.0f);
+        }
+        assert(vfxSys.getTrails().at(&rocket).points.size() == VFXSystem::kMaxTrailPoints);
+        vfxSys.removeTrailForBody(&rocket);
+        assert(vfxSys.getTrailCount() == 0);
+
+        // CSV export writes valid header & body state row
+        const std::string csvPath = "test_vfx_export_tmp.csv";
+        rocket.setTemperature(125.0f);
+        rocket.setElectricCharge(-2.5f);
+        std::vector<RigidBody*> csvBodies = { &rocket };
+        assert(VFXSystem::exportBodyStateCSV(csvPath, 1.5f, csvBodies));
+        {
+            std::ifstream check(csvPath);
+            std::string header, row;
+            assert(std::getline(check, header));
+            assert(std::getline(check, row));
+            assert(header.find("temperature_c") != std::string::npos);
+            assert(row.find("125.0000") != std::string::npos);
+            assert(row.find("-2.5000") != std::string::npos);
+        }
+        std::remove(csvPath.c_str());
     }
 
     std::cout << "All extended PhysicsWorld tests passed!\n";

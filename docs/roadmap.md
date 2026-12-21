@@ -88,7 +88,7 @@
 ### Tier 4 — Playable Game Logic, Robotics &amp; VFX Studio
 - [x] **11. No-Code Trigger Wiring &amp; Playable Game Mode:** `TriggerRule` event-to-action system linking `SensorEnter`, `ImpactThreshold`, `TimerInterval`, and live Play-Mode `KeyPressed` inputs (`WASD`/Arrows/`Space`/`E`) directly to `FireThruster`, `TriggerDecoupler`, `SetMotorSpeed`, `TogglePortal`, `SpawnImpulse`, and `DetonateBlast`, with animated signal wires, JSON serialization, and `World` tab Play Mode &amp; quick-wire controls.
 - [x] **12. Ragdoll / Articulated Robot &amp; IK Builder:** Reusable `PhysicsAssembler` module spawning 1-click 11-part articulated Ragdolls, motorized spring-suspension Rovers, 2-Stage Rocket assemblies, and motorized 2-bone Robotic Arms driven by an analytical law-of-cosines Inverse Kinematics solver (`solveTwoBoneIK` / `updateRoboticArmIK`) with live cursor tracking in the `World` tab.
-- [ ] **13. Multi-Layer VFX Particles, Orbit Trails &amp; Camera Tracking:** Exhaust plumes, shock diamonds, sparks, splashes, shatter dust, persistent motion/orbit ribbon trails, Camera Lock-On (`Track Selected`), and CSV/frame export.
+- [x] **13. Multi-Layer VFX Particles, Orbit Trails &amp; Camera Tracking:** Pure C++ `VFXSystem` module emitting rocket exhaust plumes, Mach shock diamonds, smoke puffs, ballistic impact sparks, shatter dust, and liquid splashes, velocity-tinted persistent motion/orbit ribbon trails (`kMaxTrailPoints = 96`), smooth Camera Lock-On (`Track Selected Body`), CSV body/telemetry export (`telemetry_export.csv`), and `World` tab VFX controls.
 
 ---
 

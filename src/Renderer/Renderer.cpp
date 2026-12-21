@@ -2092,6 +2092,89 @@ void Renderer::drawTriggerWire(
     drawFilledCircle(b, 0.065f, wireCol);
 }
 
+void Renderer::drawVFX(const VFXSystem& vfx, bool drawTrails, bool drawParticles) const
+{
+    if (sdlRenderer == nullptr)
+    {
+        return;
+    }
+
+    SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
+
+    // 1. Velocity-tinted persistent motion / orbit ribbon trails
+    if (drawTrails)
+    {
+        for (const auto& entry : vfx.getTrails())
+        {
+            const auto& pts = entry.second.points;
+            if (pts.size() < 2) continue;
+            const std::size_t n = pts.size();
+            for (std::size_t i = 1; i < n; ++i)
+            {
+                const float t = static_cast<float>(i) / static_cast<float>(n - 1);
+                const float spT = std::clamp(pts[i].speed / 16.0f, 0.0f, 1.0f);
+                const SDL_Color col{
+                    static_cast<Uint8>(std::clamp(64.0f + 190.0f * spT, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(215.0f - 60.0f * spT, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(255.0f - 145.0f * spT, 0.0f, 255.0f)),
+                    static_cast<Uint8>(18.0f + 175.0f * t * t)
+                };
+                drawLineWorld(pts[i - 1].position, pts[i].position, col);
+            }
+        }
+    }
+
+    if (!drawParticles)
+    {
+        return;
+    }
+
+    const auto& particles = vfx.getParticles();
+
+    // Pass A: Soft smoke & shatter dust clouds underneath
+    for (const VFXParticle& p : particles)
+    {
+        if (p.layer != VFXLayer::Smoke && p.layer != VFXLayer::Dust) continue;
+        const float fade = std::clamp(1.0f - (p.age / std::max(0.01f, p.lifetime)), 0.0f, 1.0f);
+        drawFilledCircle(
+            p.position,
+            p.radius,
+            SDL_Color{ p.r, p.g, p.b, static_cast<Uint8>(p.a * fade) }
+        );
+    }
+
+    // Pass B: Bright exhaust flames, shock diamonds, splashes & ballistic sparks
+    for (const VFXParticle& p : particles)
+    {
+        if (p.layer == VFXLayer::Smoke || p.layer == VFXLayer::Dust) continue;
+        const float fade = std::clamp(1.0f - (p.age / std::max(0.01f, p.lifetime)), 0.0f, 1.0f);
+        const SDL_Color col{ p.r, p.g, p.b, static_cast<Uint8>(p.a * fade) };
+
+        if (p.layer == VFXLayer::Spark)
+        {
+            const Vector2 tail = p.position - p.velocity * 0.028f;
+            drawLineWorld(tail, p.position, col);
+            drawFilledCircle(p.position, p.radius * 0.7f, col);
+        }
+        else if (p.layer == VFXLayer::ShockDiamond)
+        {
+            const Vector2 sp = worldToScreen(p.position);
+            const int sr = std::max(3, static_cast<int>(p.radius * pixelsPerUnit));
+            const int cx = static_cast<int>(sp.x);
+            const int cy = static_cast<int>(sp.y);
+            SDL_SetRenderDrawColor(sdlRenderer, col.r, col.g, col.b, col.a);
+            SDL_RenderDrawLine(sdlRenderer, cx, cy - sr, cx + sr, cy);
+            SDL_RenderDrawLine(sdlRenderer, cx + sr, cy, cx, cy + sr);
+            SDL_RenderDrawLine(sdlRenderer, cx, cy + sr, cx - sr, cy);
+            SDL_RenderDrawLine(sdlRenderer, cx - sr, cy, cx, cy - sr);
+        }
+        else
+        {
+            drawFilledCircle(p.position, p.radius, col);
+        }
+    }
+}
+
 void Renderer::drawThruster(
     const PhysicsWorld::BodyThruster& thruster,
     float animTimeSeconds

@@ -19,6 +19,7 @@
 #include "Renderer/EditorUI.h"
 #include "Renderer/FileDialog.h"
 #include "Renderer/Renderer.h"
+#include "Renderer/VFXSystem.h"
 
 namespace
 {
@@ -1567,6 +1568,7 @@ int main()
         auto& timeZones = studioScene.timeZones;
         auto& triggerRules = studioScene.triggerRules;
         std::vector<RoboticArmHandle> activeRobotArms;
+        VFXSystem vfx;
         auto& thrusters = studioScene.thrusters;
         auto& kinematicDrivers = studioScene.kinematicDrivers;
         auto& gravityWells = studioScene.gravityWells;
@@ -4662,6 +4664,37 @@ int main()
 
                     world.update(kFixedDt);
                     flushPendingFractures();
+                    if (viewState.vfxEnabled)
+                    {
+                        for (const PhysicsWorld::BodyThruster* t : world.getThrusters())
+                        {
+                            if (t == nullptr || !t->enabled || t->body == nullptr || removedBodies.contains(t->body)) continue;
+                            if (t->fuelCapacity > 0.0f && t->fuelRemaining <= 0.0f) continue;
+                            const Vector2 origin = t->body->getWorldPoint(t->localPoint);
+                            const Vector2 exDir = t->body->getWorldVector(t->localDirection * -1.0f);
+                            vfx.emitExhaustPlume(origin, exDir, std::clamp(t->thrustForce / 45.0f, 0.5f, 2.0f), true);
+                        }
+                        for (const PhysicsWorld::CollisionEvent& ev : world.getCollisionBeginEvents())
+                        {
+                            if (std::fabs(ev.normalImpulse) > 5.0f)
+                            {
+                                vfx.emitSparks(ev.contactPoint, ev.normal, 7, std::clamp(std::fabs(ev.normalImpulse) * 0.55f, 3.5f, 9.0f));
+                            }
+                        }
+                    }
+                    if (viewState.motionTrailsEnabled)
+                    {
+                        for (RigidBody* b : world.getBodies())
+                        {
+                            if (b == nullptr || !b->isDynamic() || removedBodies.contains(b)) continue;
+                            const float spd = b->getVelocity().magnitude();
+                            if (b == selectedBody || b->isAerodynamicsEnabled() || spd > 2.2f)
+                            {
+                                vfx.recordTrailPoint(b, b->getPosition(), spd);
+                            }
+                        }
+                    }
+                    vfx.update(kFixedDt, world.getGravity());
                     totalSimSeconds += kFixedDt;
                     recorder.pushTelemetry(world, totalSimSeconds);
                     if (recorder.isRecording())
@@ -4684,6 +4717,13 @@ int main()
             }
 
             flushPendingFractures();
+            if (viewState.cameraTrackSelected && selectedBody != nullptr && !removedBodies.contains(selectedBody))
+            {
+                const float blend = std::clamp(1.0f - std::exp(-8.0f * deltaTime), 0.0f, 1.0f);
+                viewState.cameraCenterWorld =
+                    viewState.cameraCenterWorld +
+                    (selectedBody->getPosition() - viewState.cameraCenterWorld) * blend;
+            }
             syncRendererOptions();
             const SDL_Rect canvasRect = syncCanvasLayout();
 
@@ -4784,6 +4824,7 @@ int main()
             }
             renderer.drawCoulombLinks(world);
             renderer.drawSPHFluid(world.getSPHFluid(), totalAnimSeconds);
+            renderer.drawVFX(vfx, viewState.motionTrailsEnabled, viewState.vfxEnabled);
             viewState.sphParticleCount = world.getSPHFluid().size();
             viewState.magneticFieldCount = world.getMagneticFields().size();
             viewState.portalPairCount = world.getPortalPairs().size();
@@ -6263,6 +6304,10 @@ int main()
             for (const PhysicsWorld::ThermalBlastEvent& be : world.drainThermalBlastEvents())
             {
                 shockwaves.push_back(ShockwaveFX{ be.center, 0.0f, 0.42f, be.radius });
+                if (viewState.vfxEnabled)
+                {
+                    vfx.emitBlastFX(be.center, be.radius);
+                }
             }
             if (actions.wireSpaceJumpSelected && selectedBody != nullptr && triggerRules.size() < triggerRules.capacity())
             {
@@ -6360,6 +6405,24 @@ int main()
                 {
                     selectedBody = rk.stage1;
                     setToast("Spawned 2-Stage Rocket Assembly");
+                }
+            }
+            if (actions.clearVFX)
+            {
+                vfx.clearAll();
+                setToast("Cleared VFX & motion trails");
+            }
+            if (actions.exportCSV)
+            {
+                std::string csvErr;
+                const std::string csvPath = "telemetry_export.csv";
+                if (VFXSystem::exportBodyStateCSV(csvPath, totalSimSeconds, world.getBodies(), &csvErr))
+                {
+                    setToast("Exported " + csvPath);
+                }
+                else
+                {
+                    setToast("CSV export failed");
                 }
             }
             if (actions.commitTerrainSketch)

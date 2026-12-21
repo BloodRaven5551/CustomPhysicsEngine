@@ -160,6 +160,9 @@ struct EditorViewState
     std::size_t triggerRuleCount = 0;
     bool playModeEnabled = false;
     bool armIKFollowCursor = false;
+    bool vfxEnabled = true;
+    bool motionTrailsEnabled = true;
+    bool cameraTrackSelected = false;
     std::vector<WorkspaceTabInfo> workspaceTabs;
     int activeWorkspaceTabIndex = 0;
     std::string currentScenePath;
@@ -308,6 +311,8 @@ struct EditorActions
     bool spawnRoverTemplate = false;
     bool spawnRobotArmTemplate = false;
     bool spawnRocketTemplate = false;
+    bool clearVFX = false;
+    bool exportCSV = false;
 
     bool captureSnapshot = false;
     bool restoreSnapshot = false;

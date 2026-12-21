@@ -20,6 +20,7 @@
 #include "Physics/SoftBody.h"
 #include "Physics/WeldJoint.h"
 #include "Physics/WheelJoint.h"
+#include "Renderer/VFXSystem.h"
 
 struct RenderOptions
 {
@@ -148,6 +149,7 @@ public:
         const PhysicsWorld::TriggerRule& rule,
         float animTimeSeconds = 0.0f
     ) const;
+    void drawVFX(const VFXSystem& vfx, bool drawTrails = true, bool drawParticles = true) const;
     void drawThruster(
         const PhysicsWorld::BodyThruster& thruster,
         float animTimeSeconds = 0.0f

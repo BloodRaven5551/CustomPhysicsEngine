@@ -1654,7 +1654,34 @@ int EditorUI::renderWorldTab(
         "Drives spawned Robotic Arm motors via analytical 2-bone law-of-cosines IK to track your mouse.",
         SDL_Color{ 225, 92, 168, 255 }
     );
+    sy += 26;
+
+    // 4g. Multi-Layer VFX, Orbit Trails, Camera Tracking & CSV Export
+    drawSectionLabel(
+        sdl,
+        sx,
+        sy,
+        sw,
+        "VFX, TRAILS & CAMERA",
+        "Polish & Telemetry Export",
+        "Spawns rocket plumes, shock diamonds, sparks, dust & splashes, plus velocity trails and Camera Lock-On."
+    );
+    sy += 22;
+    drawSwitchRow(sdl, sx, sy, sw, "VFX Particles", state.vfxEnabled, "Multi-Layer VFX", "Exhaust plumes, mach shock diamonds, sparks, dust & splashes.", SDL_Color{ 245, 162, 52, 255 });
+    sy += 22;
+    drawSwitchRow(sdl, sx, sy, sw, "Motion / Orbit Trails", state.motionTrailsEnabled, "Ribbon Trails", "Draws speed-tinted fading ribbons behind rockets and fast bodies.", SDL_Color{ 52, 198, 242, 255 });
+    sy += 22;
+    drawSwitchRow(sdl, sx, sy, sw, "Track Selected Body", state.cameraTrackSelected, "Camera Lock-On", "Smoothly centers and follows the selected body across the arena.", SDL_Color{ 148, 128, 255, 255 });
     sy += 24;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 20 }, "Clear VFX", false, SDL_Color{ 192, 68, 68, 255 }, true))
+    {
+        actions.clearVFX = true;
+    }
+    if (drawPillButton(sdl, SDL_Rect{ sx + portalHalfW + 6, sy, portalHalfW, 20 }, "Export CSV", false, SDL_Color{ 48, 152, 116, 255 }, true))
+    {
+        actions.exportCSV = true;
+    }
+    sy += 25;
     drawSlider(sdl, 320, sx, sy, sw, "Camera Zoom", state.cameraZoom, 0.25f, 4.0f, "x", 2, true);
     sy += 26;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 24 }, "Reset Camera View (Home)", false, blue, true))
