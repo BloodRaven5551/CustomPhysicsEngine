@@ -1994,7 +1994,7 @@ void Renderer::drawThermalOverlay(
     const float temp = body.getTemperature();
     const bool burning = body.isBurning();
     const bool explosive = body.isExplosive();
-    if (temp <= 75.0f && !burning && !explosive)
+    if (temp <= 150.0f && !burning && !explosive)
     {
         return;
     }
@@ -2002,17 +2002,17 @@ void Renderer::drawThermalOverlay(
     const Vector2 pos = body.getPosition();
     const float r = body.getBoundingRadius();
 
-    // 1. Heat aura scaling amber -> orange -> incandescent yellow
-    if (temp > 75.0f)
+    // 1. Subtle heat glow rim for genuinely hot bodies (> 150 C)
+    if (temp > 150.0f)
     {
-        const float heatT = std::clamp((temp - 75.0f) / 480.0f, 0.0f, 1.0f);
+        const float heatT = std::clamp((temp - 150.0f) / 500.0f, 0.0f, 1.0f);
         const SDL_Color aura{
             255,
-            static_cast<Uint8>(std::clamp(115.0f + 115.0f * heatT, 0.0f, 255.0f)),
-            static_cast<Uint8>(std::clamp(24.0f + 120.0f * heatT * heatT, 0.0f, 255.0f)),
-            static_cast<Uint8>(38.0f + 85.0f * heatT)
+            static_cast<Uint8>(std::clamp(110.0f + 95.0f * heatT, 0.0f, 255.0f)),
+            static_cast<Uint8>(std::clamp(22.0f + 65.0f * heatT * heatT, 0.0f, 255.0f)),
+            static_cast<Uint8>(16.0f + 38.0f * heatT)
         };
-        drawFilledCircle(pos, r + 0.14f * heatT + 0.05f, aura);
+        drawFilledCircle(pos, r + 0.06f * heatT, aura);
     }
 
     // 2. Explosive hazard pulsing crimson ring + diamond core

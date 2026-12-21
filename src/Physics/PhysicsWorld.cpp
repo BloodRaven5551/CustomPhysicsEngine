@@ -1461,14 +1461,34 @@ void PhysicsWorld::updateThermodynamics(float deltaTime)
         }
     }
 
-    // 2) Frictional & impact collision heating
+    // 2) Frictional sliding & high-energy impact heating (ignore gentle/resting contacts)
+    for (const CollisionEvent& ev : collisionBeginEvents)
+    {
+        const float normalImp = std::fabs(ev.normalImpulse);
+        if (normalImp > 6.5f)
+        {
+            const float impactHeat = (normalImp - 6.5f) * 3.0f;
+            if (ev.bodyA != nullptr && ev.bodyA->isDynamic()) ev.bodyA->addHeat(impactHeat);
+            if (ev.bodyB != nullptr && ev.bodyB->isDynamic()) ev.bodyB->addHeat(impactHeat);
+        }
+    }
     for (const CollisionEvent& ev : activeCollisionEvents)
     {
-        const float heat = std::fabs(ev.tangentImpulse) * 14.0f + std::fabs(ev.normalImpulse) * 4.5f;
-        if (heat > 0.25f)
+        const float tangImp = std::fabs(ev.tangentImpulse);
+        if (tangImp <= 1.2f)
         {
-            if (ev.bodyA != nullptr) ev.bodyA->addHeat(heat);
-            if (ev.bodyB != nullptr) ev.bodyB->addHeat(heat);
+            continue;
+        }
+        const Vector2 velA = (ev.bodyA != nullptr) ? ev.bodyA->getVelocity() : Vector2(0.0f, 0.0f);
+        const Vector2 velB = (ev.bodyB != nullptr) ? ev.bodyB->getVelocity() : Vector2(0.0f, 0.0f);
+        const Vector2 relVel = velA - velB;
+        const Vector2 tangDir(-ev.normal.y, ev.normal.x);
+        const float slideSpeed = std::fabs(relVel.dot(tangDir));
+        if (slideSpeed > 2.5f)
+        {
+            const float fricHeat = (slideSpeed - 2.5f) * tangImp * 4.5f * deltaTime;
+            if (ev.bodyA != nullptr && ev.bodyA->isDynamic()) ev.bodyA->addHeat(fricHeat);
+            if (ev.bodyB != nullptr && ev.bodyB->isDynamic()) ev.bodyB->addHeat(fricHeat);
         }
     }
 

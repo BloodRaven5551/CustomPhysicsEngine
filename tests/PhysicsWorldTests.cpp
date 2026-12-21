@@ -3985,6 +3985,20 @@ int main()
         }
         assert(hot.getTemperature() < 340.0f && hot.getTemperature() > 20.0f);
 
+        // 1b) Regression: resting bodies on a static floor must stay cool (no phantom glow)
+        PhysicsWorld restHeatWorld;
+        restHeatWorld.setGravity(Vector2(0.0f, 9.81f));
+        RigidBody floorBody(0.0f, Vector2(0.0f, 5.0f), OBBCollider(6.0f, 0.5f), 0.0f, 0.1f);
+        RigidBody restingBox(2.0f, Vector2(0.0f, 4.0f), OBBCollider(0.5f, 0.5f), 0.0f, 0.05f);
+        restHeatWorld.addBody(&floorBody);
+        restHeatWorld.addBody(&restingBox);
+        for (int i = 0; i < 180; ++i)
+        {
+            restHeatWorld.update(1.0f / 60.0f);
+        }
+        assert(floorBody.getTemperature() <= 21.0f);
+        assert(restingBox.getTemperature() < 35.0f);
+
         // 2) Fire spread between adjacent flammable crates
         PhysicsWorld fireWorld;
         fireWorld.setGravity(Vector2(0.0f, 0.0f));
