@@ -372,46 +372,46 @@ SPHMaterialParams SPHFluid::getMaterialParams(SPHMaterial material)
     {
         case SPHMaterial::Water:
             params.restDensity = 2.6f;
-            params.particleMass = 0.085f;
-            params.stiffness = 18.0f;
-            params.viscosity = 0.28f;
-            params.cohesion = 0.06f;
-            params.friction = 0.02f;
-            params.restitution = 0.14f;
-            params.linearDamping = 0.12f;
+            params.particleMass = 0.030f;
+            params.stiffness = 16.0f;
+            params.viscosity = 0.18f;
+            params.cohesion = 0.04f;
+            params.friction = 0.01f;
+            params.restitution = 0.10f;
+            params.linearDamping = 0.08f;
             params.granular = false;
             break;
         case SPHMaterial::Oil:
-            params.restDensity = 1.9f;
-            params.particleMass = 0.056f;
+            params.restDensity = 1.85f;
+            params.particleMass = 0.019f;
             params.stiffness = 14.0f;
-            params.viscosity = 0.72f;
-            params.cohesion = 0.04f;
-            params.friction = 0.04f;
-            params.restitution = 0.08f;
-            params.linearDamping = 0.18f;
+            params.viscosity = 0.44f;
+            params.cohesion = 0.07f;
+            params.friction = 0.02f;
+            params.restitution = 0.06f;
+            params.linearDamping = 0.12f;
             params.granular = false;
             break;
         case SPHMaterial::Lava:
-            params.restDensity = 3.8f;
-            params.particleMass = 0.135f;
+            params.restDensity = 4.6f;
+            params.particleMass = 0.056f;
             params.stiffness = 22.0f;
-            params.viscosity = 2.85f;
-            params.cohesion = 0.20f;
-            params.friction = 0.22f;
-            params.restitution = 0.04f;
-            params.linearDamping = 0.45f;
+            params.viscosity = 4.4f;
+            params.cohesion = 0.36f;
+            params.friction = 0.28f;
+            params.restitution = 0.02f;
+            params.linearDamping = 0.55f;
             params.granular = false;
             break;
         case SPHMaterial::Sand:
-            params.restDensity = 3.6f;
-            params.particleMass = 0.115f;
+            params.restDensity = 4.2f;
+            params.particleMass = 0.046f;
             params.stiffness = 10.0f;
-            params.viscosity = 1.6f;
+            params.viscosity = 1.8f;
             params.cohesion = 0.0f;
-            params.friction = 0.78f;
-            params.restitution = 0.03f;
-            params.linearDamping = 0.65f;
+            params.friction = 0.82f;
+            params.restitution = 0.02f;
+            params.linearDamping = 0.70f;
             params.granular = true;
             break;
     }
@@ -435,6 +435,9 @@ bool SPHFluid::addParticle(
     p.mass = mp.particleMass;
     p.restDensity = mp.restDensity;
     p.density = mp.restDensity;
+    p.temperature = (material == SPHMaterial::Lava) ? 1050.0f : 20.0f;
+    p.burning = false;
+    p.burnTimer = 0.0f;
     p.material = material;
     p.colorVariant = static_cast<std::uint8_t>((emitCounter * 73U + 19U) & 0xFFU);
     ++emitCounter;
@@ -502,6 +505,22 @@ void SPHFluid::clear()
 {
     particles.clear();
     particleNext.clear();
+    reactionEvents.clear();
+}
+
+std::vector<SPHReactionEvent> SPHFluid::drainReactionEvents()
+{
+    std::vector<SPHReactionEvent> out;
+    out.swap(reactionEvents);
+    return out;
+}
+
+void SPHFluid::pushReactionEvent(const Vector2& position, SPHReactionType type, float intensity)
+{
+    if (reactionEvents.size() < 96)
+    {
+        reactionEvents.push_back(SPHReactionEvent{ position, type, intensity });
+    }
 }
 
 void SPHFluid::setMaxParticles(std::size_t cap)
@@ -660,18 +679,32 @@ void SPHFluid::computeForces(const Vector2& gravity)
                         fCohesion += dir * (-mi.cohesion * cohWeight * pj.mass * 24.0f);
                     }
 
+                    // Hydrophobic immiscibility between Oil and Water for crisp golden-on-clear layering
+                    if ((pi.material == SPHMaterial::Oil && pj.material == SPHMaterial::Water) ||
+                        (pi.material == SPHMaterial::Water && pj.material == SPHMaterial::Oil))
+                    {
+                        const float sepWeight = (1.0f - r / h);
+                        fPressure += dir * (sepWeight * 65.0f * pi.mass);
+                    }
+
                     // Near-range incompressible cushion preventing particle overlap/stack collapse
                     if (r2 < minSep2)
                     {
                         const float overlap = minSep - r;
-                        fPressure += dir * (overlap * 115.0f * pi.mass);
+                        fPressure += dir * (overlap * 140.0f * pi.mass);
                     }
                 }
             }
         }
 
         // Apply buoyant gravity scaling in multi-phase mixes using material density
-        Vector2 totalForce = fPressure + fVisc + fCohesion + gravity * pi.mass;
+        Vector2 gEff = gravity;
+        if (pi.material == SPHMaterial::Oil && pi.density > 2.0f)
+        {
+            // Light oil surrounded by denser water rises cleanly to the surface
+            gEff = gravity * (-0.35f);
+        }
+        Vector2 totalForce = fPressure + fVisc + fCohesion + gEff * pi.mass;
         const float maxF = kMaxAccel * pi.mass;
         const float fSq = totalForce.squaredMagnitude();
         if (fSq > maxF * maxF)
@@ -774,6 +807,154 @@ void SPHFluid::resolveBoundaries(
     }
 }
 
+void SPHFluid::updatePhaseReactions(float dt, const Vector2& /*gravity*/)
+{
+    if (particles.empty() || dt <= 0.0f)
+    {
+        return;
+    }
+
+    const float h = smoothingRadius * 1.25f;
+    const float h2 = h * h;
+    const float invH = 1.0f / smoothingRadius;
+    const std::size_t n = particles.size();
+    std::vector<std::uint8_t> evaporate(n, 0);
+
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        SPHParticle& pi = particles[i];
+        const int cx = static_cast<int>(std::floor(pi.position.x * invH));
+        const int cy = static_cast<int>(std::floor(pi.position.y * invH));
+
+        if (pi.material == SPHMaterial::Water)
+        {
+            int lavaNear = 0;
+            int fireOilNear = 0;
+            for (int dy = -1; dy <= 1; ++dy)
+            {
+                for (int dx = -1; dx <= 1; ++dx)
+                {
+                    const int bucket = hashCell(cx + dx, cy + dy);
+                    for (int j = cellHead[bucket]; j != -1; j = particleNext[j])
+                    {
+                        if (static_cast<std::size_t>(j) == i) continue;
+                        SPHParticle& pj = particles[j];
+                        if ((pi.position - pj.position).squaredMagnitude() > h2) continue;
+
+                        if (pj.material == SPHMaterial::Lava)
+                        {
+                            ++lavaNear;
+                            pj.temperature = std::max(300.0f, pj.temperature - 140.0f * dt);
+                        }
+                        else if (pj.material == SPHMaterial::Oil && pj.burning)
+                        {
+                            ++fireOilNear;
+                            pj.burnTimer = std::max(0.0f, pj.burnTimer - 3.6f * dt);
+                            pj.temperature = std::max(20.0f, pj.temperature - 220.0f * dt);
+                            if (pj.burnTimer <= 0.0f || pj.temperature < 110.0f)
+                            {
+                                pj.burning = false;
+                                pushReactionEvent(pj.position, SPHReactionType::FireDouse, 1.0f);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (lavaNear > 0)
+            {
+                pi.temperature += 520.0f * static_cast<float>(std::min(lavaNear, 3)) * dt;
+            }
+            else if (fireOilNear > 0)
+            {
+                pi.temperature += 320.0f * static_cast<float>(std::min(fireOilNear, 3)) * dt;
+            }
+            else if (pi.temperature > 20.0f)
+            {
+                pi.temperature = std::max(20.0f, pi.temperature - 45.0f * dt);
+            }
+
+            if (pi.temperature >= 100.0f)
+            {
+                evaporate[i] = 1;
+                pushReactionEvent(pi.position, SPHReactionType::Steam, 1.0f);
+            }
+        }
+        else if (pi.material == SPHMaterial::Oil)
+        {
+            if (!pi.burning)
+            {
+                bool touchHeat = false;
+                for (int dy = -1; dy <= 1 && !touchHeat; ++dy)
+                {
+                    for (int dx = -1; dx <= 1 && !touchHeat; ++dx)
+                    {
+                        const int bucket = hashCell(cx + dx, cy + dy);
+                        for (int j = cellHead[bucket]; j != -1; j = particleNext[j])
+                        {
+                            if (static_cast<std::size_t>(j) == i) continue;
+                            const SPHParticle& pj = particles[j];
+                            if ((pi.position - pj.position).squaredMagnitude() > h2) continue;
+                            if (pj.material == SPHMaterial::Lava ||
+                                (pj.material == SPHMaterial::Oil && pj.burning))
+                            {
+                                touchHeat = true;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (touchHeat)
+                {
+                    pi.temperature += 420.0f * dt;
+                    if (pi.temperature >= 160.0f)
+                    {
+                        pi.burning = true;
+                        pi.burnTimer = 4.2f;
+                        pushReactionEvent(pi.position, SPHReactionType::OilIgnition, 1.0f);
+                    }
+                }
+                else if (pi.temperature > 20.0f)
+                {
+                    pi.temperature = std::max(20.0f, pi.temperature - 35.0f * dt);
+                }
+            }
+            else
+            {
+                pi.temperature = std::max(pi.temperature, 380.0f);
+                pi.burnTimer -= dt;
+                if ((emitCounter++ & 7U) == 0U)
+                {
+                    pushReactionEvent(pi.position, SPHReactionType::OilIgnition, 0.55f);
+                }
+                if (pi.burnTimer <= 0.0f)
+                {
+                    evaporate[i] = 1;
+                }
+            }
+        }
+        else if (pi.material == SPHMaterial::Lava && pi.temperature < 1050.0f)
+        {
+            pi.temperature = std::min(1050.0f, pi.temperature + 18.0f * dt);
+        }
+    }
+
+    // Compact out evaporated water / spent burning oil
+    std::size_t writeIdx = 0;
+    for (std::size_t readIdx = 0; readIdx < n; ++readIdx)
+    {
+        if (!evaporate[readIdx])
+        {
+            if (writeIdx != readIdx)
+            {
+                particles[writeIdx] = particles[readIdx];
+            }
+            ++writeIdx;
+        }
+    }
+    particles.resize(writeIdx);
+}
+
 void SPHFluid::step(
     float deltaTime,
     const Vector2& gravity,
@@ -813,4 +994,6 @@ void SPHFluid::step(
 
         resolveBoundaries(dt, bodies, planes);
     }
+    rebuildSpatialHash();
+    updatePhaseReactions(std::min(deltaTime, 1.0f / 30.0f), gravity);
 }

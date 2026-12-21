@@ -3921,10 +3921,10 @@ int main()
                         {
                             world.getSPHFluid().emitStream(
                                 worldPos,
-                                0.30f,
-                                6,
+                                0.16f,
+                                10,
                                 static_cast<SPHMaterial>(std::clamp(viewState.sphMaterial, 0, 3)),
-                                Vector2(0.0f, 1.2f)
+                                Vector2(0.0f, 1.5f)
                             );
                         }
                         else if (viewState.activeTool == WorkbenchTool::Blast)
@@ -4566,10 +4566,10 @@ int main()
                             const Vector2 pourWorld = renderer.screenToWorld(pmx, pmy);
                             world.getSPHFluid().emitStream(
                                 pourWorld,
-                                0.32f,
-                                3,
+                                0.18f,
+                                6,
                                 static_cast<SPHMaterial>(std::clamp(viewState.sphMaterial, 0, 3)),
-                                Vector2(0.0f, 1.4f)
+                                Vector2(0.0f, 1.7f)
                             );
                         }
                     }
@@ -4695,6 +4695,28 @@ int main()
                         }
                     }
                     vfx.update(kFixedDt, world.getGravity());
+                    if (viewState.vfxEnabled)
+                    {
+                        for (const SPHReactionEvent& rx : world.getSPHFluid().drainReactionEvents())
+                        {
+                            if (rx.type == SPHReactionType::Steam)
+                            {
+                                vfx.emitSteam(rx.position, 2, rx.intensity);
+                            }
+                            else if (rx.type == SPHReactionType::FireDouse)
+                            {
+                                vfx.emitSteam(rx.position, 6, 1.5f);
+                            }
+                            else if (rx.type == SPHReactionType::OilIgnition)
+                            {
+                                vfx.emitFirePuff(rx.position, 2, rx.intensity);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        world.getSPHFluid().drainReactionEvents();
+                    }
                     totalSimSeconds += kFixedDt;
                     recorder.pushTelemetry(world, totalSimSeconds);
                     if (recorder.isRecording())
@@ -6161,9 +6183,9 @@ int main()
                 const Vector2 centerWorld = renderer.screenToWorld(cx, cy);
                 const std::size_t added = world.getSPHFluid().emitBlock(
                     centerWorld + Vector2(0.0f, -1.5f),
-                    14,
-                    9,
-                    0.19f,
+                    24,
+                    11,
+                    0.10f,
                     static_cast<SPHMaterial>(std::clamp(viewState.sphMaterial, 0, 3))
                 );
                 setToast(added > 0 ? ("Poured " + std::to_string(added) + " SPH particles") : "SPH particle cap reached");

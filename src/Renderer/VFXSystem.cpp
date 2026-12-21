@@ -202,6 +202,52 @@ void VFXSystem::emitBlastFX(const Vector2& center, float blastRadius)
     emitDust(center, std::min(1.8f, blastRadius * 0.4f), 14);
 }
 
+void VFXSystem::emitSteam(const Vector2& origin, int count, float scale)
+{
+    const int nCount = std::clamp(count, 1, 16);
+    const float sc = std::clamp(scale, 0.4f, 2.5f);
+    for (int i = 0; i < nCount; ++i)
+    {
+        VFXParticle puff;
+        puff.position = origin + Vector2(nextRandSigned() * 0.14f, -0.06f);
+        puff.velocity = Vector2(nextRandSigned() * 0.85f, -(1.6f + 1.8f * nextRand01()) * sc);
+        puff.radius = (0.10f + 0.08f * nextRand01()) * sc;
+        puff.growthRate = 0.46f * sc;
+        puff.lifetime = 0.75f + 0.65f * nextRand01();
+        puff.gravityScale = -0.18f;
+        puff.drag = 1.8f;
+        puff.r = 238;
+        puff.g = 244;
+        puff.b = 250;
+        puff.a = 155;
+        puff.layer = VFXLayer::Smoke;
+        pushParticle(puff);
+    }
+}
+
+void VFXSystem::emitFirePuff(const Vector2& origin, int count, float scale)
+{
+    const int nCount = std::clamp(count, 1, 12);
+    const float sc = std::clamp(scale, 0.4f, 2.5f);
+    for (int i = 0; i < nCount; ++i)
+    {
+        VFXParticle flame;
+        flame.position = origin + Vector2(nextRandSigned() * 0.09f, -0.04f);
+        flame.velocity = Vector2(nextRandSigned() * 0.65f, -(1.4f + 1.6f * nextRand01()) * sc);
+        flame.radius = (0.065f + 0.05f * nextRand01()) * sc;
+        flame.growthRate = 0.08f;
+        flame.lifetime = 0.22f + 0.22f * nextRand01();
+        flame.gravityScale = -0.12f;
+        flame.drag = 2.0f;
+        flame.r = 255;
+        flame.g = static_cast<std::uint8_t>(115 + 115 * nextRand01());
+        flame.b = static_cast<std::uint8_t>(22 + 45 * nextRand01());
+        flame.a = 225;
+        flame.layer = VFXLayer::Exhaust;
+        pushParticle(flame);
+    }
+}
+
 void VFXSystem::recordTrailPoint(const RigidBody* body, const Vector2& position, float speed)
 {
     if (body == nullptr)

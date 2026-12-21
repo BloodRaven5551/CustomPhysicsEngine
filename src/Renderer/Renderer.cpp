@@ -1585,37 +1585,44 @@ void Renderer::drawSPHFluid(const SPHFluid& sph, float animTimeSeconds) const
     }
 
     const float baseR = sph.getParticleRadius();
-    const float pulse = 0.5f + 0.5f * std::sin(animTimeSeconds * 4.5f);
+    const float pulse = 0.5f + 0.5f * std::sin(animTimeSeconds * 3.8f);
     const auto& particles = sph.getParticles();
 
-    // Pass 1: Soft outer halos for fluid materials (gives lush connected liquid silhouette)
+    // Pass 1: Continuous translucent sheet merging neighboring droplets (seamless liquid body!)
     for (const SPHParticle& p : particles)
     {
         if (p.material == SPHMaterial::Sand)
         {
             continue;
         }
-        SDL_Color halo;
-        float haloRadius = baseR * 1.55f;
-        switch (p.material)
+        if (p.material == SPHMaterial::Water)
         {
-            case SPHMaterial::Water:
-                halo = SDL_Color{ 35, 145, 235, 92 };
-                break;
-            case SPHMaterial::Oil:
-                halo = SDL_Color{ 148, 128, 38, 95 };
-                break;
-            case SPHMaterial::Lava:
-                halo = SDL_Color{ 245, 82, 22, static_cast<Uint8>(108 + 26 * pulse) };
-                haloRadius = baseR * 1.65f;
-                break;
-            default:
-                continue;
+            // Clear translucent pale-blue/aqua water matching realistic glass-tank clarity
+            drawFilledCircle(p.position, baseR * 2.55f, SDL_Color{ 148, 212, 245, 76 });
         }
-        drawFilledCircle(p.position, haloRadius, halo);
+        else if (p.material == SPHMaterial::Oil)
+        {
+            // Smooth rich golden-yellow oil sheet floating distinctly over clear water
+            drawFilledCircle(p.position, baseR * 2.45f, SDL_Color{ 238, 184, 18, 108 });
+        }
+        else if (p.material == SPHMaterial::Lava)
+        {
+            // Thick molten deep crimson outer crust glow
+            const float heatT = std::clamp((p.temperature - 300.0f) / 750.0f, 0.0f, 1.0f);
+            drawFilledCircle(
+                p.position,
+                baseR * 2.65f,
+                SDL_Color{
+                    static_cast<Uint8>(135 + 65 * heatT),
+                    static_cast<Uint8>(20 + 25 * heatT),
+                    10,
+                    static_cast<Uint8>(122 + 24 * pulse)
+                }
+            );
+        }
     }
 
-    // Pass 2: Crisp particle cores & specular / glowing highlights
+    // Pass 2: Seamless mid-body liquid fill (no hard dark dot edges)
     for (const SPHParticle& p : particles)
     {
         const float jitter = (static_cast<float>(p.colorVariant) / 255.0f - 0.5f);
@@ -1623,55 +1630,77 @@ void Renderer::drawSPHFluid(const SPHFluid& sph, float animTimeSeconds) const
         {
             case SPHMaterial::Water:
             {
-                const float speedT = std::clamp(p.velocity.magnitude() / 8.0f, 0.0f, 1.0f);
-                const SDL_Color core{
-                    static_cast<Uint8>(std::clamp(58.0f + 95.0f * speedT + jitter * 18.0f, 0.0f, 255.0f)),
-                    static_cast<Uint8>(std::clamp(178.0f + 58.0f * speedT + jitter * 16.0f, 0.0f, 255.0f)),
-                    255,
-                    228
+                const float speedT = std::clamp(p.velocity.magnitude() / 7.5f, 0.0f, 1.0f);
+                const SDL_Color bodyCol{
+                    static_cast<Uint8>(std::clamp(172.0f + 50.0f * speedT + jitter * 12.0f, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(224.0f + 24.0f * speedT + jitter * 10.0f, 0.0f, 255.0f)),
+                    250,
+                    128
                 };
-                drawFilledCircle(p.position, baseR * 1.05f, core);
-                if (speedT > 0.18f || (p.colorVariant & 3U) == 0U)
+                drawFilledCircle(p.position, baseR * 1.55f, bodyCol);
+                if (speedT > 0.25f)
                 {
                     drawFilledCircle(
-                        p.position + Vector2(-baseR * 0.28f, -baseR * 0.28f),
-                        baseR * 0.34f,
-                        SDL_Color{ 225, 246, 255, 195 }
+                        p.position + Vector2(-baseR * 0.35f, -baseR * 0.35f),
+                        baseR * 0.52f,
+                        SDL_Color{ 240, 252, 255, 130 }
                     );
                 }
                 break;
             }
             case SPHMaterial::Oil:
             {
-                const SDL_Color core{
-                    static_cast<Uint8>(std::clamp(112.0f + jitter * 24.0f, 0.0f, 255.0f)),
-                    static_cast<Uint8>(std::clamp(98.0f + jitter * 20.0f, 0.0f, 255.0f)),
-                    static_cast<Uint8>(std::clamp(32.0f + jitter * 12.0f, 0.0f, 255.0f)),
-                    235
+                const SDL_Color golden{
+                    static_cast<Uint8>(std::clamp(242.0f + jitter * 16.0f, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(186.0f + jitter * 22.0f, 0.0f, 255.0f)),
+                    static_cast<Uint8>(std::clamp(22.0f + jitter * 14.0f, 0.0f, 255.0f)),
+                    178
                 };
-                drawFilledCircle(p.position, baseR * 1.08f, core);
-                drawFilledCircle(
-                    p.position + Vector2(-baseR * 0.26f, -baseR * 0.26f),
-                    baseR * 0.30f,
-                    SDL_Color{ 220, 200, 115, 175 }
-                );
+                drawFilledCircle(p.position, baseR * 1.50f, golden);
+                // Warm bright yellow sheen glint
+                if ((p.colorVariant & 3U) == 0U)
+                {
+                    drawFilledCircle(
+                        p.position + Vector2(-baseR * 0.28f, -baseR * 0.30f),
+                        baseR * 0.45f,
+                        SDL_Color{ 255, 238, 128, 150 }
+                    );
+                }
+                // Flickering flames when oil catches fire from lava!
+                if (p.burning)
+                {
+                    const float sway = std::sin(animTimeSeconds * 16.0f + p.colorVariant * 0.2f) * baseR * 0.6f;
+                    const Vector2 tip = p.position + Vector2(sway, -baseR * (4.2f + 1.4f * pulse));
+                    drawThickScreenLine(sdlRenderer, worldToScreen(p.position), worldToScreen(tip), 3, SDL_Color{ 255, 92, 16, 215 });
+                    drawFilledCircle(p.position + Vector2(0.0f, -baseR * 1.2f), baseR * 0.9f, SDL_Color{ 255, 224, 78, 220 });
+                }
                 break;
             }
             case SPHMaterial::Lava:
             {
-                const float heat = 0.5f + 0.5f * std::sin(animTimeSeconds * 3.8f + p.colorVariant * 0.07f);
-                const SDL_Color crust{
-                    245,
-                    static_cast<Uint8>(std::clamp(90.0f + 78.0f * heat, 0.0f, 255.0f)),
-                    static_cast<Uint8>(std::clamp(22.0f + 26.0f * heat, 0.0f, 255.0f)),
-                    248
+                const float heatT = std::clamp((p.temperature - 300.0f) / 750.0f, 0.0f, 1.0f);
+                const float wave = 0.5f + 0.5f * std::sin(animTimeSeconds * 3.1f + p.colorVariant * 0.09f);
+                // Dense red-orange magma body + glowing yellow incandescent vein cores
+                const SDL_Color magma{
+                    static_cast<Uint8>(195 + 60 * heatT),
+                    static_cast<Uint8>(38 + 68 * heatT * wave),
+                    static_cast<Uint8>(8 + 16 * heatT),
+                    242
                 };
-                drawFilledCircle(p.position, baseR * 1.12f, crust);
-                drawFilledCircle(
-                    p.position,
-                    baseR * 0.52f,
-                    SDL_Color{ 255, static_cast<Uint8>(205 + 42 * heat), static_cast<Uint8>(80 + 48 * heat), 245 }
-                );
+                drawFilledCircle(p.position, baseR * 1.55f, magma);
+                if (heatT > 0.25f)
+                {
+                    drawFilledCircle(
+                        p.position,
+                        baseR * (0.68f + 0.28f * wave),
+                        SDL_Color{
+                            255,
+                            static_cast<Uint8>(std::clamp(165.0f + 78.0f * wave * heatT, 0.0f, 255.0f)),
+                            static_cast<Uint8>(std::clamp(25.0f + 55.0f * heatT, 0.0f, 255.0f)),
+                            235
+                        }
+                    );
+                }
                 break;
             }
             case SPHMaterial::Sand:
@@ -1682,7 +1711,7 @@ void Renderer::drawSPHFluid(const SPHFluid& sph, float animTimeSeconds) const
                     static_cast<Uint8>(std::clamp(112.0f + jitter * 26.0f, 0.0f, 255.0f)),
                     255
                 };
-                drawFilledCircle(p.position, baseR * 0.96f, grain);
+                drawFilledCircle(p.position, baseR * 1.02f, grain);
                 break;
             }
         }

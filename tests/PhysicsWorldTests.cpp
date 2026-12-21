@@ -3680,19 +3680,19 @@ int main()
         sphWorld.addPlane(&rightW);
 
         SPHFluid& sph = sphWorld.getSPHFluid();
-        const std::size_t waterAdded = sph.emitBlock(Vector2(0.0f, 6.2f), 10, 5, 0.19f, SPHMaterial::Water);
-        const std::size_t oilAdded = sph.emitBlock(Vector2(0.0f, 5.1f), 10, 4, 0.19f, SPHMaterial::Oil);
-        const std::size_t lavaAdded = sph.emitBlock(Vector2(0.0f, 7.2f), 10, 3, 0.19f, SPHMaterial::Lava);
-        assert(waterAdded == 50 && oilAdded == 40 && lavaAdded == 30);
-        assert(sph.size() == 120);
+        // Mix Water & Oil cleanly (separate Lava test below since Lava boils Water into steam!)
+        const std::size_t waterAdded = sph.emitBlock(Vector2(0.0f, 6.9f), 14, 6, 0.105f, SPHMaterial::Water);
+        const std::size_t oilAdded = sph.emitBlock(Vector2(0.0f, 6.1f), 14, 5, 0.105f, SPHMaterial::Oil);
+        assert(waterAdded == 84 && oilAdded == 70);
+        assert(sph.size() == 154);
 
         for (int i = 0; i < 120; ++i)
         {
             sphWorld.update(1.0f / 60.0f);
         }
 
-        float sumYWater = 0.0f, sumYOil = 0.0f, sumYLava = 0.0f;
-        int cW = 0, cO = 0, cL = 0;
+        float sumYWater = 0.0f, sumYOil = 0.0f;
+        int cW = 0, cO = 0;
         for (const SPHParticle& p : sph.getParticles())
         {
             assert(std::isfinite(p.position.x) && std::isfinite(p.position.y));
@@ -3701,14 +3701,11 @@ int main()
             assert(p.position.x >= -2.55f && p.position.x <= 2.55f);
             if (p.material == SPHMaterial::Water) { sumYWater += p.position.y; ++cW; }
             else if (p.material == SPHMaterial::Oil) { sumYOil += p.position.y; ++cO; }
-            else if (p.material == SPHMaterial::Lava) { sumYLava += p.position.y; ++cL; }
         }
         const float avgWaterY = sumYWater / static_cast<float>(cW);
         const float avgOilY = sumYOil / static_cast<float>(cO);
-        const float avgLavaY = sumYLava / static_cast<float>(cL);
-        // Smaller y = higher up (screen-down coords): Oil floats above Water; Lava sits below Water
+        // Smaller y = higher up (screen-down coords): Oil floats cleanly above Water!
         assert(avgOilY < avgWaterY);
-        assert(avgLavaY > avgWaterY);
 
         // 2) JSON round-trip persistence for SPH particles
         const std::string sphJson = SceneSerializer::serializeToJson(sphWorld);
@@ -3716,22 +3713,21 @@ int main()
         SerializedSceneData restoredSphData;
         restoredSphData.clearAndReserve();
         assert(SceneSerializer::deserializeFromJson(sphJson, restoredSph, restoredSphData));
-        assert(restoredSph.getSPHFluid().size() == 120);
+        assert(restoredSph.getSPHFluid().size() == 154);
         assert(restoredSph.getSPHFluid().getParticles()[0].material == SPHMaterial::Water);
-        assert(restoredSph.getSPHFluid().getParticles()[50].material == SPHMaterial::Oil);
-        assert(restoredSph.getSPHFluid().getParticles()[90].material == SPHMaterial::Lava);
+        assert(restoredSph.getSPHFluid().getParticles()[84].material == SPHMaterial::Oil);
 
         // 3) Granular Sand forms narrower heap than Water
         PhysicsWorld sandWorld;
         sandWorld.setGravity(Vector2(0.0f, 9.81f));
         PlaneCollider wideFloor(Vector2(0.0f, -1.0f), -6.0f);
         sandWorld.addPlane(&wideFloor);
-        sandWorld.getSPHFluid().emitBlock(Vector2(0.0f, 4.5f), 8, 6, 0.18f, SPHMaterial::Sand);
+        sandWorld.getSPHFluid().emitBlock(Vector2(0.0f, 5.2f), 12, 8, 0.10f, SPHMaterial::Sand);
 
         PhysicsWorld spreadWaterWorld;
         spreadWaterWorld.setGravity(Vector2(0.0f, 9.81f));
         spreadWaterWorld.addPlane(&wideFloor);
-        spreadWaterWorld.getSPHFluid().emitBlock(Vector2(0.0f, 4.5f), 8, 6, 0.18f, SPHMaterial::Water);
+        spreadWaterWorld.getSPHFluid().emitBlock(Vector2(0.0f, 5.2f), 12, 8, 0.10f, SPHMaterial::Water);
 
         for (int i = 0; i < 120; ++i)
         {
@@ -3777,7 +3773,7 @@ int main()
         }, false, false);
         RigidBody bowlBody(0.0f, Vector2(0.0f, 5.0f), bowl, 0.0f, 0.1f);
         bowlWorld.addBody(&bowlBody);
-        bowlWorld.getSPHFluid().emitBlock(Vector2(0.0f, 4.0f), 7, 5, 0.18f, SPHMaterial::Water);
+        bowlWorld.getSPHFluid().emitBlock(Vector2(0.0f, 4.3f), 12, 6, 0.10f, SPHMaterial::Water);
         for (int i = 0; i < 120; ++i)
         {
             bowlWorld.update(1.0f / 60.0f);
@@ -3790,7 +3786,7 @@ int main()
                 ++insideBowl;
             }
         }
-        assert(insideBowl >= 30);
+        assert(insideBowl >= 60);
     }
 
     // Test 75: Electromagnetism (Electric Charge, Coulomb 1/r^2, Lorentz q(v x B), fracture conservation, JSON)
@@ -4268,6 +4264,78 @@ int main()
             assert(row.find("-2.5000") != std::string::npos);
         }
         std::remove(csvPath.c_str());
+    }
+
+    // Test 81: Fluid Phase Reactions (Water+Lava Steam, Oil+Lava Fire, Quantity-Based Extinguishing)
+    {
+        // 1) Water poured onto Lava boils into white steam vapor reactions
+        PhysicsWorld steamWorld;
+        steamWorld.setGravity(Vector2(0.0f, 0.0f));
+        steamWorld.getSPHFluid().emitBlock(Vector2(0.0f, 0.0f), 4, 2, 0.10f, SPHMaterial::Lava);
+        steamWorld.getSPHFluid().emitBlock(Vector2(0.0f, -0.14f), 3, 2, 0.10f, SPHMaterial::Water);
+        int steamEvents = 0;
+        for (int i = 0; i < 40; ++i)
+        {
+            steamWorld.update(1.0f / 60.0f);
+            for (const SPHReactionEvent& rx : steamWorld.getSPHFluid().drainReactionEvents())
+            {
+                if (rx.type == SPHReactionType::Steam) ++steamEvents;
+            }
+        }
+        assert(steamEvents > 0);
+        assert(steamWorld.getSPHFluid().size() < 14); // water evaporated!
+
+        // 2) Oil touching Lava catches fire
+        PhysicsWorld oilFireWorld;
+        oilFireWorld.setGravity(Vector2(0.0f, 0.0f));
+        oilFireWorld.getSPHFluid().emitBlock(Vector2(0.0f, 0.0f), 4, 2, 0.10f, SPHMaterial::Lava);
+        oilFireWorld.getSPHFluid().emitBlock(Vector2(0.0f, -0.14f), 3, 2, 0.10f, SPHMaterial::Oil);
+        for (int i = 0; i < 40; ++i)
+        {
+            oilFireWorld.update(1.0f / 60.0f);
+        }
+        bool anyOilBurning = false;
+        for (const SPHParticle& p : oilFireWorld.getSPHFluid().getParticles())
+        {
+            if (p.material == SPHMaterial::Oil && p.burning) anyOilBurning = true;
+        }
+        assert(anyOilBurning);
+
+        // 3) Small amount of water on a big fire evaporates while fire KEEPS burning
+        PhysicsWorld smallWaterWorld;
+        smallWaterWorld.setGravity(Vector2(0.0f, 0.0f));
+        RigidBody bigFire(2.0f, Vector2(0.0f, 0.0f), OBBCollider(0.6f, 0.6f), 0.0f, 0.1f);
+        bigFire.setFlammable(true);
+        bigFire.setIgnitionTemp(200.0f);
+        bigFire.setTemperature(450.0f);
+        bigFire.setBurning(true);
+        bigFire.setBurnTimer(8.0f);
+        smallWaterWorld.addBody(&bigFire);
+        smallWaterWorld.getSPHFluid().addParticle(Vector2(0.0f, -0.7f), SPHMaterial::Water);
+        for (int i = 0; i < 40; ++i)
+        {
+            smallWaterWorld.update(1.0f / 60.0f);
+        }
+        assert(bigFire.isBurning()); // 1 drop couldn't put it out!
+        assert(smallWaterWorld.getSPHFluid().empty()); // drop boiled into steam!
+
+        // 4) Large amount of water extinguishes the fire & leaves excess water pooled
+        PhysicsWorld bigWaterWorld;
+        bigWaterWorld.setGravity(Vector2(0.0f, 0.0f));
+        RigidBody campFire(2.0f, Vector2(0.0f, 0.0f), OBBCollider(0.55f, 0.55f), 0.0f, 0.1f);
+        campFire.setFlammable(true);
+        campFire.setIgnitionTemp(200.0f);
+        campFire.setTemperature(380.0f);
+        campFire.setBurning(true);
+        campFire.setBurnTimer(4.0f);
+        bigWaterWorld.addBody(&campFire);
+        bigWaterWorld.getSPHFluid().emitBlock(Vector2(0.0f, -0.68f), 10, 4, 0.09f, SPHMaterial::Water);
+        for (int i = 0; i < 60; ++i)
+        {
+            bigWaterWorld.update(1.0f / 60.0f);
+        }
+        assert(!campFire.isBurning()); // extinguished!
+        assert(!bigWaterWorld.getSPHFluid().empty()); // excess water remains!
     }
 
     std::cout << "All extended PhysicsWorld tests passed!\n";

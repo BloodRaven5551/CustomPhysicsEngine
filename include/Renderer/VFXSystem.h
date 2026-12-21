@@ -101,6 +101,8 @@ public:
     );
 
     void emitBlastFX(const Vector2& center, float blastRadius = 4.0f);
+    void emitSteam(const Vector2& origin, int count = 3, float scale = 1.0f);
+    void emitFirePuff(const Vector2& origin, int count = 2, float scale = 1.0f);
 
     void recordTrailPoint(const RigidBody* body, const Vector2& position, float speed);
     void removeTrailForBody(const RigidBody* body);

@@ -1519,10 +1519,12 @@ void PhysicsWorld::updateThermodynamics(float deltaTime)
         }
     }
 
-    // 4) SPH Lava thermal transfer
+    // 4) SPH Lava / Burning Oil heating & quantity-based Water fire-extinguishing
+    std::vector<RigidBody*> dousedBodies;
     if (!sphFluid.empty())
     {
-        const auto& particles = sphFluid.getParticles();
+        auto& particles = sphFluid.getParticles();
+        std::vector<std::uint8_t> boiledWater(particles.size(), 0);
         for (RigidBody* body : bodies)
         {
             if (body == nullptr || body->isSensor()) continue;
@@ -1530,20 +1532,80 @@ void PhysicsWorld::updateThermodynamics(float deltaTime)
             const float rSq = r * r;
             const Vector2 pos = body->getPosition();
             int lavaHits = 0;
-            for (const SPHParticle& p : particles)
+            int burningOilHits = 0;
+            int waterHits = 0;
+
+            for (std::size_t pi = 0; pi < particles.size(); ++pi)
             {
-                if (p.material != SPHMaterial::Lava) continue;
-                if ((p.position - pos).squaredMagnitude() <= rSq)
+                if (boiledWater[pi]) continue;
+                SPHParticle& p = particles[pi];
+                if ((p.position - pos).squaredMagnitude() > rSq) continue;
+
+                if (p.material == SPHMaterial::Lava)
                 {
-                    ++lavaHits;
-                    if (lavaHits >= 4) break;
+                    if (lavaHits < 4) ++lavaHits;
+                }
+                else if (p.material == SPHMaterial::Oil && p.burning)
+                {
+                    if (burningOilHits < 4) ++burningOilHits;
+                }
+                else if (p.material == SPHMaterial::Water)
+                {
+                    ++waterHits;
+                    if (body->isBurning() || body->getTemperature() > 110.0f)
+                    {
+                        // Small amounts of water boil into white steam while large quantities put out the fire!
+                        p.temperature += 340.0f * deltaTime;
+                        if (p.temperature >= 100.0f)
+                        {
+                            boiledWater[pi] = 1;
+                            sphFluid.pushReactionEvent(p.position, SPHReactionType::Steam, 1.1f);
+                        }
+                    }
                 }
             }
+
             if (lavaHits > 0)
             {
                 body->addHeat(180.0f * static_cast<float>(lavaHits) * deltaTime);
             }
+            if (burningOilHits > 0)
+            {
+                body->addHeat(155.0f * static_cast<float>(burningOilHits) * deltaTime);
+            }
+            if (waterHits > 0 && (body->isBurning() || body->getTemperature() > 25.0f))
+            {
+                if (body->isBurning()) dousedBodies.push_back(body);
+                const float coolAmt = static_cast<float>(std::min(waterHits, 24)) * 75.0f * deltaTime;
+                body->setTemperature(std::max(20.0f, body->getTemperature() - coolAmt));
+                if (body->isBurning())
+                {
+                    body->setBurnTimer(std::max(0.0f, body->getBurnTimer() - static_cast<float>(waterHits) * 0.65f * deltaTime));
+                    // Large enough water volume extinguishes the fire with a burst of white steam!
+                    if (body->getTemperature() < body->getIgnitionTemp() * 0.85f || body->getBurnTimer() <= 0.0f)
+                    {
+                        body->setBurning(false);
+                        body->setBurnTimer(0.0f);
+                        sphFluid.pushReactionEvent(pos, SPHReactionType::FireDouse, 1.8f);
+                    }
+                }
+            }
         }
+
+        // Compact out water droplets that evaporated on hot/burning bodies
+        std::size_t writeIdx = 0;
+        for (std::size_t readIdx = 0; readIdx < particles.size(); ++readIdx)
+        {
+            if (!boiledWater[readIdx])
+            {
+                if (writeIdx != readIdx)
+                {
+                    particles[writeIdx] = particles[readIdx];
+                }
+                ++writeIdx;
+            }
+        }
+        particles.resize(writeIdx);
     }
 
     // 5) Radiative / contact fire spread between nearby bodies
@@ -1586,7 +1648,12 @@ void PhysicsWorld::updateThermodynamics(float deltaTime)
 
         if (body->isBurning())
         {
-            body->setTemperature(std::max(body->getTemperature(), body->getIgnitionTemp() + 180.0f));
+            const bool beingDoused =
+                std::find(dousedBodies.begin(), dousedBodies.end(), body) != dousedBodies.end();
+            if (!beingDoused)
+            {
+                body->setTemperature(std::max(body->getTemperature(), body->getIgnitionTemp() + 180.0f));
+            }
             body->setBurnTimer(body->getBurnTimer() - deltaTime);
             if (body->getBurnTimer() <= 0.0f)
             {

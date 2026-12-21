@@ -17,15 +17,32 @@ enum class SPHMaterial : int
     Sand = 3
 };
 
+enum class SPHReactionType : int
+{
+    Steam = 0,
+    OilIgnition = 1,
+    FireDouse = 2
+};
+
+struct SPHReactionEvent
+{
+    Vector2 position;
+    SPHReactionType type = SPHReactionType::Steam;
+    float intensity = 1.0f;
+};
+
 struct SPHParticle
 {
     Vector2 position;
     Vector2 velocity;
     Vector2 force;
-    float density = 1000.0f;
+    float density = 2.6f;
     float pressure = 0.0f;
-    float mass = 0.08f;
-    float restDensity = 1000.0f;
+    float mass = 0.030f;
+    float restDensity = 2.6f;
+    float temperature = 20.0f;
+    float burnTimer = 0.0f;
+    bool burning = false;
     SPHMaterial material = SPHMaterial::Water;
     std::uint8_t colorVariant = 0;
 };
@@ -46,8 +63,8 @@ struct SPHMaterialParams
 class SPHFluid
 {
 public:
-    static constexpr std::size_t kMaxParticles = 1200;
-    static constexpr std::size_t kHashTableSize = 2048; // power of 2
+    static constexpr std::size_t kMaxParticles = 2600;
+    static constexpr std::size_t kHashTableSize = 4096; // power of 2
 
     SPHFluid();
 
@@ -94,14 +111,17 @@ public:
     float getParticleRadius() const { return particleRadius; }
     void setMaxParticles(std::size_t cap);
     std::size_t getMaxParticles() const { return maxParticles; }
+    std::vector<SPHReactionEvent> drainReactionEvents();
+    void pushReactionEvent(const Vector2& position, SPHReactionType type, float intensity = 1.0f);
 
 private:
     std::vector<SPHParticle> particles;
     std::vector<int> cellHead;
     std::vector<int> particleNext;
+    std::vector<SPHReactionEvent> reactionEvents;
 
-    float smoothingRadius = 0.28f;
-    float particleRadius = 0.09f;
+    float smoothingRadius = 0.165f;
+    float particleRadius = 0.048f;
     std::size_t maxParticles = kMaxParticles;
     std::uint32_t emitCounter = 0;
 
@@ -109,6 +129,7 @@ private:
     void rebuildSpatialHash();
     void computeDensityAndPressure();
     void computeForces(const Vector2& gravity);
+    void updatePhaseReactions(float dt, const Vector2& gravity);
     void resolveBoundaries(
         float dt,
         const std::vector<RigidBody*>& bodies,
