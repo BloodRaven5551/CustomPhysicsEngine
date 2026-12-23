@@ -3038,7 +3038,8 @@ void Renderer::drawLaunchTrajectory(
 void Renderer::drawWorldGrid(
     const SDL_Rect& canvasRect,
     float minorStepMeters,
-    float majorStepMeters
+    float majorStepMeters,
+    bool lightMode
 ) const
 {
     const Vector2 worldMin = screenToWorld(canvasRect.x, canvasRect.y);
@@ -3049,7 +3050,8 @@ void Renderer::drawWorldGrid(
 
     if (minorStepMeters > 0.0f)
     {
-        SDL_SetRenderDrawColor(sdlRenderer, 25, 29, 38, 255);
+        if (lightMode) SDL_SetRenderDrawColor(sdlRenderer, 220, 227, 237, 255);
+        else SDL_SetRenderDrawColor(sdlRenderer, 25, 29, 38, 255);
         const int startX = static_cast<int>(std::floor(worldMin.x / minorStepMeters));
         const int endX = static_cast<int>(std::ceil(worldMax.x / minorStepMeters));
         for (int i = startX; i <= endX; ++i)
@@ -3071,7 +3073,8 @@ void Renderer::drawWorldGrid(
 
     if (majorStepMeters > 0.0f)
     {
-        SDL_SetRenderDrawColor(sdlRenderer, 36, 42, 54, 255);
+        if (lightMode) SDL_SetRenderDrawColor(sdlRenderer, 194, 206, 222, 255);
+        else SDL_SetRenderDrawColor(sdlRenderer, 36, 42, 54, 255);
         const int startX = static_cast<int>(std::floor(worldMin.x / majorStepMeters));
         const int endX = static_cast<int>(std::ceil(worldMax.x / majorStepMeters));
         for (int i = startX; i <= endX; ++i)

@@ -163,6 +163,7 @@ struct EditorViewState
     bool vfxEnabled = true;
     bool motionTrailsEnabled = true;
     bool cameraTrackSelected = false;
+    bool lightMode = false;
     std::vector<WorkspaceTabInfo> workspaceTabs;
     int activeWorkspaceTabIndex = 0;
     std::string currentScenePath;
@@ -419,6 +420,7 @@ private:
     bool showHelpOverlay = false;
     int helpOverlayPage = 0;
     SDL_Rect helpModalRect{ 0, 0, 0, 0 };
+    mutable bool lightTheme = false;
 
     PendingTooltip activeTooltip;
 

@@ -226,7 +226,8 @@ public:
     void drawWorldGrid(
         const SDL_Rect& canvasRect,
         float minorStepMeters = 0.5f,
-        float majorStepMeters = 1.0f
+        float majorStepMeters = 1.0f,
+        bool lightMode = false
     ) const;
     void drawShockwaveRing(
         const Vector2& centerWorld,

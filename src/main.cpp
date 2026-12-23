@@ -5002,14 +5002,21 @@ int main()
             syncRendererOptions();
             const SDL_Rect canvasRect = syncCanvasLayout();
 
-            renderer.beginFrame(17, 20, 26);
+            if (viewState.lightMode)
+            {
+                renderer.beginFrame(236, 241, 247);
+            }
+            else
+            {
+                renderer.beginFrame(17, 20, 26);
+            }
 
             // Clip physics world rendering strictly to the canvas area.
             renderer.setViewportClip(&canvasRect);
 
             if (viewState.showGrid)
             {
-                renderer.drawWorldGrid(canvasRect, 0.5f, 1.0f);
+                renderer.drawWorldGrid(canvasRect, 0.5f, 1.0f, viewState.lightMode);
             }
 
             if (viewState.arenaBoundsEnabled)
