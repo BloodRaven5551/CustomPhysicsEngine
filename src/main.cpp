@@ -33,7 +33,10 @@ namespace
         CompoundAndSoft = 5,
         FluidAndRocketLab = 6,
         OrbitalRocketLab = 7,
-        Count = 8
+        FluidChemistryLab = 8,
+        PortalsAndEMLab = 9,
+        RoboticsArenaLab = 10,
+        Count = 11
     };
 
     const char* getPresetName(ScenePreset preset)
@@ -56,6 +59,12 @@ namespace
             return "Buoyancy, Wind & Thrusters";
         case ScenePreset::OrbitalRocketLab:
             return "Orbital Rockets & Aerodynamics";
+        case ScenePreset::FluidChemistryLab:
+            return "Fluid & Chemistry Lab (Water/Oil/Lava/Sand)";
+        case ScenePreset::PortalsAndEMLab:
+            return "Portals, Time Dilation & Electromagnetism";
+        case ScenePreset::RoboticsArenaLab:
+            return "Play-Mode Robotics & Ragdoll Arena";
         default:
             return "Unknown Preset";
         }
@@ -1058,6 +1067,11 @@ namespace
                 gravityWells,
                 stageDecouplers
             );
+            break;
+        case ScenePreset::FluidChemistryLab:
+        case ScenePreset::PortalsAndEMLab:
+        case ScenePreset::RoboticsArenaLab:
+            // Populated in loadPreset() with full access to fields, portals, triggers & IK arms.
             break;
         case ScenePreset::MixedSandbox:
         default:
@@ -2082,6 +2096,18 @@ int main()
             shockwaves.clear();
             sliceFlashes.clear();
             isSlicingBlade = false;
+            vfx.clearAll();
+            activeRobotArms.clear();
+            magneticFields.clear();
+            magneticFields.reserve(32);
+            portalPairs.clear();
+            portalPairs.reserve(32);
+            timeZones.clear();
+            timeZones.reserve(32);
+            triggerRules.clear();
+            triggerRules.reserve(64);
+            viewState.playModeEnabled = false;
+            viewState.armIKFollowCursor = false;
 
             std::string err;
             if (!SceneSerializer::deserializeFromJson(jsonText, world, studioScene, &studioGroundAnchor, &err))
@@ -2189,6 +2215,18 @@ int main()
             shockwaves.clear();
             sliceFlashes.clear();
             isSlicingBlade = false;
+            vfx.clearAll();
+            activeRobotArms.clear();
+            magneticFields.clear();
+            magneticFields.reserve(32);
+            portalPairs.clear();
+            portalPairs.reserve(32);
+            timeZones.clear();
+            timeZones.reserve(32);
+            triggerRules.clear();
+            triggerRules.reserve(64);
+            viewState.playModeEnabled = false;
+            viewState.armIKFollowCursor = false;
 
             viewState.activeSceneIndex = static_cast<int>(preset);
             if (preset == ScenePreset::OrbitalRocketLab)
@@ -2196,9 +2234,15 @@ int main()
                 viewState.gravity = Vector2(0.0f, 0.0f);
                 viewState.arenaBoundsEnabled = false;
             }
+            else if (preset == ScenePreset::PortalsAndEMLab)
+            {
+                viewState.gravity = Vector2(0.0f, 4.2f);
+                viewState.arenaBoundsEnabled = true;
+            }
             else if (preset != ScenePreset::EmptySandbox)
             {
                 viewState.gravity = Vector2(0.0f, 9.8f);
+                viewState.arenaBoundsEnabled = true;
             }
 
             setupDemoScene(
@@ -2224,6 +2268,194 @@ int main()
                 viewState.ccdEnabled,
                 viewState.gravity
             );
+
+            // Showcase Preset 8: Fluid & Chemistry Lab (Oil on Water, Lava + Barrels, Sand Ramp)
+            if (preset == ScenePreset::FluidChemistryLab)
+            {
+                // Left glass-style tank holding layered Water (bottom) + Golden Oil (floating top)
+                bodies.emplace_back(0.0f, Vector2(4.2f, 10.6f), OBBCollider(2.6f, 0.25f), 0.0f, 0.1f); // tank base
+                bodies.emplace_back(0.0f, Vector2(1.75f, 8.2f), OBBCollider(0.22f, 2.5f), 0.0f, 0.1f); // left wall
+                bodies.emplace_back(0.0f, Vector2(6.65f, 8.2f), OBBCollider(0.22f, 2.5f), 0.0f, 0.1f); // right wall
+                // Light floating crate bobbing on the oil/water layers
+                bodies.emplace_back(0.8f, Vector2(4.2f, 6.2f), OBBCollider(0.45f, 0.35f), 0.08f, 0.1f);
+
+                // Center volcanic basin holding thick red-yellow Lava + adjacent flammable & explosive barrels
+                bodies.emplace_back(0.0f, Vector2(10.4f, 10.8f), OBBCollider(2.3f, 0.25f), 0.0f, 0.1f); // basin floor
+                bodies.emplace_back(0.0f, Vector2(8.2f, 9.2f), OBBCollider(0.22f, 1.8f), 0.0f, 0.1f);   // basin left
+                bodies.emplace_back(0.0f, Vector2(12.6f, 9.2f), OBBCollider(0.22f, 1.8f), 0.0f, 0.1f);  // basin right
+                // Ledge next to lava with flammable crate + 2 explosive fuel barrels
+                bodies.emplace_back(0.0f, Vector2(13.9f, 9.0f), OBBCollider(1.1f, 0.22f), 0.0f, 0.1f);
+                bodies.emplace_back(1.2f, Vector2(13.4f, 8.2f), OBBCollider(0.42f, 0.48f), 0.0f, 0.2f);
+                RigidBody& crate = bodies.back();
+                crate.setFlammable(true);
+                crate.setIgnitionTemp(200.0f);
+                bodies.emplace_back(1.6f, Vector2(14.3f, 8.15f), OBBCollider(0.36f, 0.52f), 0.0f, 0.2f);
+                RigidBody& barrelA = bodies.back();
+                barrelA.setFlammable(true); barrelA.setExplosive(true);
+                barrelA.setIgnitionTemp(210.0f); barrelA.setExplosiveRadius(4.8f); barrelA.setExplosiveStrength(32.0f);
+                barrelA.setExplosiveFuse(0.8f); barrelA.setFracturable(true); barrelA.setFractureShardCount(6);
+                bodies.emplace_back(1.6f, Vector2(15.2f, 10.4f), OBBCollider(0.36f, 0.52f), 0.0f, 0.2f);
+                RigidBody& barrelB = bodies.back();
+                barrelB.setFlammable(true); barrelB.setExplosive(true);
+                barrelB.setIgnitionTemp(210.0f); barrelB.setExplosiveRadius(4.8f); barrelB.setExplosiveStrength(32.0f);
+                barrelB.setExplosiveFuse(0.65f); barrelB.setFracturable(true); barrelB.setFractureShardCount(6);
+
+                // Right sand chute ramp
+                bodies.emplace_back(0.0f, Vector2(17.1f, 6.9f), OBBCollider(1.8f, 0.18f), -0.36f, 0.1f);
+
+                for (RigidBody& b : bodies)
+                {
+                    b.getMaterial().setStaticFriction(0.65f);
+                    b.getMaterial().setDynamicFriction(0.45f);
+                    world.addBody(&b);
+                }
+
+                // Clear Water (bottom) + Golden Oil (floating top)
+                world.getSPHFluid().emitBlock(Vector2(4.2f, 9.2f), 28, 12, 0.13f, SPHMaterial::Water);
+                world.getSPHFluid().emitBlock(Vector2(4.2f, 7.65f), 26, 6, 0.13f, SPHMaterial::Oil);
+                // Thick molten red-yellow Lava pool
+                world.getSPHFluid().emitBlock(Vector2(10.4f, 9.8f), 22, 8, 0.13f, SPHMaterial::Lava);
+                // Granular Sand pile sliding down the ramp
+                world.getSPHFluid().emitBlock(Vector2(17.6f, 5.4f), 16, 8, 0.11f, SPHMaterial::Sand);
+
+                viewState.sphMaterial = 0; // Water ready on 'U' for steam/dousing fun!
+                setToast("Fluid & Chemistry Lab — Press U to pour Water/Oil/Lava/Sand!");
+            }
+            // Showcase Preset 9: Portals, Time Dilation & Electromagnetism Playground
+            else if (preset == ScenePreset::PortalsAndEMLab)
+            {
+                world.setCoulombConstant(28.0f);
+
+                // Left: Perpetual Portal Loop + Slow-Motion Time Zone
+                PhysicsWorld::PortalPair pp;
+                pp.centerA = Vector2(4.2f, 10.6f);
+                pp.normalA = Vector2(0.0f, -1.0f);
+                pp.halfLengthA = 1.45f;
+                pp.centerB = Vector2(7.6f, 2.8f);
+                pp.normalB = Vector2(-0.78f, 0.62f);
+                pp.halfLengthB = 1.35f;
+                pp.enabled = true;
+                pp.bidirectional = true;
+                pp.exitSpeedBoost = 1.04f;
+                portalPairs.push_back(pp);
+                world.addPortalPair(&portalPairs.back());
+
+                timeZones.push_back(PhysicsWorld::TimeZone{
+                    WorldAABB{ Vector2(2.2f, 4.4f), Vector2(6.6f, 7.8f) },
+                    0.28f,
+                    true
+                });
+                world.addTimeZone(&timeZones.back());
+
+                // Balls dropping through the portal + slow-mo loop
+                bodies.emplace_back(1.2f, Vector2(4.2f, 3.2f), 0.36f, 0.55f);
+                bodies.back().setLinearDamping(0.01f);
+                bodies.emplace_back(1.2f, Vector2(4.8f, 5.6f), 0.32f, 0.55f);
+                bodies.back().setLinearDamping(0.01f);
+
+                // Right: Uniform Magnetic Field (⊙ out of screen) + Opposing Charges
+                magneticFields.push_back(PhysicsWorld::MagneticField{
+                    WorldAABB{ Vector2(10.0f, 1.8f), Vector2(18.6f, 9.8f) },
+                    1.8f,
+                    true
+                });
+                world.addMagneticField(&magneticFields.back());
+
+                // Fixed central +3 C anchor deflector
+                bodies.emplace_back(0.0f, Vector2(14.3f, 5.8f), 0.42f, 0.3f);
+                bodies.back().setElectricCharge(3.0f);
+
+                // Orbiting/curving charged projectiles
+                bodies.emplace_back(1.0f, Vector2(11.4f, 4.2f), 0.30f, 0.4f);
+                bodies.back().setElectricCharge(-2.5f);
+                bodies.back().setVelocity(Vector2(5.2f, -1.0f));
+                bodies.back().setLinearDamping(0.01f);
+
+                bodies.emplace_back(1.0f, Vector2(16.8f, 7.4f), 0.30f, 0.4f);
+                bodies.back().setElectricCharge(2.5f);
+                bodies.back().setVelocity(Vector2(-4.8f, 1.2f));
+                bodies.back().setLinearDamping(0.01f);
+
+                for (RigidBody& b : bodies)
+                {
+                    world.addBody(&b);
+                }
+                viewState.motionTrailsEnabled = true;
+                setToast("Portals, Slow-Mo & Electromagnetism Lab!");
+            }
+            // Showcase Preset 10: Play-Mode Robotics, IK Arm & Ragdoll Arena
+            else if (preset == ScenePreset::RoboticsArenaLab)
+            {
+                // Left: Grounded 2-Bone IK Robotic Arm following cursor
+                RoboticArmHandle arm = PhysicsAssembler::spawnRoboticArm(
+                    world, bodies, revoluteJoints, Vector2(4.0f, 8.8f), 1.65f, 1.45f
+                );
+                if (arm.base != nullptr)
+                {
+                    activeRobotArms.push_back(arm);
+                }
+
+                // Brittle destructible crate stack right in reach of the IK arm
+                for (int row = 0; row < 3; ++row)
+                {
+                    bodies.emplace_back(1.2f, Vector2(6.6f, 10.6f - row * 0.92f), OBBCollider(0.45f, 0.45f), 0.0f, 0.15f);
+                    bodies.back().setFracturable(true);
+                    bodies.back().setFractureImpulseThreshold(7.5f);
+                    bodies.back().setFractureShardCount(5);
+                    world.addBody(&bodies.back());
+                }
+
+                // Center: Suspension Rover driving over a bump into a Sensor-wired blast barrel!
+                PhysicsAssembler::spawnSuspensionRover(world, bodies, wheelJoints, Vector2(9.2f, 10.4f), 5.5f, 0.92f);
+
+                // Floor bump ramp
+                const PolygonCollider bumpPoly({ Vector2(-1.0f, 0.25f), Vector2(1.0f, 0.25f), Vector2(0.0f, -0.25f) });
+                bodies.emplace_back(0.0f, Vector2(12.2f, 11.2f), bumpPoly, 0.0f, 0.2f);
+                world.addBody(&bodies.back());
+
+                // Sensor Trigger Pad wired -> Explosive Barrel
+                bodies.emplace_back(0.0f, Vector2(14.8f, 10.6f), OBBCollider(0.65f, 0.65f), 0.0f, 0.0f);
+                RigidBody* sensorPad = &bodies.back();
+                sensorPad->setSensor(true);
+                world.addBody(sensorPad);
+
+                bodies.emplace_back(1.6f, Vector2(16.6f, 10.6f), OBBCollider(0.38f, 0.54f), 0.0f, 0.2f);
+                RigidBody* barrel = &bodies.back();
+                barrel->setExplosive(true); barrel->setFlammable(true);
+                barrel->setExplosiveRadius(4.8f); barrel->setExplosiveStrength(32.0f); barrel->setExplosiveFuse(0.1f);
+                barrel->setFracturable(true); barrel->setFractureShardCount(6);
+                world.addBody(barrel);
+
+                PhysicsWorld::TriggerRule trig;
+                trig.eventType = PhysicsWorld::TriggerEventType::SensorEnter;
+                trig.actionType = PhysicsWorld::TriggerActionType::DetonateBlast;
+                trig.sourceBody = sensorPad;
+                trig.targetBody = barrel;
+                trig.oneShot = true;
+                triggerRules.push_back(trig);
+                world.addTriggerRule(&triggerRules.back());
+
+                // Playable Jump Sphere wired to Space!
+                bodies.emplace_back(1.4f, Vector2(2.2f, 10.2f), 0.42f, 0.45f);
+                RigidBody* playerBall = &bodies.back();
+                world.addBody(playerBall);
+                PhysicsWorld::TriggerRule jumpRule;
+                jumpRule.eventType = PhysicsWorld::TriggerEventType::KeyPressed;
+                jumpRule.actionType = PhysicsWorld::TriggerActionType::SpawnImpulse;
+                jumpRule.targetBody = playerBall;
+                jumpRule.keyCode = 4; // Space
+                jumpRule.actionValue = 9.5f;
+                triggerRules.push_back(jumpRule);
+                world.addTriggerRule(&triggerRules.back());
+
+                // Right: 11-Part Articulated Ragdoll standing above a springboard ledge
+                PhysicsAssembler::spawnRagdoll(world, bodies, revoluteJoints, Vector2(17.8f, 5.4f), 0.95f);
+
+                viewState.playModeEnabled = true;
+                viewState.armIKFollowCursor = true;
+                selectedBody = playerBall;
+                setToast("Play-Mode Arena — Move cursor for IK Arm, press Space to Jump!");
+            }
             viewState.cameraZoom = (preset == ScenePreset::OrbitalRocketLab) ? 0.72f : 1.0f;
             viewState.cameraCenterWorld = (preset == ScenePreset::OrbitalRocketLab)
                 ? Vector2(10.0f, 6.5f)
@@ -2871,6 +3103,15 @@ int main()
                     switch (event.key.keysym.sym)
                     {
                     case SDLK_0:
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            loadPreset(ScenePreset::RoboticsArenaLab);
+                        }
+                        else
+                        {
+                            loadPreset(ScenePreset::EmptySandbox);
+                        }
+                        break;
                     case SDLK_BACKQUOTE:
                         loadPreset(ScenePreset::EmptySandbox);
                         break;
@@ -2894,6 +3135,18 @@ int main()
                         break;
                     case SDLK_F7:
                         loadPreset(ScenePreset::OrbitalRocketLab);
+                        break;
+                    case SDLK_8:
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            loadPreset(ScenePreset::FluidChemistryLab);
+                        }
+                        break;
+                    case SDLK_9:
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            loadPreset(ScenePreset::PortalsAndEMLab);
+                        }
                         break;
                     case SDLK_F8:
                         if (!recorder.isRecording())

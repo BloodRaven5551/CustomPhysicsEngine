@@ -4232,14 +4232,17 @@ EditorActions EditorUI::render(
         int width;
     };
     const SceneItem scenes[] = {
-        { 0, "Blank", 48 },
-        { 1, "F1", 26 },
-        { 2, "F2", 26 },
-        { 3, "F3", 26 },
-        { 4, "F4", 26 },
-        { 5, "F5", 26 },
-        { 6, "F6", 26 },
-        { 7, "F7 Orbit", 60 }
+        { 0, "Blank", 46 },
+        { 1, "F1", 24 },
+        { 2, "F2", 24 },
+        { 3, "F3", 24 },
+        { 4, "F4", 24 },
+        { 5, "F5", 24 },
+        { 6, "F6", 24 },
+        { 7, "F7", 24 },
+        { 8, "Chem", 42 },
+        { 9, "EM", 28 },
+        { 10, "Arena", 44 }
     };
     for (const SceneItem& item : scenes)
     {

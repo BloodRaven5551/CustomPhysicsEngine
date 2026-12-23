@@ -235,3 +235,9 @@
 10196	10857	8195469134727289	JointTests.exe	775ebc8bee358ad
 10266	10862	8195469135409390	PhysicsDiagnosticsTests.exe	d40bacd3249b7eef
 10372	11046	8195469136450626	CustomPhysicsEngine.exe	ad01eeea25872594
+216	9341	8197144074403361	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/EditorUI.cpp.obj	735650464e3a798e
+72	11436	8197144369483642	CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj	acb880f49559a316
+11436	13244	8197144483259032	CustomPhysicsEngine.exe	ad01eeea25872594
+61	3169	8197145218606945	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/EditorUI.cpp.obj	735650464e3a798e
+54	8133	8197145218446451	CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj	acb880f49559a316
+8133	8836	8197145299307667	CustomPhysicsEngine.exe	ad01eeea25872594
