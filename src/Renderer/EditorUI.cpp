@@ -1,7 +1,9 @@
 #include "Renderer/EditorUI.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <functional>
 #include <iomanip>
 #include <sstream>
 #include <vector>
@@ -192,9 +194,32 @@ void EditorUI::handleEvent(const SDL_Event& event)
         mouseJustReleased = true;
         activeSliderId = 0;
     }
+    else if (event.type == SDL_TEXTINPUT && commandPaletteOpen)
+    {
+        for (const char ch : std::string(event.text.text))
+        {
+            const unsigned char uch = static_cast<unsigned char>(ch);
+            if (uch >= 32 && uch <= 126 && commandPaletteQuery.size() < 64)
+            {
+                commandPaletteQuery.push_back(ch);
+            }
+        }
+        commandPaletteSelectedIndex = 0;
+        commandPaletteScrollOffset = 0;
+    }
+    else if (event.type == SDL_MOUSEWHEEL && commandPaletteOpen)
+    {
+        if (commandPaletteLastResultCount > 0)
+        {
+            commandPaletteScrollOffset = std::max(0, commandPaletteScrollOffset - event.wheel.y * 2);
+            const int maxSel = commandPaletteLastResultCount - 1;
+            commandPaletteSelectedIndex = std::clamp(commandPaletteSelectedIndex - event.wheel.y, 0, maxSel);
+        }
+    }
     else if (event.type == SDL_MOUSEWHEEL &&
              !sidebarCollapsed &&
              !showHelpOverlay &&
+             !commandPaletteOpen &&
              openMenuIndex < 0)
     {
         if (outlinerListRect.h > 0 && isInside(outlinerListRect, mouseX, mouseY))
@@ -208,17 +233,116 @@ void EditorUI::handleEvent(const SDL_Event& event)
             propertiesScrollPx = std::clamp(propertiesScrollPx - event.wheel.y * 24, 0, maxScroll);
         }
     }
-    else if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)
+    else if (event.type == SDL_KEYDOWN)
     {
-        if (showHelpOverlay)
+        const bool ctrlHeld = (event.key.keysym.mod & KMOD_CTRL) != 0;
+        if (event.key.keysym.sym == SDLK_k && ctrlHeld && event.key.repeat == 0)
         {
-            showHelpOverlay = false;
+            if (commandPaletteOpen)
+            {
+                closeCommandPalette();
+            }
+            else
+            {
+                openCommandPalette();
+            }
         }
-        else if (openMenuIndex >= 0)
+        else if (commandPaletteOpen)
         {
-            openMenuIndex = -1;
+            if (event.key.keysym.sym == SDLK_ESCAPE)
+            {
+                closeCommandPalette();
+            }
+            else if (event.key.keysym.sym == SDLK_BACKSPACE)
+            {
+                if (ctrlHeld)
+                {
+                    commandPaletteQuery.clear();
+                }
+                else if (!commandPaletteQuery.empty())
+                {
+                    commandPaletteQuery.pop_back();
+                }
+                commandPaletteSelectedIndex = 0;
+                commandPaletteScrollOffset = 0;
+            }
+            else if (event.key.keysym.sym == SDLK_DOWN)
+            {
+                if (commandPaletteLastResultCount > 0)
+                {
+                    commandPaletteSelectedIndex = (commandPaletteSelectedIndex + 1) % commandPaletteLastResultCount;
+                }
+            }
+            else if (event.key.keysym.sym == SDLK_UP)
+            {
+                if (commandPaletteLastResultCount > 0)
+                {
+                    commandPaletteSelectedIndex =
+                        (commandPaletteSelectedIndex - 1 + commandPaletteLastResultCount) % commandPaletteLastResultCount;
+                }
+            }
+            else if (event.key.keysym.sym == SDLK_PAGEDOWN)
+            {
+                if (commandPaletteLastResultCount > 0)
+                {
+                    commandPaletteSelectedIndex =
+                        std::min(commandPaletteLastResultCount - 1, commandPaletteSelectedIndex + 6);
+                }
+            }
+            else if (event.key.keysym.sym == SDLK_PAGEUP)
+            {
+                commandPaletteSelectedIndex = std::max(0, commandPaletteSelectedIndex - 6);
+            }
+            else if (event.key.keysym.sym == SDLK_HOME)
+            {
+                commandPaletteSelectedIndex = 0;
+                commandPaletteScrollOffset = 0;
+            }
+            else if (event.key.keysym.sym == SDLK_END)
+            {
+                if (commandPaletteLastResultCount > 0)
+                {
+                    commandPaletteSelectedIndex = commandPaletteLastResultCount - 1;
+                }
+            }
+            else if (event.key.keysym.sym == SDLK_RETURN || event.key.keysym.sym == SDLK_KP_ENTER)
+            {
+                commandPaletteExecuteRequested = true;
+            }
+        }
+        else if (event.key.keysym.sym == SDLK_ESCAPE)
+        {
+            if (showHelpOverlay)
+            {
+                showHelpOverlay = false;
+            }
+            else if (openMenuIndex >= 0)
+            {
+                openMenuIndex = -1;
+            }
         }
     }
+}
+
+void EditorUI::openCommandPalette()
+{
+    commandPaletteOpen = true;
+    commandPaletteQuery.clear();
+    commandPaletteSelectedIndex = 0;
+    commandPaletteScrollOffset = 0;
+    commandPaletteExecuteRequested = false;
+    openMenuIndex = -1;
+    showHelpOverlay = false;
+    SDL_StartTextInput();
+}
+
+void EditorUI::closeCommandPalette()
+{
+    commandPaletteOpen = false;
+    commandPaletteExecuteRequested = false;
+    commandPaletteModalRect = SDL_Rect{ 0, 0, 0, 0 };
+    commandPaletteListRect = SDL_Rect{ 0, 0, 0, 0 };
+    SDL_StopTextInput();
 }
 
 void EditorUI::endFrame()
@@ -229,7 +353,7 @@ void EditorUI::endFrame()
 
 bool EditorUI::isPointerOverUI(int x, int y) const
 {
-    if (showHelpOverlay || openMenuIndex >= 0)
+    if (showHelpOverlay || openMenuIndex >= 0 || commandPaletteOpen)
     {
         return true;
     }
@@ -3327,6 +3451,20 @@ void EditorUI::renderTopMenuBar(
         state.lightMode = !state.lightMode;
         lightTheme = state.lightMode;
     }
+    rx -= 6;
+    const int cmdBtnW = 96;
+    rx -= cmdBtnW;
+    if (drawPillButton(sdl, SDL_Rect{ rx, 3, cmdBtnW, 20 }, "Search Ctrl+K", commandPaletteOpen, blue, true))
+    {
+        if (commandPaletteOpen)
+        {
+            closeCommandPalette();
+        }
+        else
+        {
+            openCommandPalette();
+        }
+    }
 }
 
 void EditorUI::renderActiveMenuDropdown(
@@ -3811,6 +3949,577 @@ void EditorUI::renderHelpOverlayModal(
     if (canDismissOnClickOutside && mouseJustPressed && !isInside(helpModalRect, mouseX, mouseY))
     {
         showHelpOverlay = false;
+    }
+}
+
+void EditorUI::renderCommandPaletteModal(
+    SDL_Renderer* sdl,
+    EditorViewState& state,
+    EditorActions& actions,
+    bool hasSelection,
+    bool canDismissOnClickOutside
+)
+{
+    commandPaletteModalRect = SDL_Rect{ 0, 0, 0, 0 };
+    commandPaletteListRect = SDL_Rect{ 0, 0, 0, 0 };
+    if (!commandPaletteOpen)
+    {
+        commandPaletteExecuteRequested = false;
+        return;
+    }
+
+    struct PaletteCommand
+    {
+        std::string category;
+        std::string label;
+        std::string shortcut;
+        std::string keywords;
+        bool enabled;
+        std::function<void()> run;
+    };
+
+    std::vector<PaletteCommand> commands;
+    commands.reserve(120);
+    auto addCmd = [&](const char* cat, const char* lbl, const char* sc, const char* kw, bool en, std::function<void()> fn)
+    {
+        commands.push_back(PaletteCommand{ cat, lbl, sc, kw, en, std::move(fn) });
+    };
+
+    // --- TOOLS ---
+    addCmd("Tool", "Select / Drag Body", "W", "grab pointer cursor interact spring", true, [&]() { state.activeTool = WorkbenchTool::Drag; });
+    addCmd("Tool", "Move Transform Tool", "G", "translate position drag gizmo", true, [&]() { state.activeTool = WorkbenchTool::Move; });
+    addCmd("Tool", "Rotate Transform Tool", "R", "tilt angle spin gizmo", true, [&]() { state.activeTool = WorkbenchTool::Rotate; });
+    addCmd("Tool", "Scale / Resize Tool", "S", "size grow shrink gizmo", true, [&]() { state.activeTool = WorkbenchTool::Scale; });
+    addCmd("Tool", "Sketch Terrain Chain", "P", "draw ground slope ramp bowl freehand", true, [&]() { state.activeTool = WorkbenchTool::SketchTerrain; });
+    addCmd("Tool", "Slicer Blade (Cut Shapes & Joints)", "/", "cut split sever rope spring polygon", true, [&]() { state.activeTool = WorkbenchTool::Slice; });
+    addCmd("Tool", "Pour SPH Fluid / Sand", "U", "water oil lava sand particles liquid chemistry", true, [&]() { state.activeTool = WorkbenchTool::PourFluid; });
+    addCmd("Tool", "Slingshot Launch Tool", "", "fire throw shoot velocity impulse", true, [&]() { state.activeTool = WorkbenchTool::Launch; });
+    addCmd("Tool", "Measure Distance / Ray Tool", "", "ruler probe length angle", true, [&]() { state.activeTool = WorkbenchTool::Measure; });
+    addCmd("Tool", "Radial Blast Tool", "", "explosion shockwave push boom", true, [&]() { state.activeTool = WorkbenchTool::Blast; });
+    addCmd("Tool", "Vortex Swirl Field Tool", "", "spin tornado force field", true, [&]() { state.activeTool = WorkbenchTool::Vortex; });
+    addCmd("Tool", "Repel Force Field Tool", "", "push away force field", true, [&]() { state.activeTool = WorkbenchTool::Repel; });
+    addCmd("Tool", "Build Joint Tool", "", "spring weld revolute pulley gear wheel prismatic rope", true, [&]() {
+        state.activeTool = WorkbenchTool::BuildJoint;
+        state.activeTab = StudioTab::Joints;
+        state.jointsSubMode = JointsSubMode::Constraints;
+    });
+    addCmd("Tool", "Inspect / Pick Tool", "", "select properties body info", true, [&]() {
+        state.activeTool = WorkbenchTool::Inspect;
+        state.activeTab = StudioTab::Inspect;
+    });
+    addCmd("Tool", "Spawn Shape Tool", "", "create ball box polygon capsule click", true, [&]() {
+        state.activeTool = WorkbenchTool::Spawn;
+        state.activeTab = StudioTab::Create;
+    });
+
+    // --- PRESETS & SHOWCASE LABS ---
+    addCmd("Preset", "Blank Sandbox", "0", "empty clear new arena", true, [&]() { actions.requestedSceneIndex = 0; });
+    addCmd("Preset", "Mixed Sandbox", "F1", "shapes demo starter", true, [&]() { actions.requestedSceneIndex = 1; });
+    addCmd("Preset", "High-Speed CCD Lab", "F2", "bullet tunneling fast collision", true, [&]() { actions.requestedSceneIndex = 2; });
+    addCmd("Preset", "Pyramid Stacking Lab", "F3", "tower stability boxes blocks", true, [&]() { actions.requestedSceneIndex = 3; });
+    addCmd("Preset", "Joints Showcase", "F4", "pulley gear wheel spring weld prismatic", true, [&]() { actions.requestedSceneIndex = 4; });
+    addCmd("Preset", "Compound & Soft Bodies Lab", "F5", "cloth ring rope softbody", true, [&]() { actions.requestedSceneIndex = 5; });
+    addCmd("Preset", "Fluid & Rocket Lab", "F6", "buoyancy thruster water wind", true, [&]() { actions.requestedSceneIndex = 6; });
+    addCmd("Preset", "Orbital Rocket Lab", "F7", "space orbit planet gravity staging", true, [&]() { actions.requestedSceneIndex = 7; });
+    addCmd("Preset", "Fluid & Chemistry Lab", "Ctrl+8", "oil water lava sand fire steam reaction", true, [&]() { actions.requestedSceneIndex = 8; });
+    addCmd("Preset", "Portals & Electromagnetism Lab", "Ctrl+9", "coulomb lorentz magnetic charge time dilation", true, [&]() { actions.requestedSceneIndex = 9; });
+    addCmd("Preset", "Robotics & Ragdoll Arena", "Ctrl+0", "ik arm rover ragdoll play mode jump trigger", true, [&]() { actions.requestedSceneIndex = 10; });
+
+    // --- CREATE / SPAWN ---
+    addCmd("Create", "Spawn Circle", "1", "ball sphere disc round", true, [&]() { actions.quickSpawnShape = 0; });
+    addCmd("Create", "Spawn Box (OBB)", "2", "cube rectangle block square", true, [&]() { actions.quickSpawnShape = 1; });
+    addCmd("Create", "Spawn Regular Polygon", "3", "pentagon hexagon triangle shape", true, [&]() { actions.quickSpawnShape = 2; });
+    addCmd("Create", "Spawn Capsule", "4", "pill stadium rounded", true, [&]() { actions.quickSpawnShape = 3; });
+    addCmd("Create", "Spawn Compound L-Shape", "5", "composite multi fixture", true, [&]() { actions.quickSpawnShape = 4; });
+    addCmd("Create", "Spawn Static Platform", "", "floor wall ledge shelf", true, [&]() { actions.quickSpawnShape = 5; });
+    addCmd("Create", "Place Soft Ring", "", "softbody squishy bubble", true, [&]() { state.pendingPrefab = PrefabPlacementType::SoftRing; });
+    addCmd("Create", "Place Cloth Sheet", "", "fabric net hammock curtain", true, [&]() { state.pendingPrefab = PrefabPlacementType::ClothSheet; });
+    addCmd("Create", "Place Hanging Rope", "", "chain string pendulum cable", true, [&]() { state.pendingPrefab = PrefabPlacementType::Rope; });
+    addCmd("Create", "Place Crate Tower", "", "stack boxes pyramid demolition", true, [&]() { state.pendingPrefab = PrefabPlacementType::CrateTower; });
+    addCmd("Create", "Place Terrain Bowl", "", "basin dish cup container fluid", true, [&]() { state.pendingPrefab = PrefabPlacementType::TerrainBowl; });
+    addCmd("Create", "Place Conveyor Belt", "", "moving belt factory surface", true, [&]() { state.pendingPrefab = PrefabPlacementType::ConveyorBelt; });
+    addCmd("Create", "Place One-Way Platform", "", "jump through ledge", true, [&]() { state.pendingPrefab = PrefabPlacementType::OneWayPlatform; });
+    addCmd("Create", "Add Buoyancy Water Pool", "", "volume swim float drag", true, [&]() { actions.spawnWaterPool = true; });
+    addCmd("Create", "Add Wind Tunnel Volume", "", "air push gust blow", true, [&]() { actions.spawnWindTunnel = true; });
+    addCmd("Create", "Emit SPH Fluid / Sand Pool", "", "particles water oil lava sand pour", true, [&]() { actions.emitSPHPool = true; });
+    addCmd("Create", "Spawn Explosive Fuel Barrel", "", "bomb tnt fire blast chain reaction", true, [&]() { actions.spawnExplosiveBarrel = true; });
+    addCmd("Create", "Spawn Magnetic Field (+B)", "", "lorentz out of page charge em", true, [&]() { actions.spawnMagneticFieldPos = true; });
+    addCmd("Create", "Spawn Magnetic Field (-B)", "", "lorentz into page charge em", true, [&]() { actions.spawnMagneticFieldNeg = true; });
+    addCmd("Create", "Spawn Portal Pair", "", "teleport warp cyan orange gate", true, [&]() { actions.spawnPortalPair = true; });
+    addCmd("Create", "Spawn Slow-Mo Time Zone (0.25x)", "", "time dilation slow motion", true, [&]() { actions.spawnSlowMoZone = true; });
+    addCmd("Create", "Spawn Fast-Fwd Time Zone (2.0x)", "", "time dilation speed up", true, [&]() { actions.spawnFastFwdZone = true; });
+    addCmd("Create", "Spawn Ragdoll (11-Part)", "", "human character articulated doll", true, [&]() { actions.spawnRagdollTemplate = true; });
+    addCmd("Create", "Spawn Suspension Rover", "", "car vehicle wheel buggy drive", true, [&]() { actions.spawnRoverTemplate = true; });
+    addCmd("Create", "Spawn Robotic Arm (2-Bone IK)", "", "ik robot manipulator crane", true, [&]() { actions.spawnRobotArmTemplate = true; });
+    addCmd("Create", "Spawn Multi-Stage Rocket", "", "thruster decoupler launch orbit space", true, [&]() { actions.spawnRocketTemplate = true; });
+
+    // --- FILE & WORKSPACE ---
+    addCmd("File", "New Blank Workspace Tab", "Ctrl+N", "scene tab fresh", true, [&]() { actions.newBlankWorkspaceTab = true; });
+    addCmd("File", "Open Scene (.json)...", "Ctrl+O", "load import file", true, [&]() { actions.loadSceneFile = true; });
+    addCmd("File", "Save Scene", "Ctrl+S", "write json file", true, [&]() { actions.saveSceneFile = true; });
+    addCmd("File", "Save Scene As...", "Ctrl+Shift+S", "export json copy", true, [&]() { actions.saveSceneAsFile = true; });
+    addCmd("File", "Capture Snapshot", "F9", "save state checkpoint rewind", true, [&]() { actions.captureSnapshot = true; });
+    addCmd("File", "Rewind Snapshot", "F10", "restore checkpoint", state.hasSnapshot, [&]() { actions.restoreSnapshot = true; });
+    addCmd("File", "Toggle Replay Recording", "F8", "record scrub video timeline", true, [&]() { actions.toggleRecord = true; });
+    addCmd("File", "Export Telemetry CSV", "", "data log spreadsheet orbit speed", true, [&]() { actions.exportCSV = true; });
+    addCmd("File", "Reset Current Preset", "Shift+R", "reload restart", true, [&]() { actions.resetScene = true; });
+    addCmd("File", "Clear Arena", "", "empty wipe remove all", true, [&]() { actions.clearScene = true; });
+    addCmd("File", "Quit Studio", "Alt+F4", "exit close app", true, [&]() { actions.quitApplication = true; });
+
+    // --- EDIT & SELECTION ---
+    addCmd("Edit", "Undo", "Ctrl+Z", "revert step back", state.canUndo, [&]() { actions.undo = true; });
+    addCmd("Edit", "Redo", "Ctrl+Y", "repeat step forward", state.canRedo, [&]() { actions.redo = true; });
+    addCmd("Edit", "Copy Selected", "Ctrl+C", "clipboard", hasSelection, [&]() { actions.copySelected = true; });
+    addCmd("Edit", "Paste at Cursor", "Ctrl+V", "clipboard insert", state.hasClipboard, [&]() { actions.pasteClipboard = true; });
+    addCmd("Edit", "Duplicate Selected", "Shift+D", "clone copy", hasSelection, [&]() { actions.duplicateSelectedBody = true; });
+    addCmd("Edit", "Delete Selected", "Del / X", "remove trash", hasSelection, [&]() { actions.deleteSelectedAny = true; });
+    addCmd("Select", "Select Latest Body", "", "pick newest last", true, [&]() { actions.selectLatestBody = true; });
+    addCmd("Select", "Select Next Body", "", "cycle focus", true, [&]() { actions.selectNextBody = true; });
+    addCmd("Select", "Deselect All", "", "clear selection", hasSelection, [&]() { actions.deselectAll = true; });
+    addCmd("Select", "Wake All Bodies", "", "activate sleep", true, [&]() { actions.wakeAllBodies = true; });
+
+    // --- OBJECT ACTIONS ---
+    addCmd("Object", "Zero Velocity", "", "stop freeze halt", hasSelection, [&]() { actions.zeroSelectedVelocity = true; });
+    addCmd("Object", "Impulse Up (+10 m/s)", "", "jump launch boost kick", hasSelection, [&]() { actions.nudgeSelectedUp = true; });
+    addCmd("Object", "Toggle Wake / Sleep", "", "sleep freeze", hasSelection, [&]() { actions.toggleSelectedSleep = true; });
+    addCmd("Object", "Rotate -15 Degrees", "Shift+Q", "tilt angle left", hasSelection, [&]() { actions.nudgeSelectedRotateDeg = -15.0f; });
+    addCmd("Object", "Rotate +15 Degrees", "Shift+E", "tilt angle right", hasSelection, [&]() { actions.nudgeSelectedRotateDeg = 15.0f; });
+    addCmd("Object", "Scale Down (0.9x)", "[", "shrink smaller resize", hasSelection, [&]() { actions.nudgeSelectedScaleFactor = 0.90f; });
+    addCmd("Object", "Scale Up (1.1x)", "]", "grow bigger resize", hasSelection, [&]() { actions.nudgeSelectedScaleFactor = 1.10f; });
+    addCmd("Object", "Toggle Rocket Thruster", "", "engine flame boost prop", hasSelection, [&]() { actions.toggleSelectedThruster = true; });
+    addCmd("Object", "Trigger Rocket Stage 1", "", "fire launch booster", true, [&]() { actions.triggerRocketStage = 1; });
+    addCmd("Object", "Trigger Rocket Stage 2", "", "separate decouple stage", true, [&]() { actions.triggerRocketStage = 2; });
+    addCmd("Object", "Shatter Selected (Voronoi)", "", "break fracture crack explode", hasSelection, [&]() { actions.shatterSelectedBody = true; });
+    addCmd("Object", "Ignite Selected Body", "", "fire burn heat temperature", hasSelection, [&]() { actions.igniteSelectedBody = true; });
+    addCmd("Object", "Detonate Selected Body", "", "explode blast boom", hasSelection, [&]() { actions.detonateSelectedBody = true; });
+    addCmd("Object", "Detach Sticky Bonds", "", "unstick release weld adhesive", true, [&]() { actions.detachSelectedSticky = true; });
+    addCmd("Object", "Toggle One-Way Platform", "", "pass through ledge", hasSelection, [&]() { actions.toggleSelectedOneWay = true; });
+    addCmd("Object", "Wire Trigger: Space -> Jump", "", "play mode control script", hasSelection, [&]() { actions.wireSpaceJumpSelected = true; });
+    addCmd("Object", "Wire Trigger: Space -> Blast", "", "play mode bomb script", hasSelection, [&]() { actions.wireSpaceBlastSelected = true; });
+    addCmd("Object", "Wire Trigger: Timer -> Stage 2", "", "auto decouple rocket", true, [&]() { actions.wireTimerStage2 = true; });
+
+    // --- SIMULATION, VIEW & THEME ---
+    addCmd("Sim", state.paused ? "Resume Simulation" : "Pause Simulation", "Space", "play stop freeze time", true, [&]() { actions.togglePause = true; });
+    addCmd("Sim", "Step One Frame", "Right", "advance tick single", true, [&]() { actions.stepFrame = true; });
+    addCmd("Sim", "Toggle Play Mode (WASD/Space Inputs)", "", "game trigger live input", true, [&]() { state.playModeEnabled = !state.playModeEnabled; });
+    addCmd("Sim", "Toggle Slow Motion (0.25x / 1.0x)", "", "speed timescale bullet time", true, [&]() { state.timeScale = (state.timeScale < 0.99f) ? 1.0f : 0.25f; });
+    addCmd("Sim", "Toggle CCD (Continuous Collision)", "", "tunneling fast swept", true, [&]() { state.ccdEnabled = !state.ccdEnabled; actions.solverConfigChanged = true; });
+    addCmd("Sim", "Toggle Robotic Arm IK Cursor Follow", "", "inverse kinematics track mouse", true, [&]() { state.armIKFollowCursor = !state.armIKFollowCursor; });
+    addCmd("View", state.lightMode ? "Switch to Dark Mode Theme" : "Switch to Light Mode Theme", "", "theme bright dark palette colors", true, [&]() {
+        state.lightMode = !state.lightMode;
+        lightTheme = state.lightMode;
+    });
+    addCmd("View", "Toggle Fullscreen", "F11", "window maximize expand", true, [&]() { actions.toggleFullscreen = true; });
+    addCmd("View", "Toggle Left Tool Dock", "T", "sidebar panel hide show", true, [&]() { state.leftToolbarCollapsed = !state.leftToolbarCollapsed; leftToolbarCollapsed = state.leftToolbarCollapsed; });
+    addCmd("View", "Toggle Right Outliner & Props", "N", "inspector panel hide show", true, [&]() { state.sidebarCollapsed = !state.sidebarCollapsed; sidebarCollapsed = state.sidebarCollapsed; });
+    addCmd("View", "Toggle Expand Scene Outliner", "", "tree height collection", true, [&]() { state.outlinerExpanded = !state.outlinerExpanded; });
+    addCmd("View", "Toggle Engineering Grid", "", "lines background", true, [&]() { state.showGrid = !state.showGrid; });
+    addCmd("View", "Toggle Snap to Grid (0.5m/15d)", "Alt+G", "align magnet", true, [&]() { state.snapToGrid = !state.snapToGrid; });
+    addCmd("View", "Toggle Contact Points & Normals", "K", "manifold debug collision", true, [&]() { state.drawContacts = !state.drawContacts; });
+    addCmd("View", "Toggle Broad-Phase AABBs", "B", "bounding box bvh tree", true, [&]() { state.drawBroadPhaseAABBs = !state.drawBroadPhaseAABBs; });
+    addCmd("View", "Toggle Velocity Vectors", "V", "arrows speed debug", true, [&]() { state.drawVelocityVectors = !state.drawVelocityVectors; });
+    addCmd("View", "Toggle Center-of-Mass Markers", "C", "com pivot debug", true, [&]() { state.drawCenterMarkers = !state.drawCenterMarkers; });
+    addCmd("View", "Toggle Sleeping Body Highlight", "Alt+S", "debug rest", true, [&]() { state.highlightSleepingBodies = !state.highlightSleepingBodies; });
+    addCmd("View", "Toggle Cursor Raycast Laser", "L", "beam probe hit normal", true, [&]() { state.raycastLaserEnabled = !state.raycastLaserEnabled; });
+    addCmd("View", "Toggle Orbit Prediction Arcs", "", "trajectory path rocket", true, [&]() { state.drawOrbitPredictions = !state.drawOrbitPredictions; });
+    addCmd("View", "Frame All Objects", "Home", "camera zoom fit", true, [&]() { actions.frameAll = true; });
+    addCmd("View", "Frame Selected Object", ".", "camera focus target", hasSelection, [&]() { actions.frameSelected = true; });
+    addCmd("View", "Reset Default Camera", "Shift+Home", "camera center", true, [&]() { actions.resetCamera = true; });
+
+    // --- CLEANUP ---
+    addCmd("Clean", "Clear SPH Fluid / Sand Particles", "", "remove water oil lava sand", true, [&]() { actions.clearSPHParticles = true; });
+    addCmd("Clean", "Clear Fluid & Wind Volumes", "", "remove pool tunnel", true, [&]() { actions.clearFluids = true; });
+    addCmd("Clean", "Clear Magnetic Fields", "", "remove em lorentz", true, [&]() { actions.clearMagneticFields = true; });
+    addCmd("Clean", "Clear Portal Pairs", "", "remove warp gates", true, [&]() { actions.clearPortalPairs = true; });
+    addCmd("Clean", "Clear Time-Dilation Zones", "", "remove slow fast", true, [&]() { actions.clearTimeZones = true; });
+    addCmd("Clean", "Clear Trigger Rules", "", "remove wiring events", true, [&]() { actions.clearTriggerRules = true; });
+    addCmd("Clean", "Clear VFX & Motion Trails", "", "remove sparks smoke trails", true, [&]() { actions.clearVFX = true; });
+
+    // --- TABS & MANUAL ---
+    addCmd("Panel", "Open Create Tab", "", "spawn shapes prefabs", true, [&]() { state.activeTab = StudioTab::Create; state.sidebarCollapsed = false; sidebarCollapsed = false; });
+    addCmd("Panel", "Open Joints & Forces Tab", "", "constraints springs fields", true, [&]() { state.activeTab = StudioTab::Joints; state.sidebarCollapsed = false; sidebarCollapsed = false; });
+    addCmd("Panel", "Open World & Settings Tab", "", "gravity solver theme labs", true, [&]() { state.activeTab = StudioTab::World; state.sidebarCollapsed = false; sidebarCollapsed = false; });
+    addCmd("Panel", "Open Inspect Tab", "", "properties telemetry graph", true, [&]() { state.activeTab = StudioTab::Inspect; state.sidebarCollapsed = false; sidebarCollapsed = false; });
+    addCmd("Help", "Open Controls & Shortcuts", "", "manual guide keys", true, [&]() { showHelpOverlay = true; helpOverlayPage = 0; });
+    addCmd("Help", "Open All Engine Features", "", "capabilities list manual", true, [&]() { showHelpOverlay = true; helpOverlayPage = 1; });
+    addCmd("Help", "Open Physics Guide", "", "docs explanation equations", true, [&]() { showHelpOverlay = true; helpOverlayPage = 2; });
+
+    auto toLowerStr = [](const std::string& s)
+    {
+        std::string out = s;
+        for (char& ch : out)
+        {
+            ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        }
+        return out;
+    };
+
+    auto fuzzyScore = [&](const PaletteCommand& cmd, const std::string& qLower) -> int
+    {
+        if (qLower.empty())
+        {
+            return 1;
+        }
+        const std::string lbl = toLowerStr(cmd.label);
+        const std::string cat = toLowerStr(cmd.category);
+        const std::string kw = toLowerStr(cmd.keywords);
+        const std::string sc = toLowerStr(cmd.shortcut);
+
+        const std::size_t posLbl = lbl.find(qLower);
+        if (posLbl != std::string::npos)
+        {
+            int score = 1000 - static_cast<int>(posLbl) * 2;
+            if (posLbl == 0 || lbl[posLbl - 1] == ' ' || lbl[posLbl - 1] == '/' || lbl[posLbl - 1] == ':')
+            {
+                score += 220;
+            }
+            return score;
+        }
+
+        const std::size_t posCat = cat.find(qLower);
+        if (posCat != std::string::npos)
+        {
+            return 600 - static_cast<int>(posCat);
+        }
+
+        const std::size_t posSc = sc.find(qLower);
+        if (posSc != std::string::npos)
+        {
+            return 560 - static_cast<int>(posSc);
+        }
+
+        const std::size_t posKw = kw.find(qLower);
+        if (posKw != std::string::npos)
+        {
+            return 450 - static_cast<int>(posKw);
+        }
+
+        // Case-insensitive subsequence match across "category label keywords"
+        const std::string combined = cat + " " + lbl + " " + kw;
+        std::size_t qi = 0;
+        int score = 0;
+        int streak = 0;
+        for (std::size_t i = 0; i < combined.size() && qi < qLower.size(); ++i)
+        {
+            if (combined[i] == qLower[qi])
+            {
+                ++qi;
+                ++streak;
+                score += 12 + streak * 8;
+                if (i == 0 || combined[i - 1] == ' ' || combined[i - 1] == '/')
+                {
+                    score += 18;
+                }
+            }
+            else
+            {
+                streak = 0;
+            }
+        }
+        return (qi == qLower.size()) ? std::max(1, score) : -1;
+    };
+
+    struct RankedCommand
+    {
+        int index;
+        int score;
+    };
+    const std::string qLower = toLowerStr(commandPaletteQuery);
+    std::vector<RankedCommand> matches;
+    matches.reserve(commands.size());
+    for (int i = 0; i < static_cast<int>(commands.size()); ++i)
+    {
+        const int s = fuzzyScore(commands[static_cast<std::size_t>(i)], qLower);
+        if (s > 0)
+        {
+            matches.push_back(RankedCommand{ i, s });
+        }
+    }
+    if (!qLower.empty())
+    {
+        std::stable_sort(matches.begin(), matches.end(), [](const RankedCommand& a, const RankedCommand& b)
+        {
+            return a.score > b.score;
+        });
+    }
+
+    commandPaletteLastResultCount = static_cast<int>(matches.size());
+    if (matches.empty())
+    {
+        commandPaletteSelectedIndex = 0;
+        commandPaletteScrollOffset = 0;
+        commandPaletteExecuteRequested = false;
+    }
+    else
+    {
+        commandPaletteSelectedIndex = std::clamp(commandPaletteSelectedIndex, 0, static_cast<int>(matches.size()) - 1);
+    }
+
+    // Geometry
+    const int kRowH = 30;
+    const int kVisibleRows = 10;
+    const int modalW = std::min(620, windowWidth - 40);
+    const int inputH = 42;
+    const int footerH = 26;
+    const int listH = kVisibleRows * kRowH;
+    const int modalH = inputH + listH + footerH;
+    const int mx = (windowWidth - modalW) / 2;
+    const int my = std::max(44, (windowHeight - modalH) / 4);
+    commandPaletteModalRect = SDL_Rect{ mx, my, modalW, modalH };
+    commandPaletteListRect = SDL_Rect{ mx + 1, my + inputH, modalW - 2, listH };
+
+    if (!matches.empty())
+    {
+        if (commandPaletteSelectedIndex < commandPaletteScrollOffset)
+        {
+            commandPaletteScrollOffset = commandPaletteSelectedIndex;
+        }
+        else if (commandPaletteSelectedIndex >= commandPaletteScrollOffset + kVisibleRows)
+        {
+            commandPaletteScrollOffset = commandPaletteSelectedIndex - kVisibleRows + 1;
+        }
+        const int maxScroll = std::max(0, static_cast<int>(matches.size()) - kVisibleRows);
+        commandPaletteScrollOffset = std::clamp(commandPaletteScrollOffset, 0, maxScroll);
+    }
+
+    // Execute via Enter before drawing rest of frame
+    if (commandPaletteExecuteRequested && !matches.empty())
+    {
+        commandPaletteExecuteRequested = false;
+        const PaletteCommand& chosen = commands[static_cast<std::size_t>(matches[static_cast<std::size_t>(commandPaletteSelectedIndex)].index)];
+        if (chosen.enabled)
+        {
+            auto fn = chosen.run;
+            closeCommandPalette();
+            fn();
+            return;
+        }
+    }
+
+    // Dim backdrop
+    SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
+    const SDL_Rect backdrop{ 0, 0, windowWidth, windowHeight };
+    SDL_SetRenderDrawColor(sdl, lightTheme ? 24 : 6, lightTheme ? 32 : 8, lightTheme ? 48 : 12, lightTheme ? 82 : 145);
+    SDL_RenderFillRect(sdl, &backdrop);
+
+    // Subtle shadow
+    const SDL_Rect shadow{ mx + 5, my + 7, modalW, modalH };
+    SDL_SetRenderDrawColor(sdl, lightTheme ? 30 : 0, lightTheme ? 42 : 0, lightTheme ? 62 : 0, lightTheme ? 58 : 140);
+    SDL_RenderFillRect(sdl, &shadow);
+
+    // Card background & border
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 248, 250, 253, 255);
+    else SDL_SetRenderDrawColor(sdl, 30, 32, 37, 255);
+    SDL_RenderFillRect(sdl, &commandPaletteModalRect);
+    SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+    SDL_RenderDrawRect(sdl, &commandPaletteModalRect);
+
+    // Search input row
+    const SDL_Rect inputBg{ mx + 1, my + 1, modalW - 2, inputH - 1 };
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 238, 243, 250, 255);
+    else SDL_SetRenderDrawColor(sdl, 22, 24, 29, 255);
+    SDL_RenderFillRect(sdl, &inputBg);
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 186, 198, 216, 255);
+    else SDL_SetRenderDrawColor(sdl, 56, 62, 72, 255);
+    SDL_RenderDrawLine(sdl, mx, my + inputH, mx + modalW, my + inputH);
+
+    // Prompt glyph
+    textRenderer.drawText(
+        mx + 14,
+        my + 12,
+        ">",
+        SDL_Color{ 71, 114, 179, 255 },
+        TextStyle::Header
+    );
+
+    const bool hasQuery = !commandPaletteQuery.empty();
+    const std::string displayText = hasQuery
+        ? commandPaletteQuery
+        : "Type a command, tool, preset, or feature...";
+    const SDL_Color queryCol = hasQuery
+        ? (lightTheme ? SDL_Color{ 20, 28, 42, 255 } : SDL_Color{ 240, 244, 250, 255 })
+        : (lightTheme ? SDL_Color{ 118, 130, 148, 255 } : SDL_Color{ 126, 134, 148, 255 });
+    textRenderer.drawText(mx + 34, my + 12, displayText, queryCol, TextStyle::Header);
+
+    // Blinking caret
+    if ((SDL_GetTicks() / 500) % 2 == 0)
+    {
+        const int caretX = hasQuery
+            ? (mx + 34 + textRenderer.measureWidth(commandPaletteQuery, TextStyle::Header) + 2)
+            : (mx + 34);
+        const SDL_Rect caret{ caretX, my + 11, 2, 19 };
+        SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+        SDL_RenderFillRect(sdl, &caret);
+    }
+
+    // Clear button when query non-empty
+    if (hasQuery)
+    {
+        const SDL_Rect clearRect{ mx + modalW - 56, my + 10, 44, 22 };
+        if (drawPillButton(sdl, clearRect, "Clear", false, SDL_Color{ 180, 68, 72, 255 }, true))
+        {
+            commandPaletteQuery.clear();
+            commandPaletteSelectedIndex = 0;
+            commandPaletteScrollOffset = 0;
+        }
+    }
+
+    // Results list
+    if (matches.empty())
+    {
+        textRenderer.drawText(
+            mx + 22,
+            my + inputH + 20,
+            "No matching commands for \"" + commandPaletteQuery + "\"",
+            lightTheme ? SDL_Color{ 98, 110, 128, 255 } : SDL_Color{ 152, 158, 168, 255 },
+            TextStyle::Body
+        );
+    }
+    else
+    {
+        int ry = my + inputH + 1;
+        const int endIdx = std::min(static_cast<int>(matches.size()), commandPaletteScrollOffset + kVisibleRows);
+        for (int mi = commandPaletteScrollOffset; mi < endIdx; ++mi)
+        {
+            const PaletteCommand& cmd = commands[static_cast<std::size_t>(matches[static_cast<std::size_t>(mi)].index)];
+            const SDL_Rect rowRect{ mx + 6, ry + 1, modalW - 14, kRowH - 2 };
+            const bool hovered = isInside(rowRect, mouseX, mouseY);
+            if (hovered && !mouseJustPressed)
+            {
+                commandPaletteSelectedIndex = mi;
+            }
+            const bool selected = (mi == commandPaletteSelectedIndex);
+
+            if (selected)
+            {
+                SDL_SetRenderDrawColor(sdl, 71, 114, 179, cmd.enabled ? 245 : 120);
+                SDL_RenderFillRect(sdl, &rowRect);
+            }
+            else if (hovered)
+            {
+                if (lightTheme) SDL_SetRenderDrawColor(sdl, 224, 232, 244, 255);
+                else SDL_SetRenderDrawColor(sdl, 44, 48, 56, 255);
+                SDL_RenderFillRect(sdl, &rowRect);
+            }
+
+            // Category badge
+            const SDL_Rect badge{ rowRect.x + 8, rowRect.y + 5, 52, rowRect.h - 10 };
+            if (selected)
+            {
+                SDL_SetRenderDrawColor(sdl, 255, 255, 255, 42);
+            }
+            else if (lightTheme)
+            {
+                SDL_SetRenderDrawColor(sdl, 220, 228, 240, 255);
+            }
+            else
+            {
+                SDL_SetRenderDrawColor(sdl, 46, 52, 62, 255);
+            }
+            SDL_RenderFillRect(sdl, &badge);
+
+            const int catW = textRenderer.measureWidth(cmd.category, TextStyle::Small);
+            textRenderer.drawText(
+                badge.x + (badge.w - catW) / 2,
+                badge.y + 2,
+                cmd.category,
+                selected ? SDL_Color{ 242, 246, 255, 255 } : (lightTheme ? SDL_Color{ 52, 74, 108, 255 } : SDL_Color{ 148, 174, 214, 255 }),
+                TextStyle::Small
+            );
+
+            // Label
+            const SDL_Color lblCol = !cmd.enabled
+                ? (selected ? SDL_Color{ 205, 214, 228, 220 } : (lightTheme ? SDL_Color{ 148, 158, 172, 255 } : SDL_Color{ 106, 112, 122, 255 }))
+                : (selected ? SDL_Color{ 255, 255, 255, 255 } : (lightTheme ? SDL_Color{ 26, 36, 50, 255 } : SDL_Color{ 226, 232, 240, 255 }));
+            textRenderer.drawText(rowRect.x + 70, rowRect.y + 6, cmd.label, lblCol, TextStyle::Body);
+
+            // Shortcut chip
+            if (!cmd.shortcut.empty())
+            {
+                const int scW = textRenderer.measureWidth(cmd.shortcut, TextStyle::Mono) + 12;
+                const SDL_Rect scRect{ rowRect.x + rowRect.w - scW - 8, rowRect.y + 4, scW, rowRect.h - 8 };
+                if (selected)
+                {
+                    SDL_SetRenderDrawColor(sdl, 255, 255, 255, 38);
+                }
+                else if (lightTheme)
+                {
+                    SDL_SetRenderDrawColor(sdl, 226, 232, 242, 255);
+                }
+                else
+                {
+                    SDL_SetRenderDrawColor(sdl, 42, 46, 54, 255);
+                }
+                SDL_RenderFillRect(sdl, &scRect);
+                textRenderer.drawText(
+                    scRect.x + 6,
+                    scRect.y + 3,
+                    cmd.shortcut,
+                    selected ? SDL_Color{ 238, 244, 255, 255 } : (lightTheme ? SDL_Color{ 76, 88, 108, 255 } : SDL_Color{ 168, 176, 190, 255 }),
+                    TextStyle::Mono
+                );
+            }
+
+            if (hovered && mouseJustPressed && cmd.enabled)
+            {
+                auto fn = cmd.run;
+                closeCommandPalette();
+                fn();
+                return;
+            }
+
+            ry += kRowH;
+        }
+
+        // Scrollbar when results overflow
+        if (static_cast<int>(matches.size()) > kVisibleRows)
+        {
+            const int trackX = mx + modalW - 6;
+            const int trackY = my + inputH + 4;
+            const int trackH = listH - 8;
+            const float ratio = static_cast<float>(kVisibleRows) / static_cast<float>(matches.size());
+            const int thumbH = std::max(20, static_cast<int>(ratio * static_cast<float>(trackH)));
+            const int maxScroll = static_cast<int>(matches.size()) - kVisibleRows;
+            const float norm = (maxScroll > 0)
+                ? (static_cast<float>(commandPaletteScrollOffset) / static_cast<float>(maxScroll))
+                : 0.0f;
+            const int thumbY = trackY + static_cast<int>(norm * static_cast<float>(trackH - thumbH));
+
+            if (lightTheme) SDL_SetRenderDrawColor(sdl, 212, 220, 232, 255);
+            else SDL_SetRenderDrawColor(sdl, 42, 46, 52, 255);
+            const SDL_Rect sTrack{ trackX, trackY, 3, trackH };
+            SDL_RenderFillRect(sdl, &sTrack);
+
+            if (lightTheme) SDL_SetRenderDrawColor(sdl, 128, 144, 166, 255);
+            else SDL_SetRenderDrawColor(sdl, 108, 118, 134, 255);
+            const SDL_Rect sThumb{ trackX, thumbY, 3, thumbH };
+            SDL_RenderFillRect(sdl, &sThumb);
+        }
+    }
+
+    // Footer bar
+    const int fy = my + inputH + listH;
+    const SDL_Rect foot{ mx + 1, fy, modalW - 2, footerH - 1 };
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 234, 240, 248, 255);
+    else SDL_SetRenderDrawColor(sdl, 22, 24, 29, 255);
+    SDL_RenderFillRect(sdl, &foot);
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 192, 202, 218, 255);
+    else SDL_SetRenderDrawColor(sdl, 50, 56, 66, 255);
+    SDL_RenderDrawLine(sdl, mx, fy, mx + modalW, fy);
+
+    const SDL_Color footCol = lightTheme ? SDL_Color{ 82, 94, 112, 255 } : SDL_Color{ 138, 146, 158, 255 };
+    textRenderer.drawText(mx + 12, fy + 6, "Up/Down Navigate   Enter Run   Esc Close   Ctrl+Backspace Clear", footCol, TextStyle::Small);
+
+    const std::string countTag = std::to_string(matches.size()) + " commands";
+    const int cw = textRenderer.measureWidth(countTag, TextStyle::Small);
+    textRenderer.drawText(mx + modalW - cw - 12, fy + 6, countTag, footCol, TextStyle::Small);
+
+    // Dismiss on outside click
+    if (canDismissOnClickOutside &&
+        mouseJustPressed &&
+        !isInside(commandPaletteModalRect, mouseX, mouseY))
+    {
+        closeCommandPalette();
     }
 }
 
@@ -4357,6 +5066,7 @@ EditorActions EditorUI::render(
     propertiesViewportRect = SDL_Rect{ 0, 0, 0, 0 };
 
     const bool helpWasOpenAtFrameStart = showHelpOverlay;
+    const bool paletteWasOpenAtFrameStart = commandPaletteOpen;
     const int menuWasOpenAtFrameStart = openMenuIndex;
     const StudioTab prevActiveTab = state.activeTab;
     lightTheme = state.lightMode;
@@ -4819,6 +5529,13 @@ EditorActions EditorUI::render(
         menuWasOpenAtFrameStart >= 0
     );
     renderHelpOverlayModal(sdl, actions, helpWasOpenAtFrameStart);
+    renderCommandPaletteModal(
+        sdl,
+        state,
+        actions,
+        selectedBody != nullptr || selectedSoftBody != nullptr,
+        paletteWasOpenAtFrameStart
+    );
     renderTooltipOverlay(sdl);
 
     return actions;

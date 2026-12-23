@@ -3092,11 +3092,20 @@ int main()
         {
             while (SDL_PollEvent(&event))
             {
+                const bool paletteWasOpen = editorUI.isCommandPaletteOpen();
                 editorUI.handleEvent(event);
 
                 if (event.type == SDL_QUIT)
                 {
                     running = false;
+                }
+                else if ((paletteWasOpen || editorUI.isCommandPaletteOpen()) &&
+                         (event.type == SDL_KEYDOWN ||
+                          event.type == SDL_TEXTINPUT ||
+                          event.type == SDL_MOUSEWHEEL ||
+                          event.type == SDL_MOUSEBUTTONDOWN))
+                {
+                    continue;
                 }
                 else if (event.type == SDL_KEYDOWN)
                 {

@@ -420,6 +420,14 @@ private:
     bool showHelpOverlay = false;
     int helpOverlayPage = 0;
     SDL_Rect helpModalRect{ 0, 0, 0, 0 };
+    bool commandPaletteOpen = false;
+    std::string commandPaletteQuery;
+    int commandPaletteSelectedIndex = 0;
+    int commandPaletteScrollOffset = 0;
+    bool commandPaletteExecuteRequested = false;
+    int commandPaletteLastResultCount = 0;
+    SDL_Rect commandPaletteModalRect{ 0, 0, 0, 0 };
+    SDL_Rect commandPaletteListRect{ 0, 0, 0, 0 };
     mutable bool lightTheme = false;
 
     PendingTooltip activeTooltip;
@@ -590,6 +598,16 @@ private:
         bool canDismissOnClickOutside
     );
 
+    void openCommandPalette();
+    void closeCommandPalette();
+    void renderCommandPaletteModal(
+        SDL_Renderer* sdl,
+        EditorViewState& state,
+        EditorActions& actions,
+        bool hasSelection,
+        bool canDismissOnClickOutside
+    );
+
     void renderWorkspaceTabBar(
         SDL_Renderer* sdl,
         const EditorViewState& state,
@@ -650,7 +668,8 @@ public:
     bool isPointerOverUI(int x, int y) const;
     bool isPointerCaptured() const;
     bool isSliderActive() const { return activeSliderId != 0; }
-    bool hasBlockingOverlay() const { return openMenuIndex >= 0 || showHelpOverlay; }
+    bool isCommandPaletteOpen() const { return commandPaletteOpen; }
+    bool hasBlockingOverlay() const { return openMenuIndex >= 0 || showHelpOverlay || commandPaletteOpen; }
 
     EditorActions render(
         SDL_Renderer* sdl,
