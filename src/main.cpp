@@ -5947,7 +5947,8 @@ int main()
                 outlinerItems,
                 activeBodyCount,
                 world.getSoftBodies().size(),
-                smoothedFps
+                smoothedFps,
+                &world.getTriggerRules()
             );
 
             if (activeThruster != nullptr)
@@ -6643,6 +6644,98 @@ int main()
                 world.clearTriggerRules();
                 triggerRules.clear();
                 setToast("Cleared trigger rules");
+            }
+            if (actions.addTriggerRulePreset >= 0 && triggerRules.size() < triggerRules.capacity())
+            {
+                PhysicsWorld::TriggerRule rule;
+                switch (actions.addTriggerRulePreset)
+                {
+                case 0: // Key -> Jump
+                    rule.eventType = PhysicsWorld::TriggerEventType::KeyPressed;
+                    rule.actionType = PhysicsWorld::TriggerActionType::SpawnImpulse;
+                    rule.keyCode = 4;
+                    rule.targetBody = selectedBody;
+                    rule.actionValue = 8.5f;
+                    viewState.playModeEnabled = true;
+                    break;
+                case 1: // Sensor -> Blast
+                    rule.eventType = PhysicsWorld::TriggerEventType::SensorEnter;
+                    rule.actionType = PhysicsWorld::TriggerActionType::DetonateBlast;
+                    rule.sourceBody = selectedBody;
+                    rule.targetBody = selectedBody;
+                    rule.actionValue = 28.0f;
+                    rule.oneShot = true;
+                    break;
+                case 2: // Impact -> Blast
+                    rule.eventType = PhysicsWorld::TriggerEventType::ImpactThreshold;
+                    rule.actionType = PhysicsWorld::TriggerActionType::DetonateBlast;
+                    rule.sourceBody = selectedBody;
+                    rule.targetBody = selectedBody;
+                    rule.threshold = 4.0f;
+                    rule.actionValue = 24.0f;
+                    rule.oneShot = true;
+                    break;
+                case 3: // Key -> Thruster
+                    rule.eventType = PhysicsWorld::TriggerEventType::KeyPressed;
+                    rule.actionType = PhysicsWorld::TriggerActionType::FireThruster;
+                    rule.keyCode = 0; // W
+                    rule.targetBody = selectedBody;
+                    rule.actionValue = 28.0f;
+                    viewState.playModeEnabled = true;
+                    break;
+                case 4: // Timer -> Stage 2
+                default:
+                    rule.eventType = PhysicsWorld::TriggerEventType::TimerInterval;
+                    rule.actionType = PhysicsWorld::TriggerActionType::TriggerDecoupler;
+                    rule.threshold = 2.0f;
+                    rule.actionValue = 2.0f;
+                    rule.oneShot = true;
+                    break;
+                }
+                triggerRules.push_back(rule);
+                world.addTriggerRule(&triggerRules.back());
+                setToast("Added trigger wire node");
+            }
+            if (actions.deleteTriggerRuleIndex >= 0 &&
+                actions.deleteTriggerRuleIndex < static_cast<int>(triggerRules.size()))
+            {
+                const int rmIdx = actions.deleteTriggerRuleIndex;
+                world.clearTriggerRules();
+                triggerRules.erase(triggerRules.begin() + rmIdx);
+                for (PhysicsWorld::TriggerRule& tr : triggerRules)
+                {
+                    world.addTriggerRule(&tr);
+                }
+                setToast("Deleted trigger wire");
+            }
+            if (actions.rewireTriggerSourceIndex >= 0 &&
+                actions.rewireTriggerTargetIndex >= 0 &&
+                actions.rewireTriggerSourceIndex < static_cast<int>(triggerRules.size()) &&
+                actions.rewireTriggerTargetIndex < static_cast<int>(triggerRules.size()) &&
+                actions.rewireTriggerSourceIndex != actions.rewireTriggerTargetIndex)
+            {
+                PhysicsWorld::TriggerRule& a = triggerRules[static_cast<std::size_t>(actions.rewireTriggerSourceIndex)];
+                PhysicsWorld::TriggerRule& b = triggerRules[static_cast<std::size_t>(actions.rewireTriggerTargetIndex)];
+                std::swap(a.actionType, b.actionType);
+                std::swap(a.targetBody, b.targetBody);
+                std::swap(a.actionValue, b.actionValue);
+                a.flashTimer = 0.35f;
+                b.flashTimer = 0.35f;
+                setToast("Rewired trigger action nodes!");
+            }
+            if (actions.bindTriggerSourceBodyIndex >= 0 &&
+                actions.bindTriggerSourceBodyIndex < static_cast<int>(triggerRules.size()))
+            {
+                triggerRules[static_cast<std::size_t>(actions.bindTriggerSourceBodyIndex)].sourceBody =
+                    actions.bindTriggerClearBody ? nullptr : selectedBody;
+                setToast(actions.bindTriggerClearBody ? "Source set to Any" : "Bound Source to selected body");
+            }
+            if (actions.bindTriggerTargetBodyIndex >= 0 &&
+                actions.bindTriggerTargetBodyIndex < static_cast<int>(triggerRules.size()))
+            {
+                triggerRules[static_cast<std::size_t>(actions.bindTriggerTargetBodyIndex)].targetBody =
+                    actions.bindTriggerClearBody ? nullptr : selectedBody;
+                setToast(actions.bindTriggerClearBody ? "Target set to Any" : "Bound Target to selected body");
             }
             if (actions.spawnRagdollTemplate)
             {

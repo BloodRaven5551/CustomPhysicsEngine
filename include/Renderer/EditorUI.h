@@ -308,6 +308,13 @@ struct EditorActions
     bool wireSpaceBlastSelected = false;
     bool wireTimerStage2 = false;
     bool clearTriggerRules = false;
+    int addTriggerRulePreset = -1;
+    int deleteTriggerRuleIndex = -1;
+    int rewireTriggerSourceIndex = -1;
+    int rewireTriggerTargetIndex = -1;
+    int bindTriggerSourceBodyIndex = -1;
+    int bindTriggerTargetBodyIndex = -1;
+    bool bindTriggerClearBody = false;
     bool spawnRagdollTemplate = false;
     bool spawnRoverTemplate = false;
     bool spawnRobotArmTemplate = false;
@@ -428,6 +435,12 @@ private:
     int commandPaletteLastResultCount = 0;
     SDL_Rect commandPaletteModalRect{ 0, 0, 0, 0 };
     SDL_Rect commandPaletteListRect{ 0, 0, 0, 0 };
+    bool triggerGraphOpen = false;
+    int triggerGraphScrollPx = 0;
+    int triggerGraphContentHeight = 0;
+    int triggerGraphDragFromRule = -1;
+    SDL_Rect triggerGraphModalRect{ 0, 0, 0, 0 };
+    SDL_Rect triggerGraphCanvasRect{ 0, 0, 0, 0 };
     mutable bool lightTheme = false;
 
     PendingTooltip activeTooltip;
@@ -608,6 +621,15 @@ private:
         bool canDismissOnClickOutside
     );
 
+    void renderTriggerGraphModal(
+        SDL_Renderer* sdl,
+        EditorViewState& state,
+        EditorActions& actions,
+        RigidBody* selectedBody,
+        const std::vector<PhysicsWorld::TriggerRule*>* triggerRules,
+        bool canDismissOnClickOutside
+    );
+
     void renderWorkspaceTabBar(
         SDL_Renderer* sdl,
         const EditorViewState& state,
@@ -669,7 +691,8 @@ public:
     bool isPointerCaptured() const;
     bool isSliderActive() const { return activeSliderId != 0; }
     bool isCommandPaletteOpen() const { return commandPaletteOpen; }
-    bool hasBlockingOverlay() const { return openMenuIndex >= 0 || showHelpOverlay || commandPaletteOpen; }
+    bool isTriggerGraphOpen() const { return triggerGraphOpen; }
+    bool hasBlockingOverlay() const { return openMenuIndex >= 0 || showHelpOverlay || commandPaletteOpen || triggerGraphOpen; }
 
     EditorActions render(
         SDL_Renderer* sdl,
@@ -691,7 +714,8 @@ public:
         const std::vector<OutlinerEntry>& outlinerItems,
         std::size_t bodyCount,
         std::size_t softBodyCount,
-        float fps
+        float fps,
+        const std::vector<PhysicsWorld::TriggerRule*>* liveTriggerRules = nullptr
     );
 
     void drawEmptyCanvasHint(

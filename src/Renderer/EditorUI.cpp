@@ -216,10 +216,16 @@ void EditorUI::handleEvent(const SDL_Event& event)
             commandPaletteSelectedIndex = std::clamp(commandPaletteSelectedIndex - event.wheel.y, 0, maxSel);
         }
     }
+    else if (event.type == SDL_MOUSEWHEEL && triggerGraphOpen)
+    {
+        const int maxScroll = std::max(0, triggerGraphContentHeight - triggerGraphCanvasRect.h);
+        triggerGraphScrollPx = std::clamp(triggerGraphScrollPx - event.wheel.y * 28, 0, maxScroll);
+    }
     else if (event.type == SDL_MOUSEWHEEL &&
              !sidebarCollapsed &&
              !showHelpOverlay &&
              !commandPaletteOpen &&
+             !triggerGraphOpen &&
              openMenuIndex < 0)
     {
         if (outlinerListRect.h > 0 && isInside(outlinerListRect, mouseX, mouseY))
@@ -312,7 +318,12 @@ void EditorUI::handleEvent(const SDL_Event& event)
         }
         else if (event.key.keysym.sym == SDLK_ESCAPE)
         {
-            if (showHelpOverlay)
+            if (triggerGraphOpen)
+            {
+                triggerGraphOpen = false;
+                triggerGraphDragFromRule = -1;
+            }
+            else if (showHelpOverlay)
             {
                 showHelpOverlay = false;
             }
@@ -333,6 +344,8 @@ void EditorUI::openCommandPalette()
     commandPaletteExecuteRequested = false;
     openMenuIndex = -1;
     showHelpOverlay = false;
+    triggerGraphOpen = false;
+    triggerGraphDragFromRule = -1;
     SDL_StartTextInput();
 }
 
@@ -353,7 +366,7 @@ void EditorUI::endFrame()
 
 bool EditorUI::isPointerOverUI(int x, int y) const
 {
-    if (showHelpOverlay || openMenuIndex >= 0 || commandPaletteOpen)
+    if (showHelpOverlay || openMenuIndex >= 0 || commandPaletteOpen || triggerGraphOpen)
     {
         return true;
     }
@@ -1775,7 +1788,15 @@ int EditorUI::renderWorldTab(
     {
         actions.clearTriggerRules = true;
     }
-    sy += 26;
+    sy += 24;
+    if (drawPillButton(sdl, SDL_Rect{ sx, sy, sw, 22 }, "Open Node Graph Editor", triggerGraphOpen, SDL_Color{ 118, 92, 212, 255 }, true))
+    {
+        triggerGraphOpen = !triggerGraphOpen;
+        triggerGraphDragFromRule = -1;
+        openMenuIndex = -1;
+        showHelpOverlay = false;
+    }
+    sy += 28;
 
     // 4f. Articulated Assemblies & Inverse Kinematics (IK)
     drawSectionLabel(
@@ -3544,6 +3565,7 @@ void EditorUI::renderActiveMenuDropdown(
             { false, "Frame Selected Object",   ".",          false, false, hasSelection, 315 },
             { false, "Reset Default Camera",    "Shift+Home", false, false, true, 311 },
             { false, "Light Mode Theme",        "",           state.lightMode, true, true, 316 },
+            { false, "Trigger Node Graph",      "",           triggerGraphOpen, true, true, 317 },
             { false, "Toggle Fullscreen",       "F11",        false, false, true, 312 }
         };
         break;
@@ -3720,6 +3742,7 @@ void EditorUI::renderActiveMenuDropdown(
             case 314: actions.frameAll = true; break;
             case 315: actions.frameSelected = true; break;
             case 316: state.lightMode = !state.lightMode; lightTheme = state.lightMode; break;
+            case 317: triggerGraphOpen = !triggerGraphOpen; triggerGraphDragFromRule = -1; showHelpOverlay = false; break;
             case 401: actions.selectLatestBody = true; break;
             case 402: actions.selectNextBody = true; break;
             case 403: actions.deselectAll = true; break;
@@ -4140,6 +4163,12 @@ void EditorUI::renderCommandPaletteModal(
     addCmd("Panel", "Open Joints & Forces Tab", "", "constraints springs fields", true, [&]() { state.activeTab = StudioTab::Joints; state.sidebarCollapsed = false; sidebarCollapsed = false; });
     addCmd("Panel", "Open World & Settings Tab", "", "gravity solver theme labs", true, [&]() { state.activeTab = StudioTab::World; state.sidebarCollapsed = false; sidebarCollapsed = false; });
     addCmd("Panel", "Open Inspect Tab", "", "properties telemetry graph", true, [&]() { state.activeTab = StudioTab::Inspect; state.sidebarCollapsed = false; sidebarCollapsed = false; });
+    addCmd("Panel", "Open Trigger Node Graph (Visual Wiring)", "", "node graph wire bezier event action trigger play mode", true, [&]() {
+        triggerGraphOpen = true;
+        triggerGraphDragFromRule = -1;
+        openMenuIndex = -1;
+        showHelpOverlay = false;
+    });
     addCmd("Help", "Open Controls & Shortcuts", "", "manual guide keys", true, [&]() { showHelpOverlay = true; helpOverlayPage = 0; });
     addCmd("Help", "Open All Engine Features", "", "capabilities list manual", true, [&]() { showHelpOverlay = true; helpOverlayPage = 1; });
     addCmd("Help", "Open Physics Guide", "", "docs explanation equations", true, [&]() { showHelpOverlay = true; helpOverlayPage = 2; });
@@ -4520,6 +4549,581 @@ void EditorUI::renderCommandPaletteModal(
         !isInside(commandPaletteModalRect, mouseX, mouseY))
     {
         closeCommandPalette();
+    }
+}
+
+void EditorUI::renderTriggerGraphModal(
+    SDL_Renderer* sdl,
+    EditorViewState& state,
+    EditorActions& actions,
+    RigidBody* selectedBody,
+    const std::vector<PhysicsWorld::TriggerRule*>* triggerRules,
+    bool canDismissOnClickOutside
+)
+{
+    triggerGraphModalRect = SDL_Rect{ 0, 0, 0, 0 };
+    triggerGraphCanvasRect = SDL_Rect{ 0, 0, 0, 0 };
+    if (!triggerGraphOpen)
+    {
+        triggerGraphDragFromRule = -1;
+        return;
+    }
+
+    auto eventLabel = [](PhysicsWorld::TriggerEventType t) -> const char*
+    {
+        switch (t)
+        {
+        case PhysicsWorld::TriggerEventType::SensorEnter: return "Sensor Enter";
+        case PhysicsWorld::TriggerEventType::ImpactThreshold: return "Impact Hit";
+        case PhysicsWorld::TriggerEventType::TimerInterval: return "Timer";
+        case PhysicsWorld::TriggerEventType::KeyPressed: return "Key Press";
+        default: return "Event";
+        }
+    };
+    auto eventAccent = [](PhysicsWorld::TriggerEventType t) -> SDL_Color
+    {
+        switch (t)
+        {
+        case PhysicsWorld::TriggerEventType::SensorEnter: return SDL_Color{ 42, 178, 128, 255 };
+        case PhysicsWorld::TriggerEventType::ImpactThreshold: return SDL_Color{ 226, 146, 38, 255 };
+        case PhysicsWorld::TriggerEventType::TimerInterval: return SDL_Color{ 48, 174, 224, 255 };
+        case PhysicsWorld::TriggerEventType::KeyPressed: return SDL_Color{ 142, 98, 232, 255 };
+        default: return SDL_Color{ 110, 130, 160, 255 };
+        }
+    };
+    auto actionLabel = [](PhysicsWorld::TriggerActionType t) -> const char*
+    {
+        switch (t)
+        {
+        case PhysicsWorld::TriggerActionType::FireThruster: return "Fire Thruster";
+        case PhysicsWorld::TriggerActionType::TriggerDecoupler: return "Decouple Stage";
+        case PhysicsWorld::TriggerActionType::SetMotorSpeed: return "Motor Speed";
+        case PhysicsWorld::TriggerActionType::TogglePortal: return "Toggle Portal";
+        case PhysicsWorld::TriggerActionType::SpawnImpulse: return "Jump / Impulse";
+        case PhysicsWorld::TriggerActionType::DetonateBlast: return "Detonate Blast";
+        default: return "Action";
+        }
+    };
+    auto actionAccent = [](PhysicsWorld::TriggerActionType t) -> SDL_Color
+    {
+        switch (t)
+        {
+        case PhysicsWorld::TriggerActionType::FireThruster: return SDL_Color{ 238, 118, 42, 255 };
+        case PhysicsWorld::TriggerActionType::TriggerDecoupler: return SDL_Color{ 218, 172, 48, 255 };
+        case PhysicsWorld::TriggerActionType::SetMotorSpeed: return SDL_Color{ 71, 132, 224, 255 };
+        case PhysicsWorld::TriggerActionType::TogglePortal: return SDL_Color{ 52, 186, 214, 255 };
+        case PhysicsWorld::TriggerActionType::SpawnImpulse: return SDL_Color{ 46, 184, 122, 255 };
+        case PhysicsWorld::TriggerActionType::DetonateBlast: return SDL_Color{ 222, 68, 74, 255 };
+        default: return SDL_Color{ 120, 130, 150, 255 };
+        }
+    };
+    auto keyName = [](int keyCode) -> const char*
+    {
+        static constexpr const char* kNames[10] = { "W", "A", "S", "D", "Space", "Up", "Down", "Left", "Right", "E" };
+        return kNames[std::clamp(keyCode, 0, 9)];
+    };
+    auto shortBodyName = [](const RigidBody* body) -> std::string
+    {
+        if (body == nullptr)
+        {
+            return "Any";
+        }
+        std::ostringstream oss;
+        oss << getColliderName(body->getColliderType()) << " #" << (reinterpret_cast<std::uintptr_t>(body) % 97);
+        return oss.str();
+    };
+    auto drawCubicBezier = [&](float x0, float y0, float x1, float y1, SDL_Color col, int thickness, float pulseT, bool showPulse)
+    {
+        const float dx = std::max(55.0f, std::fabs(x1 - x0) * 0.55f);
+        const float cx0 = x0 + dx;
+        const float cy0 = y0;
+        const float cx1 = x1 - dx;
+        const float cy1 = y1;
+        auto eval = [&](float t) -> SDL_Point
+        {
+            const float u = 1.0f - t;
+            const float tt = t * t;
+            const float uu = u * u;
+            const float uuu = uu * u;
+            const float ttt = tt * t;
+            const float px = uuu * x0 + 3.0f * uu * t * cx0 + 3.0f * u * tt * cx1 + ttt * x1;
+            const float py = uuu * y0 + 3.0f * uu * t * cy0 + 3.0f * u * tt * cy1 + ttt * y1;
+            return SDL_Point{ static_cast<int>(std::round(px)), static_cast<int>(std::round(py)) };
+        };
+
+        SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawColor(sdl, col.r, col.g, col.b, col.a);
+        constexpr int kSegs = 24;
+        SDL_Point prev = eval(0.0f);
+        for (int s = 1; s <= kSegs; ++s)
+        {
+            const SDL_Point cur = eval(static_cast<float>(s) / static_cast<float>(kSegs));
+            for (int off = -thickness / 2; off <= thickness / 2; ++off)
+            {
+                SDL_RenderDrawLine(sdl, prev.x, prev.y + off, cur.x, cur.y + off);
+            }
+            prev = cur;
+        }
+        if (showPulse)
+        {
+            const SDL_Point p = eval(std::clamp(pulseT, 0.0f, 1.0f));
+            const int r = (thickness >= 3) ? 6 : 4;
+            const SDL_Rect glow{ p.x - r - 2, p.y - r - 2, (r + 2) * 2, (r + 2) * 2 };
+            SDL_SetRenderDrawColor(sdl, col.r, col.g, col.b, 95);
+            SDL_RenderFillRect(sdl, &glow);
+            const SDL_Rect dot{ p.x - r, p.y - r, r * 2, r * 2 };
+            SDL_SetRenderDrawColor(sdl, 255, 250, 232, 255);
+            SDL_RenderFillRect(sdl, &dot);
+        }
+    };
+
+    // Modal dimensions
+    const int modalW = std::min(880, windowWidth - 36);
+    const int modalH = std::min(560, windowHeight - 40);
+    const int mx = (windowWidth - modalW) / 2;
+    const int my = (windowHeight - modalH) / 2;
+    triggerGraphModalRect = SDL_Rect{ mx, my, modalW, modalH };
+
+    // Dim backdrop & drop shadow
+    SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
+    const SDL_Rect backdrop{ 0, 0, windowWidth, windowHeight };
+    SDL_SetRenderDrawColor(sdl, lightTheme ? 24 : 6, lightTheme ? 32 : 8, lightTheme ? 48 : 12, lightTheme ? 92 : 158);
+    SDL_RenderFillRect(sdl, &backdrop);
+
+    const SDL_Rect shadow{ mx + 5, my + 7, modalW, modalH };
+    SDL_SetRenderDrawColor(sdl, lightTheme ? 32 : 0, lightTheme ? 44 : 0, lightTheme ? 66 : 0, lightTheme ? 60 : 145);
+    SDL_RenderFillRect(sdl, &shadow);
+
+    // Outer frame
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 244, 247, 252, 255);
+    else SDL_SetRenderDrawColor(sdl, 28, 30, 35, 255);
+    SDL_RenderFillRect(sdl, &triggerGraphModalRect);
+    SDL_SetRenderDrawColor(sdl, 118, 92, 212, 255);
+    SDL_RenderDrawRect(sdl, &triggerGraphModalRect);
+
+    // Header bar
+    const int kHdrH = 38;
+    const SDL_Rect hdr{ mx + 1, my + 1, modalW - 2, kHdrH - 1 };
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 228, 234, 244, 255);
+    else SDL_SetRenderDrawColor(sdl, 20, 22, 26, 255);
+    SDL_RenderFillRect(sdl, &hdr);
+    textRenderer.drawText(
+        mx + 14,
+        my + 11,
+        "Trigger Node Graph  —  Visual Event -> Action Wiring",
+        lightTheme ? SDL_Color{ 22, 32, 48, 255 } : SDL_Color{ 238, 242, 248, 255 },
+        TextStyle::Header
+    );
+
+    int hrx = mx + modalW - 10;
+    hrx -= 76;
+    if (drawPillButton(sdl, SDL_Rect{ hrx, my + 7, 76, 24 }, "Close (Esc)", false, SDL_Color{ 192, 68, 68, 255 }, true))
+    {
+        triggerGraphOpen = false;
+        triggerGraphDragFromRule = -1;
+        return;
+    }
+    hrx -= 8;
+    hrx -= 72;
+    if (drawPillButton(sdl, SDL_Rect{ hrx, my + 7, 72, 24 }, "Clear All", false, SDL_Color{ 196, 78, 72, 255 }, true))
+    {
+        actions.clearTriggerRules = true;
+    }
+    hrx -= 8;
+    hrx -= 92;
+    if (drawPillButton(sdl, SDL_Rect{ hrx, my + 7, 92, 24 }, state.playModeEnabled ? "Play Mode ON" : "Play Mode OFF", state.playModeEnabled, SDL_Color{ 42, 184, 128, 255 }, true))
+    {
+        state.playModeEnabled = !state.playModeEnabled;
+    }
+
+    // Quick-add preset toolbar
+    const int kBarH = 34;
+    const int barY = my + kHdrH;
+    const SDL_Rect qBar{ mx + 1, barY, modalW - 2, kBarH };
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 236, 241, 248, 255);
+    else SDL_SetRenderDrawColor(sdl, 26, 28, 33, 255);
+    SDL_RenderFillRect(sdl, &qBar);
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 196, 206, 222, 255);
+    else SDL_SetRenderDrawColor(sdl, 50, 54, 64, 255);
+    SDL_RenderDrawLine(sdl, mx, barY + kBarH, mx + modalW, barY + kBarH);
+
+    int qx = mx + 12;
+    textRenderer.drawText(qx, barY + 10, "Quick Wire:", lightTheme ? SDL_Color{ 70, 82, 102, 255 } : SDL_Color{ 148, 158, 174, 255 }, TextStyle::Small);
+    qx += 72;
+    struct QuickPreset { const char* label; int id; SDL_Color col; int w; };
+    const QuickPreset presets[] = {
+        { "+ Key -> Jump",     0, SDL_Color{ 46, 158, 224, 255 },  96 },
+        { "+ Sensor -> Blast", 1, SDL_Color{ 42, 178, 128, 255 }, 114 },
+        { "+ Impact -> Blast", 2, SDL_Color{ 226, 146, 38, 255 }, 112 },
+        { "+ Key -> Thruster", 3, SDL_Color{ 238, 118, 42, 255 }, 114 },
+        { "+ Timer -> Stage 2",4, SDL_Color{ 142, 98, 232, 255 }, 122 }
+    };
+    for (const QuickPreset& qp : presets)
+    {
+        if (drawPillButton(sdl, SDL_Rect{ qx, barY + 6, qp.w, 22 }, qp.label, false, qp.col, true))
+        {
+            actions.addTriggerRulePreset = qp.id;
+        }
+        qx += qp.w + 6;
+    }
+
+    // Graph canvas viewport with engineering dot-grid
+    const int footerH = 26;
+    const int canvasTop = barY + kBarH + 1;
+    const int canvasH = modalH - kHdrH - kBarH - footerH - 2;
+    triggerGraphCanvasRect = SDL_Rect{ mx + 1, canvasTop, modalW - 2, std::max(40, canvasH) };
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 234, 240, 248, 255);
+    else SDL_SetRenderDrawColor(sdl, 19, 21, 26, 255);
+    SDL_RenderFillRect(sdl, &triggerGraphCanvasRect);
+
+    SDL_RenderSetClipRect(sdl, &triggerGraphCanvasRect);
+    SDL_SetRenderDrawColor(
+        sdl,
+        lightTheme ? 196 : 44,
+        lightTheme ? 206 : 50,
+        lightTheme ? 222 : 60,
+        255
+    );
+    for (int gx = triggerGraphCanvasRect.x + 18; gx < triggerGraphCanvasRect.x + triggerGraphCanvasRect.w; gx += 22)
+    {
+        for (int gy = triggerGraphCanvasRect.y + 18; gy < triggerGraphCanvasRect.y + triggerGraphCanvasRect.h; gy += 22)
+        {
+            SDL_RenderDrawPoint(sdl, gx, gy);
+        }
+    }
+
+    // Column headers inside graph
+    const int nodeW = std::min(312, (modalW - 180) / 2);
+    const int leftNodeX = mx + 28;
+    const int rightNodeX = mx + modalW - nodeW - 28;
+    textRenderer.drawText(leftNodeX + 4, canvasTop + 8, "EVENT NODES  (Drag right pin to rewire)", lightTheme ? SDL_Color{ 64, 78, 98, 255 } : SDL_Color{ 138, 150, 170, 255 }, TextStyle::Small);
+    textRenderer.drawText(rightNodeX + 4, canvasTop + 8, "ACTION NODES  (Actuators)", lightTheme ? SDL_Color{ 64, 78, 98, 255 } : SDL_Color{ 138, 150, 170, 255 }, TextStyle::Small);
+
+    const int ruleCount = (triggerRules != nullptr) ? static_cast<int>(triggerRules->size()) : 0;
+    const int kNodeH = 74;
+    const int kRowGap = 16;
+    const int kStartY = canvasTop + 30;
+    triggerGraphContentHeight = 38 + ruleCount * (kNodeH + kRowGap);
+    const int maxScroll = std::max(0, triggerGraphContentHeight - triggerGraphCanvasRect.h);
+    triggerGraphScrollPx = std::clamp(triggerGraphScrollPx, 0, maxScroll);
+
+    const float animTime = static_cast<float>(SDL_GetTicks()) * 0.001f;
+    int hoveredDropTarget = -1;
+    int dragStartX = 0;
+    int dragStartY = 0;
+    SDL_Color dragStartCol{ 118, 168, 255, 255 };
+
+    if (ruleCount == 0)
+    {
+        const std::string emptyMsg = "No trigger wires yet. Click any Quick Wire button above to add a live node pair!";
+        const int ew = textRenderer.measureWidth(emptyMsg, TextStyle::Body);
+        textRenderer.drawText(
+            mx + (modalW - ew) / 2,
+            canvasTop + canvasH / 2 - 12,
+            emptyMsg,
+            lightTheme ? SDL_Color{ 86, 100, 120, 255 } : SDL_Color{ 146, 156, 172, 255 },
+            TextStyle::Body
+        );
+    }
+    else
+    {
+        // Pass 1: Draw wires beneath node cards (with animated signal pulses)
+        for (int i = 0; i < ruleCount; ++i)
+        {
+            PhysicsWorld::TriggerRule* rule = (*triggerRules)[static_cast<std::size_t>(i)];
+            if (rule == nullptr)
+            {
+                continue;
+            }
+            const int ny = kStartY + i * (kNodeH + kRowGap) - triggerGraphScrollPx;
+            const float x0 = static_cast<float>(leftNodeX + nodeW);
+            const float y0 = static_cast<float>(ny + kNodeH / 2);
+            const float x1 = static_cast<float>(rightNodeX);
+            const float y1 = static_cast<float>(ny + kNodeH / 2);
+
+            const bool firedNow = (rule->flashTimer > 0.0f);
+            SDL_Color wireCol = firedNow
+                ? SDL_Color{ 255, 224, 96, 255 }
+                : (rule->enabled ? eventAccent(rule->eventType) : SDL_Color{ 100, 106, 118, 150 });
+            if (!firedNow && rule->enabled)
+            {
+                wireCol.a = 220;
+            }
+            const float pulseT = firedNow
+                ? (1.0f - std::clamp(rule->flashTimer / 0.35f, 0.0f, 1.0f))
+                : std::fmod(animTime * 0.55f + static_cast<float>(i) * 0.27f, 1.0f);
+            drawCubicBezier(x0, y0, x1, y1, wireCol, firedNow ? 4 : 2, pulseT, rule->enabled || firedNow);
+
+            // Wire midpoint delete chip
+            const int midX = static_cast<int>((x0 + x1) * 0.5f);
+            const int midY = static_cast<int>((y0 + y1) * 0.5f);
+            const SDL_Rect delMid{ midX - 9, midY - 9, 18, 18 };
+            const bool overMid = isInside(triggerGraphCanvasRect, mouseX, mouseY) && isInside(delMid, mouseX, mouseY);
+            if (overMid)
+            {
+                SDL_SetRenderDrawColor(sdl, 208, 62, 68, 245);
+                SDL_RenderFillRect(sdl, &delMid);
+                textRenderer.drawText(delMid.x + 6, delMid.y + 2, "x", SDL_Color{ 255, 255, 255, 255 }, TextStyle::Small);
+                if (mouseJustPressed && triggerGraphDragFromRule < 0)
+                {
+                    actions.deleteTriggerRuleIndex = i;
+                }
+            }
+            else if (ny + kNodeH >= triggerGraphCanvasRect.y && ny <= triggerGraphCanvasRect.y + triggerGraphCanvasRect.h)
+            {
+                const SDL_Rect chip{ midX - 4, midY - 4, 8, 8 };
+                SDL_SetRenderDrawColor(sdl, wireCol.r, wireCol.g, wireCol.b, 220);
+                SDL_RenderFillRect(sdl, &chip);
+            }
+        }
+
+        // Pass 2: Draw interactive Event & Action nodes
+        for (int i = 0; i < ruleCount; ++i)
+        {
+            PhysicsWorld::TriggerRule* rule = (*triggerRules)[static_cast<std::size_t>(i)];
+            if (rule == nullptr)
+            {
+                continue;
+            }
+            const int ny = kStartY + i * (kNodeH + kRowGap) - triggerGraphScrollPx;
+            if (ny + kNodeH < triggerGraphCanvasRect.y - 10 || ny > triggerGraphCanvasRect.y + triggerGraphCanvasRect.h + 10)
+            {
+                continue;
+            }
+            const bool inCanvas = isInside(triggerGraphCanvasRect, mouseX, mouseY);
+            const bool firedNow = (rule->flashTimer > 0.0f);
+            const SDL_Color evCol = eventAccent(rule->eventType);
+            const SDL_Color actCol = actionAccent(rule->actionType);
+
+            // --- EVENT NODE (LEFT) ---
+            const SDL_Rect evRect{ leftNodeX, ny, nodeW, kNodeH };
+            if (lightTheme) SDL_SetRenderDrawColor(sdl, 248, 250, 254, 255);
+            else SDL_SetRenderDrawColor(sdl, 34, 37, 44, 255);
+            SDL_RenderFillRect(sdl, &evRect);
+            SDL_SetRenderDrawColor(sdl, firedNow ? 255 : (rule->enabled ? evCol.r : 86), firedNow ? 216 : (rule->enabled ? evCol.g : 92), firedNow ? 78 : (rule->enabled ? evCol.b : 102), 255);
+            SDL_RenderDrawRect(sdl, &evRect);
+            const SDL_Rect evStrip{ evRect.x + 1, evRect.y + 1, evRect.w - 2, 5 };
+            SDL_SetRenderDrawColor(sdl, evCol.r, evCol.g, evCol.b, rule->enabled ? 255 : 110);
+            SDL_RenderFillRect(sdl, &evStrip);
+
+            // Row 1: Event type cycle | 1-Shot/Loop | ON/OFF
+            if (drawPillButton(sdl, SDL_Rect{ evRect.x + 8, evRect.y + 12, 118, 22 }, eventLabel(rule->eventType), true, evCol, true) && inCanvas)
+            {
+                rule->eventType = static_cast<PhysicsWorld::TriggerEventType>((static_cast<int>(rule->eventType) + 1) % 4);
+                rule->timerAccum = 0.0f;
+                rule->fired = false;
+            }
+            if (drawPillButton(sdl, SDL_Rect{ evRect.x + 132, evRect.y + 12, 58, 22 }, rule->oneShot ? "1-Shot" : "Loop", rule->oneShot, SDL_Color{ 148, 108, 224, 255 }, true) && inCanvas)
+            {
+                rule->oneShot = !rule->oneShot;
+                rule->fired = false;
+            }
+            if (drawPillButton(sdl, SDL_Rect{ evRect.x + nodeW - 58, evRect.y + 12, 46, 22 }, rule->enabled ? "ON" : "OFF", rule->enabled, SDL_Color{ 46, 178, 120, 255 }, true) && inCanvas)
+            {
+                rule->enabled = !rule->enabled;
+            }
+
+            // Row 2: Source body bind button | Parameter stepper / Key selector
+            const std::string srcLbl = "Src: " + shortBodyName(rule->sourceBody);
+            if (drawPillButton(sdl, SDL_Rect{ evRect.x + 8, evRect.y + 42, 138, 22 }, srcLbl, rule->sourceBody != nullptr, SDL_Color{ 71, 114, 179, 255 }, true) && inCanvas)
+            {
+                actions.bindTriggerSourceBodyIndex = i;
+                actions.bindTriggerClearBody = (selectedBody == nullptr);
+            }
+
+            if (rule->eventType == PhysicsWorld::TriggerEventType::KeyPressed)
+            {
+                const std::string kLbl = std::string("Key: ") + keyName(rule->keyCode);
+                if (drawPillButton(sdl, SDL_Rect{ evRect.x + 152, evRect.y + 42, nodeW - 164, 22 }, kLbl, true, SDL_Color{ 142, 98, 232, 255 }, true) && inCanvas)
+                {
+                    rule->keyCode = (rule->keyCode + 1) % 10;
+                }
+            }
+            else if (rule->eventType == PhysicsWorld::TriggerEventType::TimerInterval ||
+                     rule->eventType == PhysicsWorld::TriggerEventType::ImpactThreshold)
+            {
+                const bool isTimer = (rule->eventType == PhysicsWorld::TriggerEventType::TimerInterval);
+                const float step = isTimer ? 0.5f : 1.0f;
+                const float minV = isTimer ? 0.2f : 0.5f;
+                if (drawPillButton(sdl, SDL_Rect{ evRect.x + 152, evRect.y + 42, 26, 22 }, "-", false, evCol, true) && inCanvas)
+                {
+                    rule->threshold = std::max(minV, rule->threshold - step);
+                }
+                const std::string tVal = fmtFloat(rule->threshold, 1) + (isTimer ? "s" : "N");
+                const int tw = textRenderer.measureWidth(tVal, TextStyle::Mono);
+                textRenderer.drawText(evRect.x + 182 + (nodeW - 224 - tw) / 2, evRect.y + 46, tVal, lightTheme ? SDL_Color{ 30, 42, 58, 255 } : SDL_Color{ 224, 232, 242, 255 }, TextStyle::Mono);
+                if (drawPillButton(sdl, SDL_Rect{ evRect.x + nodeW - 38, evRect.y + 42, 26, 22 }, "+", false, evCol, true) && inCanvas)
+                {
+                    rule->threshold = std::min(60.0f, rule->threshold + step);
+                }
+            }
+            else
+            {
+                textRenderer.drawText(evRect.x + 156, evRect.y + 46, "On overlap", lightTheme ? SDL_Color{ 76, 92, 112, 255 } : SDL_Color{ 158, 174, 194, 255 }, TextStyle::Small);
+            }
+
+            // Event Output Pin (right edge)
+            const SDL_Rect outPin{ evRect.x + nodeW - 7, evRect.y + kNodeH / 2 - 7, 14, 14 };
+            const bool overOutPin = inCanvas && isInside(outPin, mouseX, mouseY);
+            SDL_SetRenderDrawColor(sdl, overOutPin ? 255 : evCol.r, overOutPin ? 236 : evCol.g, overOutPin ? 140 : evCol.b, 255);
+            SDL_RenderFillRect(sdl, &outPin);
+            SDL_SetRenderDrawColor(sdl, 255, 255, 255, 235);
+            SDL_RenderDrawRect(sdl, &outPin);
+            if (overOutPin && mouseJustPressed)
+            {
+                triggerGraphDragFromRule = i;
+            }
+            if (triggerGraphDragFromRule == i)
+            {
+                dragStartX = outPin.x + outPin.w / 2;
+                dragStartY = outPin.y + outPin.h / 2;
+                dragStartCol = evCol;
+            }
+
+            // --- ACTION NODE (RIGHT) ---
+            const SDL_Rect actRect{ rightNodeX, ny, nodeW, kNodeH };
+            if (lightTheme) SDL_SetRenderDrawColor(sdl, 248, 250, 254, 255);
+            else SDL_SetRenderDrawColor(sdl, 34, 37, 44, 255);
+            SDL_RenderFillRect(sdl, &actRect);
+            SDL_SetRenderDrawColor(sdl, firedNow ? 255 : (rule->enabled ? actCol.r : 86), firedNow ? 216 : (rule->enabled ? actCol.g : 92), firedNow ? 78 : (rule->enabled ? actCol.b : 102), 255);
+            SDL_RenderDrawRect(sdl, &actRect);
+            const SDL_Rect actStrip{ actRect.x + 1, actRect.y + 1, actRect.w - 2, 5 };
+            SDL_SetRenderDrawColor(sdl, actCol.r, actCol.g, actCol.b, rule->enabled ? 255 : 110);
+            SDL_RenderFillRect(sdl, &actStrip);
+
+            // Action Input Pin (left edge)
+            const SDL_Rect inPin{ actRect.x - 7, actRect.y + kNodeH / 2 - 7, 14, 14 };
+            const bool overInPin = inCanvas && (isInside(inPin, mouseX, mouseY) || (triggerGraphDragFromRule >= 0 && isInside(actRect, mouseX, mouseY)));
+            if (triggerGraphDragFromRule >= 0 && triggerGraphDragFromRule != i && overInPin)
+            {
+                hoveredDropTarget = i;
+            }
+            const bool dropHighlight = (triggerGraphDragFromRule >= 0 && triggerGraphDragFromRule != i && overInPin);
+            SDL_SetRenderDrawColor(sdl, dropHighlight ? 255 : actCol.r, dropHighlight ? 236 : actCol.g, dropHighlight ? 120 : actCol.b, 255);
+            SDL_RenderFillRect(sdl, &inPin);
+            SDL_SetRenderDrawColor(sdl, 255, 255, 255, 235);
+            SDL_RenderDrawRect(sdl, &inPin);
+
+            // Row 1: Action type cycle | Reset (if one-shot fired) | Delete
+            if (drawPillButton(sdl, SDL_Rect{ actRect.x + 12, actRect.y + 12, 134, 22 }, actionLabel(rule->actionType), true, actCol, true) && inCanvas)
+            {
+                rule->actionType = static_cast<PhysicsWorld::TriggerActionType>((static_cast<int>(rule->actionType) + 1) % 6);
+                rule->fired = false;
+            }
+            if (rule->oneShot && rule->fired)
+            {
+                if (drawPillButton(sdl, SDL_Rect{ actRect.x + 152, actRect.y + 12, 54, 22 }, "Reset", true, SDL_Color{ 218, 152, 42, 255 }, true) && inCanvas)
+                {
+                    rule->fired = false;
+                    rule->timerAccum = 0.0f;
+                }
+            }
+            if (drawPillButton(sdl, SDL_Rect{ actRect.x + nodeW - 34, actRect.y + 12, 26, 22 }, "x", false, SDL_Color{ 198, 66, 72, 255 }, true) && inCanvas)
+            {
+                actions.deleteTriggerRuleIndex = i;
+            }
+
+            // Row 2: Target body bind button | Action value stepper
+            const std::string dstLbl = "Dst: " + shortBodyName(rule->targetBody);
+            if (drawPillButton(sdl, SDL_Rect{ actRect.x + 12, actRect.y + 42, 138, 22 }, dstLbl, rule->targetBody != nullptr, SDL_Color{ 71, 114, 179, 255 }, true) && inCanvas)
+            {
+                actions.bindTriggerTargetBodyIndex = i;
+                actions.bindTriggerClearBody = (selectedBody == nullptr);
+            }
+            const bool isStage = (rule->actionType == PhysicsWorld::TriggerActionType::TriggerDecoupler);
+            const float aStep = isStage ? 1.0f : 2.0f;
+            if (drawPillButton(sdl, SDL_Rect{ actRect.x + 156, actRect.y + 42, 26, 22 }, "-", false, actCol, true) && inCanvas)
+            {
+                rule->actionValue = isStage ? std::max(1.0f, rule->actionValue - aStep) : std::max(-80.0f, rule->actionValue - aStep);
+            }
+            const std::string aVal = isStage
+                ? ("Stg " + std::to_string(std::clamp(static_cast<int>(std::round(rule->actionValue)), 1, 4)))
+                : fmtFloat(rule->actionValue, 0);
+            const int aw = textRenderer.measureWidth(aVal, TextStyle::Mono);
+            textRenderer.drawText(actRect.x + 184 + (nodeW - 224 - aw) / 2, actRect.y + 46, aVal, lightTheme ? SDL_Color{ 30, 42, 58, 255 } : SDL_Color{ 224, 232, 242, 255 }, TextStyle::Mono);
+            if (drawPillButton(sdl, SDL_Rect{ actRect.x + nodeW - 36, actRect.y + 42, 26, 22 }, "+", false, actCol, true) && inCanvas)
+            {
+                rule->actionValue = isStage ? std::min(4.0f, rule->actionValue + aStep) : std::min(120.0f, rule->actionValue + aStep);
+            }
+        }
+    }
+
+    // Active drag-to-rewire live preview wire
+    if (triggerGraphDragFromRule >= 0)
+    {
+        if (mouseDown)
+        {
+            drawCubicBezier(
+                static_cast<float>(dragStartX),
+                static_cast<float>(dragStartY),
+                static_cast<float>(mouseX),
+                static_cast<float>(mouseY),
+                SDL_Color{ 255, 224, 102, 245 },
+                3,
+                std::fmod(animTime * 1.4f, 1.0f),
+                true
+            );
+        }
+        else
+        {
+            if (hoveredDropTarget >= 0 && hoveredDropTarget != triggerGraphDragFromRule)
+            {
+                actions.rewireTriggerSourceIndex = triggerGraphDragFromRule;
+                actions.rewireTriggerTargetIndex = hoveredDropTarget;
+            }
+            triggerGraphDragFromRule = -1;
+        }
+    }
+
+    // Scrollbar when graph overflows
+    if (maxScroll > 0 && triggerGraphCanvasRect.h > 20)
+    {
+        const int trackX = mx + modalW - 8;
+        const int trackY = canvasTop + 4;
+        const int trackH = canvasH - 8;
+        const float ratio = static_cast<float>(triggerGraphCanvasRect.h) / static_cast<float>(triggerGraphContentHeight);
+        const int thumbH = std::max(22, static_cast<int>(ratio * static_cast<float>(trackH)));
+        const float norm = static_cast<float>(triggerGraphScrollPx) / static_cast<float>(maxScroll);
+        const int thumbY = trackY + static_cast<int>(norm * static_cast<float>(trackH - thumbH));
+
+        if (lightTheme) SDL_SetRenderDrawColor(sdl, 206, 216, 230, 255);
+        else SDL_SetRenderDrawColor(sdl, 42, 46, 54, 255);
+        const SDL_Rect sTrack{ trackX, trackY, 4, trackH };
+        SDL_RenderFillRect(sdl, &sTrack);
+
+        SDL_SetRenderDrawColor(sdl, 118, 92, 212, 220);
+        const SDL_Rect sThumb{ trackX, thumbY, 4, thumbH };
+        SDL_RenderFillRect(sdl, &sThumb);
+    }
+
+    SDL_RenderSetClipRect(sdl, nullptr);
+
+    // Footer bar
+    const int fy = my + modalH - footerH;
+    const SDL_Rect foot{ mx + 1, fy, modalW - 2, footerH - 1 };
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 228, 234, 244, 255);
+    else SDL_SetRenderDrawColor(sdl, 20, 22, 26, 255);
+    SDL_RenderFillRect(sdl, &foot);
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 192, 202, 218, 255);
+    else SDL_SetRenderDrawColor(sdl, 50, 56, 66, 255);
+    SDL_RenderDrawLine(sdl, mx, fy, mx + modalW, fy);
+
+    const std::string footLeft = (selectedBody != nullptr)
+        ? ("Selected Body: " + shortBodyName(selectedBody) + "  —  click Src/Dst chips to bind, or drag right pin -> left pin to swap wires")
+        : "Tip: Select a body in the viewport to bind Src/Dst chips. Drag any right pin -> another left pin to rewire.";
+    textRenderer.drawText(mx + 12, fy + 6, footLeft, lightTheme ? SDL_Color{ 64, 78, 98, 255 } : SDL_Color{ 148, 158, 174, 255 }, TextStyle::Small);
+
+    const std::string ruleTag = std::to_string(ruleCount) + " wires";
+    const int rw = textRenderer.measureWidth(ruleTag, TextStyle::Small);
+    textRenderer.drawText(mx + modalW - rw - 12, fy + 6, ruleTag, lightTheme ? SDL_Color{ 64, 78, 98, 255 } : SDL_Color{ 148, 158, 174, 255 }, TextStyle::Small);
+
+    // Dismiss on outside click
+    if (canDismissOnClickOutside &&
+        mouseJustPressed &&
+        triggerGraphDragFromRule < 0 &&
+        !isInside(triggerGraphModalRect, mouseX, mouseY))
+    {
+        triggerGraphOpen = false;
     }
 }
 
@@ -5053,7 +5657,8 @@ EditorActions EditorUI::render(
     const std::vector<OutlinerEntry>& outlinerItems,
     std::size_t bodyCount,
     std::size_t softBodyCount,
-    float fps
+    float fps,
+    const std::vector<PhysicsWorld::TriggerRule*>* liveTriggerRules
 )
 {
     windowWidth = std::max(800, winWidth);
@@ -5067,6 +5672,7 @@ EditorActions EditorUI::render(
 
     const bool helpWasOpenAtFrameStart = showHelpOverlay;
     const bool paletteWasOpenAtFrameStart = commandPaletteOpen;
+    const bool triggerGraphWasOpenAtFrameStart = triggerGraphOpen;
     const int menuWasOpenAtFrameStart = openMenuIndex;
     const StudioTab prevActiveTab = state.activeTab;
     lightTheme = state.lightMode;
@@ -5529,6 +6135,14 @@ EditorActions EditorUI::render(
         menuWasOpenAtFrameStart >= 0
     );
     renderHelpOverlayModal(sdl, actions, helpWasOpenAtFrameStart);
+    renderTriggerGraphModal(
+        sdl,
+        state,
+        actions,
+        selectedBody,
+        liveTriggerRules,
+        triggerGraphWasOpenAtFrameStart
+    );
     renderCommandPaletteModal(
         sdl,
         state,
