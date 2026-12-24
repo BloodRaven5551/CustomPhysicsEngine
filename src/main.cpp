@@ -3093,14 +3093,17 @@ int main()
             while (SDL_PollEvent(&event))
             {
                 const bool paletteWasOpen = editorUI.isCommandPaletteOpen();
+                const bool pieWasOpen = editorUI.isRadialPieOpen();
                 editorUI.handleEvent(event);
 
                 if (event.type == SDL_QUIT)
                 {
                     running = false;
                 }
-                else if ((paletteWasOpen || editorUI.isCommandPaletteOpen()) &&
+                else if ((paletteWasOpen || editorUI.isCommandPaletteOpen() ||
+                          pieWasOpen || editorUI.isRadialPieOpen()) &&
                          (event.type == SDL_KEYDOWN ||
+                          event.type == SDL_KEYUP ||
                           event.type == SDL_TEXTINPUT ||
                           event.type == SDL_MOUSEWHEEL ||
                           event.type == SDL_MOUSEBUTTONDOWN))

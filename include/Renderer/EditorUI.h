@@ -441,6 +441,12 @@ private:
     int triggerGraphDragFromRule = -1;
     SDL_Rect triggerGraphModalRect{ 0, 0, 0, 0 };
     SDL_Rect triggerGraphCanvasRect{ 0, 0, 0, 0 };
+    bool radialPieOpen = false;
+    bool radialPieKeyHeld = false;
+    int radialPieCenterX = 0;
+    int radialPieCenterY = 0;
+    int radialPieHoveredSlice = -1;
+    bool radialPieExecuteRequested = false;
     mutable bool lightTheme = false;
 
     PendingTooltip activeTooltip;
@@ -621,6 +627,15 @@ private:
         bool canDismissOnClickOutside
     );
 
+    void openRadialPieAtCursor();
+    void closeRadialPie();
+    void renderRadialPieMenu(
+        SDL_Renderer* sdl,
+        EditorViewState& state,
+        EditorActions& actions,
+        bool canDismissOnClickOutside
+    );
+
     void renderTriggerGraphModal(
         SDL_Renderer* sdl,
         EditorViewState& state,
@@ -692,7 +707,8 @@ public:
     bool isSliderActive() const { return activeSliderId != 0; }
     bool isCommandPaletteOpen() const { return commandPaletteOpen; }
     bool isTriggerGraphOpen() const { return triggerGraphOpen; }
-    bool hasBlockingOverlay() const { return openMenuIndex >= 0 || showHelpOverlay || commandPaletteOpen || triggerGraphOpen; }
+    bool isRadialPieOpen() const { return radialPieOpen; }
+    bool hasBlockingOverlay() const { return openMenuIndex >= 0 || showHelpOverlay || commandPaletteOpen || triggerGraphOpen || radialPieOpen; }
 
     EditorActions render(
         SDL_Renderer* sdl,

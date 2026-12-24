@@ -239,9 +239,22 @@ void EditorUI::handleEvent(const SDL_Event& event)
             propertiesScrollPx = std::clamp(propertiesScrollPx - event.wheel.y * 24, 0, maxScroll);
         }
     }
+    else if (event.type == SDL_KEYUP && event.key.keysym.sym == SDLK_z && radialPieOpen)
+    {
+        if (radialPieKeyHeld)
+        {
+            radialPieKeyHeld = false;
+            if (radialPieHoveredSlice >= 0)
+            {
+                radialPieExecuteRequested = true;
+            }
+        }
+    }
     else if (event.type == SDL_KEYDOWN)
     {
         const bool ctrlHeld = (event.key.keysym.mod & KMOD_CTRL) != 0;
+        const bool shiftHeld = (event.key.keysym.mod & KMOD_SHIFT) != 0;
+        const bool altHeld = (event.key.keysym.mod & KMOD_ALT) != 0;
         if (event.key.keysym.sym == SDLK_k && ctrlHeld && event.key.repeat == 0)
         {
             if (commandPaletteOpen)
@@ -251,6 +264,23 @@ void EditorUI::handleEvent(const SDL_Event& event)
             else
             {
                 openCommandPalette();
+            }
+        }
+        else if (event.key.keysym.sym == SDLK_z &&
+                 !ctrlHeld && !shiftHeld && !altHeld &&
+                 !commandPaletteOpen &&
+                 !triggerGraphOpen &&
+                 !showHelpOverlay &&
+                 event.key.repeat == 0)
+        {
+            if (radialPieOpen)
+            {
+                closeRadialPie();
+            }
+            else
+            {
+                openRadialPieAtCursor();
+                radialPieKeyHeld = true;
             }
         }
         else if (commandPaletteOpen)
@@ -318,7 +348,11 @@ void EditorUI::handleEvent(const SDL_Event& event)
         }
         else if (event.key.keysym.sym == SDLK_ESCAPE)
         {
-            if (triggerGraphOpen)
+            if (radialPieOpen)
+            {
+                closeRadialPie();
+            }
+            else if (triggerGraphOpen)
             {
                 triggerGraphOpen = false;
                 triggerGraphDragFromRule = -1;
@@ -346,7 +380,33 @@ void EditorUI::openCommandPalette()
     showHelpOverlay = false;
     triggerGraphOpen = false;
     triggerGraphDragFromRule = -1;
+    closeRadialPie();
     SDL_StartTextInput();
+}
+
+void EditorUI::openRadialPieAtCursor()
+{
+    radialPieOpen = true;
+    radialPieKeyHeld = false;
+    radialPieHoveredSlice = -1;
+    radialPieExecuteRequested = false;
+    openMenuIndex = -1;
+    showHelpOverlay = false;
+    triggerGraphOpen = false;
+    triggerGraphDragFromRule = -1;
+    const int marginX = 136;
+    const int marginTop = 136;
+    const int marginBot = 164;
+    radialPieCenterX = std::clamp(mouseX, marginX, std::max(marginX, windowWidth - marginX));
+    radialPieCenterY = std::clamp(mouseY, marginTop, std::max(marginTop, windowHeight - marginBot));
+}
+
+void EditorUI::closeRadialPie()
+{
+    radialPieOpen = false;
+    radialPieKeyHeld = false;
+    radialPieHoveredSlice = -1;
+    radialPieExecuteRequested = false;
 }
 
 void EditorUI::closeCommandPalette()
@@ -366,7 +426,7 @@ void EditorUI::endFrame()
 
 bool EditorUI::isPointerOverUI(int x, int y) const
 {
-    if (showHelpOverlay || openMenuIndex >= 0 || commandPaletteOpen || triggerGraphOpen)
+    if (showHelpOverlay || openMenuIndex >= 0 || commandPaletteOpen || triggerGraphOpen || radialPieOpen)
     {
         return true;
     }
@@ -4169,6 +4229,9 @@ void EditorUI::renderCommandPaletteModal(
         openMenuIndex = -1;
         showHelpOverlay = false;
     });
+    addCmd("Panel", "Open Radial Pie Menu", "Z", "wheel ring cursor quick tool menu", true, [&]() {
+        openRadialPieAtCursor();
+    });
     addCmd("Help", "Open Controls & Shortcuts", "", "manual guide keys", true, [&]() { showHelpOverlay = true; helpOverlayPage = 0; });
     addCmd("Help", "Open All Engine Features", "", "capabilities list manual", true, [&]() { showHelpOverlay = true; helpOverlayPage = 1; });
     addCmd("Help", "Open Physics Guide", "", "docs explanation equations", true, [&]() { showHelpOverlay = true; helpOverlayPage = 2; });
@@ -5127,6 +5190,306 @@ void EditorUI::renderTriggerGraphModal(
     }
 }
 
+void EditorUI::renderRadialPieMenu(
+    SDL_Renderer* sdl,
+    EditorViewState& state,
+    EditorActions& actions,
+    bool canDismissOnClickOutside
+)
+{
+    if (!radialPieOpen)
+    {
+        return;
+    }
+
+    struct PieSlice
+    {
+        const char* label;
+        const char* key;
+        WorkbenchTool tool;
+        SDL_Color accent;
+    };
+    // 8 clockwise slices starting at North (12 o'clock)
+    const PieSlice slices[8] = {
+        { "Drag",    "W", WorkbenchTool::Drag,          SDL_Color{ 71, 114, 179, 255 } },
+        { "Move",    "G", WorkbenchTool::Move,          SDL_Color{ 46, 152, 224, 255 } },
+        { "Rotate",  "R", WorkbenchTool::Rotate,        SDL_Color{ 142, 98, 232, 255 } },
+        { "Scale",   "S", WorkbenchTool::Scale,         SDL_Color{ 42, 178, 162, 255 } },
+        { "Fluid",   "U", WorkbenchTool::PourFluid,     SDL_Color{ 38, 186, 228, 255 } },
+        { "Slice",   "/", WorkbenchTool::Slice,         SDL_Color{ 222, 68, 74, 255 } },
+        { "Terrain", "P", WorkbenchTool::SketchTerrain, SDL_Color{ 48, 168, 112, 255 } },
+        { "Spawn",   "+", WorkbenchTool::Spawn,         SDL_Color{ 226, 146, 38, 255 } }
+    };
+
+    constexpr float kPi = 3.14159265f;
+    constexpr float kSliceAngle = (2.0f * kPi) / 8.0f;
+    constexpr float kInnerR = 32.0f;
+    constexpr float kOuterR = 104.0f;
+    constexpr float kHoverOuterR = 116.0f;
+
+    const float dx = static_cast<float>(mouseX - radialPieCenterX);
+    const float dy = static_cast<float>(mouseY - radialPieCenterY);
+    const float dist = std::sqrt(dx * dx + dy * dy);
+
+    int hoveredSlice = -1;
+    if (dist >= kInnerR - 4.0f && dist <= kHoverOuterR + 48.0f)
+    {
+        // Angle clockwise from straight up (-PI/2)
+        float ang = std::atan2(dy, dx) + (kPi * 0.5f) + (kSliceAngle * 0.5f);
+        while (ang < 0.0f) ang += 2.0f * kPi;
+        while (ang >= 2.0f * kPi) ang -= 2.0f * kPi;
+        hoveredSlice = std::clamp(static_cast<int>(ang / kSliceAngle), 0, 7);
+    }
+    radialPieHoveredSlice = hoveredSlice;
+
+    auto applySlice = [&](int idx)
+    {
+        if (idx >= 0 && idx < 8)
+        {
+            state.activeTool = slices[idx].tool;
+            if (slices[idx].tool == WorkbenchTool::Spawn)
+            {
+                state.activeTab = StudioTab::Create;
+            }
+        }
+    };
+
+    if (radialPieExecuteRequested)
+    {
+        const int target = radialPieHoveredSlice;
+        closeRadialPie();
+        applySlice(target);
+        return;
+    }
+
+    auto drawWedge = [&](float rIn, float rOut, float aStart, float aEnd, SDL_Color fill)
+    {
+        constexpr int kArcSegs = 12;
+        std::vector<SDL_Vertex> verts;
+        std::vector<int> indices;
+        verts.reserve((kArcSegs + 1) * 2);
+        indices.reserve(kArcSegs * 6);
+        for (int s = 0; s <= kArcSegs; ++s)
+        {
+            const float t = static_cast<float>(s) / static_cast<float>(kArcSegs);
+            const float a = aStart + (aEnd - aStart) * t;
+            const float ca = std::cos(a);
+            const float sa = std::sin(a);
+            SDL_Vertex vIn{};
+            vIn.position.x = static_cast<float>(radialPieCenterX) + ca * rIn;
+            vIn.position.y = static_cast<float>(radialPieCenterY) + sa * rIn;
+            vIn.color = fill;
+            verts.push_back(vIn);
+
+            SDL_Vertex vOut{};
+            vOut.position.x = static_cast<float>(radialPieCenterX) + ca * rOut;
+            vOut.position.y = static_cast<float>(radialPieCenterY) + sa * rOut;
+            vOut.color = fill;
+            verts.push_back(vOut);
+        }
+        for (int s = 0; s < kArcSegs; ++s)
+        {
+            const int b = s * 2;
+            indices.push_back(b);
+            indices.push_back(b + 1);
+            indices.push_back(b + 2);
+            indices.push_back(b + 1);
+            indices.push_back(b + 3);
+            indices.push_back(b + 2);
+        }
+        SDL_RenderGeometry(
+            sdl,
+            nullptr,
+            verts.data(),
+            static_cast<int>(verts.size()),
+            indices.data(),
+            static_cast<int>(indices.size())
+        );
+    };
+
+    auto drawFilledCircle = [&](float radius, SDL_Color fill)
+    {
+        constexpr int kSegs = 28;
+        std::vector<SDL_Vertex> verts;
+        std::vector<int> indices;
+        verts.reserve(kSegs + 1);
+        indices.reserve(kSegs * 3);
+        SDL_Vertex center{};
+        center.position.x = static_cast<float>(radialPieCenterX);
+        center.position.y = static_cast<float>(radialPieCenterY);
+        center.color = fill;
+        verts.push_back(center);
+        for (int s = 0; s <= kSegs; ++s)
+        {
+            const float a = (2.0f * kPi * static_cast<float>(s)) / static_cast<float>(kSegs);
+            SDL_Vertex v{};
+            v.position.x = center.position.x + std::cos(a) * radius;
+            v.position.y = center.position.y + std::sin(a) * radius;
+            v.color = fill;
+            verts.push_back(v);
+        }
+        for (int s = 1; s <= kSegs; ++s)
+        {
+            indices.push_back(0);
+            indices.push_back(s);
+            indices.push_back(s + 1);
+        }
+        SDL_RenderGeometry(
+            sdl,
+            nullptr,
+            verts.data(),
+            static_cast<int>(verts.size()),
+            indices.data(),
+            static_cast<int>(indices.size())
+        );
+    };
+
+    SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
+
+    // Subtle soft backdrop scrim so wedges pop cleanly
+    const SDL_Rect scrim{ 0, 0, windowWidth, windowHeight };
+    SDL_SetRenderDrawColor(sdl, lightTheme ? 24 : 6, lightTheme ? 32 : 8, lightTheme ? 48 : 12, lightTheme ? 44 : 88);
+    SDL_RenderFillRect(sdl, &scrim);
+
+    // Soft outer halo behind the ring
+    drawFilledCircle(kHoverOuterR + 8.0f, lightTheme ? SDL_Color{ 20, 32, 52, 42 } : SDL_Color{ 0, 0, 0, 105 });
+
+    // Draw all 8 radial wedges
+    constexpr float kGap = 0.032f;
+    for (int i = 0; i < 8; ++i)
+    {
+        const float centerAng = -kPi * 0.5f + static_cast<float>(i) * kSliceAngle;
+        const float a0 = centerAng - kSliceAngle * 0.5f + kGap;
+        const float a1 = centerAng + kSliceAngle * 0.5f - kGap;
+        const bool isHover = (i == hoveredSlice);
+        const bool isActiveTool = (state.activeTool == slices[i].tool);
+
+        const float rOut = isHover ? kHoverOuterR : kOuterR;
+        SDL_Color fill;
+        if (isHover)
+        {
+            fill = slices[i].accent;
+            fill.a = 248;
+        }
+        else if (isActiveTool)
+        {
+            fill = slices[i].accent;
+            fill.a = lightTheme ? 195 : 178;
+        }
+        else if (lightTheme)
+        {
+            fill = SDL_Color{ 244, 247, 252, 242 };
+        }
+        else
+        {
+            fill = SDL_Color{ 32, 35, 42, 238 };
+        }
+        drawWedge(kInnerR + 2.0f, rOut, a0, a1, fill);
+
+        // Thin outer accent arc rim
+        SDL_Color rimCol = slices[i].accent;
+        rimCol.a = isHover ? 255 : (isActiveTool ? 235 : 175);
+        drawWedge(rOut - 3.5f, rOut, a0, a1, rimCol);
+
+        // Label + key centered inside wedge
+        const float midR = (kInnerR + rOut) * 0.5f;
+        const int lx = radialPieCenterX + static_cast<int>(std::cos(centerAng) * midR);
+        const int ly = radialPieCenterY + static_cast<int>(std::sin(centerAng) * midR);
+        const std::string lbl = slices[i].label;
+        const int lw = textRenderer.measureWidth(lbl, TextStyle::Small);
+        const SDL_Color tCol = (isHover || isActiveTool)
+            ? SDL_Color{ 255, 255, 255, 255 }
+            : (lightTheme ? SDL_Color{ 28, 38, 54, 255 } : SDL_Color{ 228, 234, 242, 255 });
+        textRenderer.drawText(lx - lw / 2, ly - 11, lbl, tCol, TextStyle::Small);
+
+        const std::string kLbl = std::string("[") + slices[i].key + "]";
+        const int kw = textRenderer.measureWidth(kLbl, TextStyle::Mono);
+        const SDL_Color kCol = (isHover || isActiveTool)
+            ? SDL_Color{ 238, 244, 255, 235 }
+            : (lightTheme ? SDL_Color{ 76, 88, 108, 255 } : SDL_Color{ 148, 158, 176, 255 });
+        textRenderer.drawText(lx - kw / 2, ly + 2, kLbl, kCol, TextStyle::Mono);
+    }
+
+    // Direction ray indicator from center to hovered wedge
+    if (hoveredSlice >= 0)
+    {
+        const float dLen = std::min(dist, kInnerR + 2.0f);
+        const float ndx = (dist > 1.0f) ? (dx / dist) : 0.0f;
+        const float ndy = (dist > 1.0f) ? (dy / dist) : 0.0f;
+        SDL_SetRenderDrawColor(sdl, slices[hoveredSlice].accent.r, slices[hoveredSlice].accent.g, slices[hoveredSlice].accent.b, 255);
+        SDL_RenderDrawLine(
+            sdl,
+            radialPieCenterX,
+            radialPieCenterY,
+            radialPieCenterX + static_cast<int>(ndx * dLen),
+            radialPieCenterY + static_cast<int>(ndy * dLen)
+        );
+    }
+
+    // Center hub disc
+    drawFilledCircle(kInnerR + 1.0f, lightTheme ? SDL_Color{ 248, 250, 254, 252 } : SDL_Color{ 22, 24, 30, 250 });
+    const SDL_Color hubBorder = (hoveredSlice >= 0) ? slices[hoveredSlice].accent : SDL_Color{ 71, 114, 179, 255 };
+    drawWedge(kInnerR - 2.0f, kInnerR + 1.0f, 0.0f, 2.0f * kPi, hubBorder);
+
+    const std::string hubTitle = (hoveredSlice >= 0) ? slices[hoveredSlice].label : "PIE";
+    const int hw = textRenderer.measureWidth(hubTitle, TextStyle::Header);
+    textRenderer.drawText(
+        radialPieCenterX - hw / 2,
+        radialPieCenterY - 12,
+        hubTitle,
+        (hoveredSlice >= 0) ? slices[hoveredSlice].accent : (lightTheme ? SDL_Color{ 30, 42, 60, 255 } : SDL_Color{ 228, 234, 244, 255 }),
+        TextStyle::Header
+    );
+    const std::string hubSub = radialPieKeyHeld ? "Release Z" : "Esc";
+    const int hsw = textRenderer.measureWidth(hubSub, TextStyle::Small);
+    textRenderer.drawText(
+        radialPieCenterX - hsw / 2,
+        radialPieCenterY + 5,
+        hubSub,
+        lightTheme ? SDL_Color{ 88, 100, 118, 255 } : SDL_Color{ 146, 156, 172, 255 },
+        TextStyle::Small
+    );
+
+    // Quick-spawn micro-strip right below the pie ring
+    const int barW = 204;
+    const int barH = 26;
+    const int bx = radialPieCenterX - barW / 2;
+    const int by = radialPieCenterY + static_cast<int>(kHoverOuterR) + 10;
+    const SDL_Rect strip{ bx, by, barW, barH };
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 244, 247, 252, 244);
+    else SDL_SetRenderDrawColor(sdl, 24, 27, 34, 242);
+    SDL_RenderFillRect(sdl, &strip);
+    SDL_SetRenderDrawColor(sdl, 71, 114, 179, 200);
+    SDL_RenderDrawRect(sdl, &strip);
+
+    const char* qLabels[4] = { "Cir", "Box", "Poly", "Cap" };
+    bool clickedQuickSpawn = false;
+    for (int q = 0; q < 4; ++q)
+    {
+        if (drawPillButton(sdl, SDL_Rect{ bx + 4 + q * 49, by + 3, 46, 20 }, qLabels[q], false, SDL_Color{ 226, 146, 38, 255 }, true))
+        {
+            actions.quickSpawnShape = q;
+            closeRadialPie();
+            clickedQuickSpawn = true;
+            break;
+        }
+    }
+    if (clickedQuickSpawn)
+    {
+        return;
+    }
+
+    // Click to select slice or dismiss
+    if (canDismissOnClickOutside && mouseJustPressed && !isInside(strip, mouseX, mouseY))
+    {
+        if (hoveredSlice >= 0)
+        {
+            applySlice(hoveredSlice);
+        }
+        closeRadialPie();
+    }
+}
+
 void EditorUI::renderWorkspaceTabBar(
     SDL_Renderer* sdl,
     const EditorViewState& state,
@@ -5673,6 +6036,7 @@ EditorActions EditorUI::render(
     const bool helpWasOpenAtFrameStart = showHelpOverlay;
     const bool paletteWasOpenAtFrameStart = commandPaletteOpen;
     const bool triggerGraphWasOpenAtFrameStart = triggerGraphOpen;
+    const bool pieWasOpenAtFrameStart = radialPieOpen;
     const int menuWasOpenAtFrameStart = openMenuIndex;
     const StudioTab prevActiveTab = state.activeTab;
     lightTheme = state.lightMode;
@@ -6150,6 +6514,7 @@ EditorActions EditorUI::render(
         selectedBody != nullptr || selectedSoftBody != nullptr,
         paletteWasOpenAtFrameStart
     );
+    renderRadialPieMenu(sdl, state, actions, pieWasOpenAtFrameStart);
     renderTooltipOverlay(sdl);
 
     return actions;
