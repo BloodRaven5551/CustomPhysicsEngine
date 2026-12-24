@@ -222,6 +222,18 @@ void EditorUI::handleEvent(const SDL_Event& event)
         triggerGraphScrollPx = std::clamp(triggerGraphScrollPx - event.wheel.y * 28, 0, maxScroll);
     }
     else if (event.type == SDL_MOUSEWHEEL &&
+             !showHelpOverlay &&
+             !commandPaletteOpen &&
+             !triggerGraphOpen &&
+             !radialPieOpen &&
+             openMenuIndex < 0 &&
+             prefabShelfRect.w > 0 &&
+             isInside(prefabShelfRect, mouseX, mouseY))
+    {
+        const int maxScroll = std::max(0, shelfContentHeight - prefabShelfContentRect.h);
+        shelfScrollPx = std::clamp(shelfScrollPx - event.wheel.y * 28, 0, maxScroll);
+    }
+    else if (event.type == SDL_MOUSEWHEEL &&
              !sidebarCollapsed &&
              !showHelpOverlay &&
              !commandPaletteOpen &&
@@ -438,6 +450,10 @@ bool EditorUI::isPointerOverUI(int x, int y) const
     {
         return true;
     }
+    if (prefabShelfRect.w > 0 && isInside(prefabShelfRect, x, y))
+    {
+        return true;
+    }
     if (!leftToolbarCollapsed && x < kLeftToolbarWidth)
     {
         return true;
@@ -447,7 +463,7 @@ bool EditorUI::isPointerOverUI(int x, int y) const
 
 bool EditorUI::isPointerCaptured() const
 {
-    return activeSliderId != 0 || isPointerOverUI(mouseX, mouseY);
+    return activeSliderId != 0 || draggingShelfPrefabId >= 0 || shelfMoving || shelfResizing || isPointerOverUI(mouseX, mouseY);
 }
 
 bool EditorUI::isInside(const SDL_Rect& rect, int x, int y) const
@@ -3626,6 +3642,7 @@ void EditorUI::renderActiveMenuDropdown(
             { false, "Reset Default Camera",    "Shift+Home", false, false, true, 311 },
             { false, "Light Mode Theme",        "",           state.lightMode, true, true, 316 },
             { false, "Trigger Node Graph",      "",           triggerGraphOpen, true, true, 317 },
+            { false, "Prefab Shelf",            "Ctrl+P",     state.showPrefabShelf, true, true, 318 },
             { false, "Toggle Fullscreen",       "F11",        false, false, true, 312 }
         };
         break;
@@ -3803,6 +3820,7 @@ void EditorUI::renderActiveMenuDropdown(
             case 315: actions.frameSelected = true; break;
             case 316: state.lightMode = !state.lightMode; lightTheme = state.lightMode; break;
             case 317: triggerGraphOpen = !triggerGraphOpen; triggerGraphDragFromRule = -1; showHelpOverlay = false; break;
+            case 318: state.showPrefabShelf = !state.showPrefabShelf; break;
             case 401: actions.selectLatestBody = true; break;
             case 402: actions.selectNextBody = true; break;
             case 403: actions.deselectAll = true; break;
@@ -4231,6 +4249,9 @@ void EditorUI::renderCommandPaletteModal(
     });
     addCmd("Panel", "Open Radial Pie Menu", "Z", "wheel ring cursor quick tool menu", true, [&]() {
         openRadialPieAtCursor();
+    });
+    addCmd("View", state.showPrefabShelf ? "Hide Prefab Shelf" : "Show Prefab Shelf", "Ctrl+P", "drag drop tray rocket rover ragdoll icons", true, [&]() {
+        state.showPrefabShelf = !state.showPrefabShelf;
     });
     addCmd("Help", "Open Controls & Shortcuts", "", "manual guide keys", true, [&]() { showHelpOverlay = true; helpOverlayPage = 0; });
     addCmd("Help", "Open All Engine Features", "", "capabilities list manual", true, [&]() { showHelpOverlay = true; helpOverlayPage = 1; });
@@ -5490,6 +5511,497 @@ void EditorUI::renderRadialPieMenu(
     }
 }
 
+void EditorUI::drawPrefabMiniIcon(
+    SDL_Renderer* sdl,
+    int prefabId,
+    const SDL_Rect& box,
+    SDL_Color col
+) const
+{
+    const int cx = box.x + box.w / 2;
+    const int cy = box.y + box.h / 2;
+    SDL_SetRenderDrawColor(sdl, col.r, col.g, col.b, col.a);
+    switch (prefabId)
+    {
+    case 0: // Rocket
+        SDL_RenderDrawLine(sdl, cx, cy - 9, cx - 4, cy - 2);
+        SDL_RenderDrawLine(sdl, cx, cy - 9, cx + 4, cy - 2);
+        { const SDL_Rect body{ cx - 4, cy - 2, 8, 9 }; SDL_RenderDrawRect(sdl, &body); }
+        SDL_RenderDrawLine(sdl, cx - 4, cy + 4, cx - 8, cy + 9);
+        SDL_RenderDrawLine(sdl, cx + 4, cy + 4, cx + 8, cy + 9);
+        SDL_SetRenderDrawColor(sdl, 248, 152, 52, col.a);
+        SDL_RenderDrawLine(sdl, cx - 2, cy + 7, cx, cy + 11);
+        SDL_RenderDrawLine(sdl, cx + 2, cy + 7, cx, cy + 11);
+        break;
+    case 1: // Rover
+        { const SDL_Rect ch{ cx - 10, cy - 4, 20, 6 }; SDL_RenderDrawRect(sdl, &ch); }
+        SDL_RenderDrawLine(sdl, cx - 7, cy - 4, cx - 4, cy - 8);
+        SDL_RenderDrawLine(sdl, cx - 4, cy - 8, cx + 5, cy - 8);
+        SDL_RenderDrawLine(sdl, cx + 5, cy - 8, cx + 8, cy - 4);
+        { const SDL_Rect w1{ cx - 10, cy + 2, 7, 7 }; SDL_RenderDrawRect(sdl, &w1); }
+        { const SDL_Rect w2{ cx + 3, cy + 2, 7, 7 }; SDL_RenderDrawRect(sdl, &w2); }
+        break;
+    case 2: // Ragdoll
+        { const SDL_Rect hd{ cx - 3, cy - 10, 6, 6 }; SDL_RenderDrawRect(sdl, &hd); }
+        SDL_RenderDrawLine(sdl, cx, cy - 4, cx, cy + 3);
+        SDL_RenderDrawLine(sdl, cx - 7, cy - 1, cx + 7, cy - 1);
+        SDL_RenderDrawLine(sdl, cx, cy + 3, cx - 5, cy + 10);
+        SDL_RenderDrawLine(sdl, cx, cy + 3, cx + 5, cy + 10);
+        break;
+    case 3: // IK Arm
+        { const SDL_Rect bs{ cx - 8, cy + 5, 16, 4 }; SDL_RenderFillRect(sdl, &bs); }
+        SDL_RenderDrawLine(sdl, cx, cy + 5, cx - 6, cy - 2);
+        SDL_RenderDrawLine(sdl, cx - 6, cy - 2, cx + 6, cy - 8);
+        { const SDL_Rect j1{ cx - 8, cy - 4, 4, 4 }; SDL_RenderFillRect(sdl, &j1); }
+        { const SDL_Rect j2{ cx + 5, cy - 10, 4, 4 }; SDL_RenderFillRect(sdl, &j2); }
+        break;
+    case 4: // Explosive Barrel
+        { const SDL_Rect dr{ cx - 6, cy - 8, 12, 17 }; SDL_RenderDrawRect(sdl, &dr); }
+        SDL_RenderDrawLine(sdl, cx - 6, cy - 3, cx + 6, cy - 3);
+        SDL_RenderDrawLine(sdl, cx - 6, cy + 3, cx + 6, cy + 3);
+        SDL_SetRenderDrawColor(sdl, 250, 204, 62, col.a);
+        SDL_RenderDrawLine(sdl, cx, cy - 2, cx + 3, cy);
+        SDL_RenderDrawLine(sdl, cx + 3, cy, cx, cy + 2);
+        SDL_RenderDrawLine(sdl, cx, cy + 2, cx - 3, cy);
+        SDL_RenderDrawLine(sdl, cx - 3, cy, cx, cy - 2);
+        break;
+    case 5: // Soft Ring
+        for (int s = 0; s < 12; ++s)
+        {
+            const float a0 = (6.283185f * s) / 12.0f;
+            const float a1 = (6.283185f * (s + 1)) / 12.0f;
+            SDL_RenderDrawLine(
+                sdl,
+                cx + static_cast<int>(std::cos(a0) * 8.0f),
+                cy + static_cast<int>(std::sin(a0) * 7.0f),
+                cx + static_cast<int>(std::cos(a1) * 8.0f),
+                cy + static_cast<int>(std::sin(a1) * 7.0f)
+            );
+        }
+        break;
+    case 6: // Cloth Sheet
+        for (int r = -1; r <= 1; ++r)
+        {
+            SDL_RenderDrawLine(sdl, cx - 9, cy + r * 6, cx + 9, cy + r * 6);
+        }
+        for (int c = -1; c <= 1; ++c)
+        {
+            SDL_RenderDrawLine(sdl, cx + c * 7, cy - 6, cx + c * 7, cy + 6);
+        }
+        break;
+    case 7: // Hanging Rope
+        SDL_RenderDrawLine(sdl, cx - 9, cy - 5, cx - 4, cy + 3);
+        SDL_RenderDrawLine(sdl, cx - 4, cy + 3, cx + 4, cy + 3);
+        SDL_RenderDrawLine(sdl, cx + 4, cy + 3, cx + 9, cy - 5);
+        { const SDL_Rect p1{ cx - 10, cy - 7, 4, 4 }; SDL_RenderFillRect(sdl, &p1); }
+        { const SDL_Rect p2{ cx + 7, cy - 7, 4, 4 }; SDL_RenderFillRect(sdl, &p2); }
+        break;
+    case 8: // Crate Tower
+        { const SDL_Rect b1{ cx - 9, cy + 2, 8, 7 }; SDL_RenderDrawRect(sdl, &b1); }
+        { const SDL_Rect b2{ cx + 1, cy + 2, 8, 7 }; SDL_RenderDrawRect(sdl, &b2); }
+        { const SDL_Rect b3{ cx - 4, cy - 7, 8, 8 }; SDL_RenderDrawRect(sdl, &b3); }
+        break;
+    case 9: // Terrain Bowl
+    default:
+        for (int s = 0; s < 10; ++s)
+        {
+            const float a0 = (3.14159f * s) / 10.0f;
+            const float a1 = (3.14159f * (s + 1)) / 10.0f;
+            SDL_RenderDrawLine(
+                sdl,
+                cx + static_cast<int>(std::cos(a0) * 10.0f),
+                cy - 2 + static_cast<int>(std::sin(a0) * 9.0f),
+                cx + static_cast<int>(std::cos(a1) * 10.0f),
+                cy - 2 + static_cast<int>(std::sin(a1) * 9.0f)
+            );
+        }
+        break;
+    }
+}
+
+void EditorUI::renderPrefabShelf(
+    SDL_Renderer* sdl,
+    const SDL_Rect& canvas,
+    EditorViewState& state,
+    EditorActions& actions
+)
+{
+    prefabShelfRect = SDL_Rect{ 0, 0, 0, 0 };
+    prefabShelfContentRect = SDL_Rect{ 0, 0, 0, 0 };
+    if (!state.showPrefabShelf || state.isRecordingReplay || canvas.w < 200 || canvas.h < 120)
+    {
+        if (!mouseDown)
+        {
+            draggingShelfPrefabId = -1;
+            shelfMoving = false;
+            shelfResizing = false;
+        }
+        return;
+    }
+
+    struct ShelfItem
+    {
+        int id;
+        const char* label;
+        SDL_Color accent;
+        PrefabPlacementType clickPrefab;
+    };
+    const ShelfItem items[10] = {
+        { 0, "Rocket",  SDL_Color{ 238, 122, 46, 255 }, PrefabPlacementType::None },
+        { 1, "Rover",   SDL_Color{ 46, 168, 126, 255 }, PrefabPlacementType::None },
+        { 2, "Ragdoll", SDL_Color{ 148, 108, 232, 255 }, PrefabPlacementType::None },
+        { 3, "IK Arm",  SDL_Color{ 71, 134, 224, 255 }, PrefabPlacementType::None },
+        { 4, "Barrel",  SDL_Color{ 222, 72, 68, 255 },  PrefabPlacementType::None },
+        { 5, "Ring",    SDL_Color{ 54, 184, 212, 255 }, PrefabPlacementType::SoftRing },
+        { 6, "Cloth",   SDL_Color{ 218, 146, 168, 255 }, PrefabPlacementType::ClothSheet },
+        { 7, "Rope",    SDL_Color{ 218, 174, 54, 255 }, PrefabPlacementType::Rope },
+        { 8, "Tower",   SDL_Color{ 182, 136, 78, 255 }, PrefabPlacementType::CrateTower },
+        { 9, "Bowl",    SDL_Color{ 98, 176, 142, 255 }, PrefabPlacementType::TerrainBowl }
+    };
+
+    constexpr int kHdrH = 22;
+    constexpr int kPad = 6;
+    constexpr int kGap = 4;
+    constexpr int kMinTileW = 54;
+    constexpr int kTileH = 44;
+    constexpr int kMinW = 132;
+    constexpr int kMinH = kHdrH + kPad * 2 + kTileH;
+    const int maxW = std::max(kMinW, canvas.w - 16);
+    const int maxH = std::max(kMinH, canvas.h - 16);
+
+    if (!shelfPosInitialized)
+    {
+        shelfWidth = std::clamp(592, kMinW, maxW);
+        shelfHeight = std::clamp(kHdrH + kPad * 2 + kTileH, kMinH, maxH);
+        shelfPosX = canvas.x + (canvas.w - shelfWidth) / 2;
+        const int baseBottom = (replayBarRect.w > 0) ? (replayBarRect.y - 8) : (canvas.y + canvas.h - 10);
+        shelfPosY = baseBottom - shelfHeight;
+        shelfPosInitialized = true;
+    }
+
+    // Handle active move drag
+    if (shelfMoving)
+    {
+        if (mouseDown)
+        {
+            shelfPosX = mouseX - shelfMoveOffsetX;
+            shelfPosY = mouseY - shelfMoveOffsetY;
+        }
+        else
+        {
+            shelfMoving = false;
+        }
+    }
+
+    // Handle active resize drag (auto-wraps tiles to match width/height)
+    if (shelfResizing)
+    {
+        if (mouseDown)
+        {
+            shelfWidth = std::clamp(shelfResizeStartW + (mouseX - shelfResizeStartX), kMinW, maxW);
+            shelfHeight = std::clamp(shelfResizeStartH + (mouseY - shelfResizeStartY), kMinH, maxH);
+        }
+        else
+        {
+            shelfResizing = false;
+        }
+    }
+
+    shelfWidth = std::clamp(shelfWidth, kMinW, maxW);
+    shelfHeight = std::clamp(shelfHeight, kMinH, maxH);
+    shelfPosX = std::clamp(shelfPosX, canvas.x + 4, std::max(canvas.x + 4, canvas.x + canvas.w - shelfWidth - 4));
+    shelfPosY = std::clamp(shelfPosY, canvas.y + 4, std::max(canvas.y + 4, canvas.y + canvas.h - shelfHeight - 4));
+
+    const int sx = shelfPosX;
+    const int sy = shelfPosY;
+    const int shelfW = shelfWidth;
+    const int shelfH = shelfHeight;
+    prefabShelfRect = SDL_Rect{ sx, sy, shelfW, shelfH };
+
+    SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
+    // Subtle drop shadow
+    const SDL_Rect shadow{ sx + 3, sy + 4, shelfW, shelfH };
+    SDL_SetRenderDrawColor(sdl, lightTheme ? 28 : 0, lightTheme ? 40 : 0, lightTheme ? 60 : 0, lightTheme ? 48 : 96);
+    SDL_RenderFillRect(sdl, &shadow);
+
+    // Body background & frame
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 244, 247, 252, 244);
+    else SDL_SetRenderDrawColor(sdl, 24, 27, 34, 238);
+    SDL_RenderFillRect(sdl, &prefabShelfRect);
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 172, 186, 206, 245);
+    else SDL_SetRenderDrawColor(sdl, 66, 74, 88, 242);
+    SDL_RenderDrawRect(sdl, &prefabShelfRect);
+
+    // Draggable header / title strip
+    const SDL_Rect hdrRect{ sx + 1, sy + 1, shelfW - 2, kHdrH - 1 };
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, shelfMoving ? 206 : 226, shelfMoving ? 220 : 233, shelfMoving ? 238 : 244, 255);
+    else SDL_SetRenderDrawColor(sdl, shelfMoving ? 48 : 34, shelfMoving ? 58 : 38, shelfMoving ? 76 : 48, 255);
+    SDL_RenderFillRect(sdl, &hdrRect);
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 188, 200, 218, 255);
+    else SDL_SetRenderDrawColor(sdl, 56, 62, 74, 255);
+    SDL_RenderDrawLine(sdl, sx, sy + kHdrH, sx + shelfW, sy + kHdrH);
+
+    // Grip dots (::)
+    SDL_SetRenderDrawColor(sdl, lightTheme ? 108 : 132, lightTheme ? 122 : 142, lightTheme ? 144 : 160, 255);
+    for (int gy = 0; gy < 3; ++gy)
+    {
+        for (int gx = 0; gx < 2; ++gx)
+        {
+            const SDL_Rect dot{ sx + 8 + gx * 4, sy + 6 + gy * 4, 2, 2 };
+            SDL_RenderFillRect(sdl, &dot);
+        }
+    }
+
+    const std::string hdrLabel = (shelfW >= 210) ? "Prefabs  (Ctrl+P)" : "Prefabs";
+    textRenderer.drawText(
+        sx + 20,
+        sy + 4,
+        hdrLabel,
+        lightTheme ? SDL_Color{ 36, 48, 66, 255 } : SDL_Color{ 208, 216, 228, 255 },
+        TextStyle::Small
+    );
+
+    // Close ("x") button in header
+    const SDL_Rect closeRect{ sx + shelfW - 22, sy + 3, 18, 16 };
+    const bool overClose = !hasBlockingOverlay() && isInside(closeRect, mouseX, mouseY);
+    if (drawPillButton(sdl, closeRect, "x", false, SDL_Color{ 186, 68, 72, 255 }, true))
+    {
+        state.showPrefabShelf = false;
+        draggingShelfPrefabId = -1;
+        shelfMoving = false;
+        shelfResizing = false;
+        return;
+    }
+
+    // Begin moving shelf when grabbing header strip (outside close button)
+    const SDL_Rect moveHandle{ sx + 1, sy + 1, shelfW - 26, kHdrH - 1 };
+    const bool overMove = !hasBlockingOverlay() && !overClose && isInside(moveHandle, mouseX, mouseY);
+    if (overMove && !shelfResizing && draggingShelfPrefabId < 0)
+    {
+        queueTooltip(sx, sy - 42, "Move Prefab Shelf", "Drag this bar to move the shelf anywhere in the sandbox.");
+        if (mouseJustPressed)
+        {
+            shelfMoving = true;
+            shelfMoveOffsetX = mouseX - sx;
+            shelfMoveOffsetY = mouseY - sy;
+        }
+    }
+
+    // Responsive wrapped tile grid with vertical scroll
+    const SDL_Rect baseContent{ sx + kPad, sy + kHdrH + kPad, shelfW - kPad * 2, std::max(0, shelfH - kHdrH - kPad * 2) };
+    const int availNoBar = std::max(kMinTileW, baseContent.w);
+    const int colsNoBar = std::clamp((availNoBar + kGap) / (kMinTileW + kGap), 1, 10);
+    const int rowsNoBar = (10 + colsNoBar - 1) / colsNoBar;
+    const int heightNoBar = rowsNoBar * kTileH + std::max(0, rowsNoBar - 1) * kGap;
+    const bool needsScroll = (heightNoBar > baseContent.h);
+
+    const int barReserve = needsScroll ? 8 : 0;
+    const SDL_Rect contentRect{ baseContent.x, baseContent.y, std::max(kMinTileW, baseContent.w - barReserve), baseContent.h };
+    prefabShelfContentRect = contentRect;
+
+    const int availW = std::max(kMinTileW, contentRect.w);
+    const int cols = std::clamp((availW + kGap) / (kMinTileW + kGap), 1, 10);
+    const int rows = (10 + cols - 1) / cols;
+    const int tileW = std::max(kMinTileW, (availW - (cols - 1) * kGap) / cols);
+    shelfContentHeight = rows * kTileH + std::max(0, rows - 1) * kGap;
+
+    const int maxShelfScroll = std::max(0, shelfContentHeight - contentRect.h);
+    shelfScrollPx = std::clamp(shelfScrollPx, 0, maxShelfScroll);
+
+    SDL_RenderSetClipRect(sdl, &contentRect);
+    for (int i = 0; i < 10; ++i)
+    {
+        const int col = i % cols;
+        const int row = i / cols;
+        const int tx = contentRect.x + col * (tileW + kGap);
+        const int ty = contentRect.y + row * (kTileH + kGap) - shelfScrollPx;
+        if (ty + kTileH < contentRect.y || ty > contentRect.y + contentRect.h)
+        {
+            continue;
+        }
+        const ShelfItem& it = items[i];
+        const SDL_Rect tile{ tx, ty, tileW, kTileH };
+        const bool visibleInside = isInside(contentRect, mouseX, mouseY);
+        const bool hovered = !hasBlockingOverlay() && !shelfMoving && !shelfResizing && visibleInside && isInside(tile, mouseX, mouseY);
+        const bool isDraggingThis = (draggingShelfPrefabId == it.id);
+
+        if (isDraggingThis)
+        {
+            SDL_SetRenderDrawColor(sdl, it.accent.r, it.accent.g, it.accent.b, 200);
+        }
+        else if (hovered)
+        {
+            if (lightTheme) SDL_SetRenderDrawColor(sdl, 222, 232, 246, 255);
+            else SDL_SetRenderDrawColor(sdl, 48, 54, 66, 255);
+        }
+        else
+        {
+            if (lightTheme) SDL_SetRenderDrawColor(sdl, 236, 241, 248, 255);
+            else SDL_SetRenderDrawColor(sdl, 32, 36, 44, 255);
+        }
+        SDL_RenderFillRect(sdl, &tile);
+
+        SDL_SetRenderDrawColor(
+            sdl,
+            (hovered || isDraggingThis) ? it.accent.r : (lightTheme ? 188 : 58),
+            (hovered || isDraggingThis) ? it.accent.g : (lightTheme ? 198 : 64),
+            (hovered || isDraggingThis) ? it.accent.b : (lightTheme ? 214 : 74),
+            255
+        );
+        SDL_RenderDrawRect(sdl, &tile);
+
+        const SDL_Rect iconBox{ tx + (tileW - 42) / 2, ty + 2, 42, 26 };
+        drawPrefabMiniIcon(sdl, it.id, iconBox, isDraggingThis ? SDL_Color{ 255, 255, 255, 255 } : it.accent);
+        const int lw = textRenderer.measureWidth(it.label, TextStyle::Small);
+        textRenderer.drawText(
+            tx + (tileW - lw) / 2,
+            ty + 28,
+            it.label,
+            isDraggingThis
+                ? SDL_Color{ 255, 255, 255, 255 }
+                : (lightTheme ? SDL_Color{ 36, 48, 66, 255 } : SDL_Color{ 212, 220, 232, 255 }),
+            TextStyle::Small
+        );
+
+        if (hovered)
+        {
+            queueTooltip(tx, sy - 64, std::string("Drag: ") + it.label, "Drag onto the canvas to drop anywhere, or click to spawn.");
+            if (mouseJustPressed && draggingShelfPrefabId < 0)
+            {
+                draggingShelfPrefabId = it.id;
+                shelfDragStartX = mouseX;
+                shelfDragStartY = mouseY;
+            }
+        }
+    }
+    SDL_RenderSetClipRect(sdl, nullptr);
+
+    // Interactive scrollbar when wrapped tiles exceed shelf height
+    if (maxShelfScroll > 0 && contentRect.h > 20)
+    {
+        const int trackX = sx + shelfW - 8;
+        const int trackY = contentRect.y;
+        const int trackH = std::max(12, contentRect.h - 10);
+        const float ratio = static_cast<float>(contentRect.h) / static_cast<float>(shelfContentHeight);
+        const int thumbH = std::max(16, static_cast<int>(ratio * static_cast<float>(trackH)));
+        const float norm = static_cast<float>(shelfScrollPx) / static_cast<float>(maxShelfScroll);
+        const int thumbY = trackY + static_cast<int>(norm * static_cast<float>(trackH - thumbH));
+
+        const SDL_Rect trackRect{ trackX, trackY, 4, trackH };
+        if (lightTheme) SDL_SetRenderDrawColor(sdl, 206, 216, 230, 255);
+        else SDL_SetRenderDrawColor(sdl, 42, 46, 56, 255);
+        SDL_RenderFillRect(sdl, &trackRect);
+
+        const SDL_Rect thumbRect{ trackX, thumbY, 4, thumbH };
+        const SDL_Rect trackHit{ trackX - 3, trackY, 10, trackH };
+        const bool overTrack = !hasBlockingOverlay() && !shelfMoving && !shelfResizing && draggingShelfPrefabId < 0 && isInside(trackHit, mouseX, mouseY);
+        SDL_SetRenderDrawColor(
+            sdl,
+            (overTrack || activeSliderId == 950) ? 71 : (lightTheme ? 124 : 108),
+            (overTrack || activeSliderId == 950) ? 132 : (lightTheme ? 140 : 122),
+            (overTrack || activeSliderId == 950) ? 224 : (lightTheme ? 164 : 144),
+            245
+        );
+        SDL_RenderFillRect(sdl, &thumbRect);
+
+        if (overTrack && mouseJustPressed && activeSliderId == 0)
+        {
+            activeSliderId = 950;
+        }
+        if (activeSliderId == 950 && mouseDown && trackH > thumbH)
+        {
+            const float t = std::clamp(
+                static_cast<float>(mouseY - trackY - thumbH / 2) / static_cast<float>(trackH - thumbH),
+                0.0f,
+                1.0f
+            );
+            shelfScrollPx = static_cast<int>(std::round(t * static_cast<float>(maxShelfScroll)));
+        }
+    }
+
+    // Bottom-right corner resize grip (//)
+    const SDL_Rect resizeHandle{ sx + shelfW - 14, sy + shelfH - 14, 14, 14 };
+    const bool overResize = !hasBlockingOverlay() && !shelfMoving && draggingShelfPrefabId < 0 && isInside(resizeHandle, mouseX, mouseY);
+    SDL_SetRenderDrawColor(
+        sdl,
+        (overResize || shelfResizing) ? 71 : (lightTheme ? 120 : 138),
+        (overResize || shelfResizing) ? 142 : (lightTheme ? 136 : 150),
+        (overResize || shelfResizing) ? 228 : (lightTheme ? 158 : 170),
+        255
+    );
+    SDL_RenderDrawLine(sdl, sx + shelfW - 4, sy + shelfH - 11, sx + shelfW - 11, sy + shelfH - 4);
+    SDL_RenderDrawLine(sdl, sx + shelfW - 4, sy + shelfH - 7, sx + shelfW - 7, sy + shelfH - 4);
+    if (overResize)
+    {
+        queueTooltip(sx + shelfW - 180, sy + shelfH + 6, "Resize Shelf", "Drag corner to resize width/height and auto-wrap tiles.");
+        if (mouseJustPressed)
+        {
+            shelfResizing = true;
+            shelfResizeStartX = mouseX;
+            shelfResizeStartY = mouseY;
+            shelfResizeStartW = shelfW;
+            shelfResizeStartH = shelfH;
+        }
+    }
+
+    // Handle active tile drag ghost preview & drop release
+    if (draggingShelfPrefabId >= 0)
+    {
+        const ShelfItem& active = items[std::clamp(draggingShelfPrefabId, 0, 9)];
+        const bool overCanvas = isInside(canvas, mouseX, mouseY) && !isInside(prefabShelfRect, mouseX, mouseY) &&
+                                !(replayBarRect.w > 0 && isInside(replayBarRect, mouseX, mouseY));
+        const int dragDist = std::abs(mouseX - shelfDragStartX) + std::abs(mouseY - shelfDragStartY);
+
+        if (mouseDown)
+        {
+            if (dragDist >= 8)
+            {
+                const SDL_Color gCol = overCanvas ? active.accent : SDL_Color{ 196, 72, 76, 220 };
+                const SDL_Rect ghost{ mouseX - 28, mouseY - 22, 56, 44 };
+                SDL_SetRenderDrawColor(sdl, gCol.r, gCol.g, gCol.b, overCanvas ? 58 : 40);
+                SDL_RenderFillRect(sdl, &ghost);
+                SDL_SetRenderDrawColor(sdl, gCol.r, gCol.g, gCol.b, 240);
+                SDL_RenderDrawRect(sdl, &ghost);
+                drawPrefabMiniIcon(sdl, active.id, SDL_Rect{ ghost.x + 8, ghost.y + 4, 40, 26 }, SDL_Color{ 255, 255, 255, 240 });
+
+                const std::string tag = overCanvas ? (std::string("Drop ") + active.label) : "Cancel";
+                const int tw = textRenderer.measureWidth(tag, TextStyle::Small) + 10;
+                const SDL_Rect tagBg{ mouseX - tw / 2, ghost.y + ghost.h + 4, tw, 17 };
+                SDL_SetRenderDrawColor(sdl, 20, 24, 30, 220);
+                SDL_RenderFillRect(sdl, &tagBg);
+                textRenderer.drawText(tagBg.x + 5, tagBg.y + 2, tag, SDL_Color{ 244, 248, 255, 255 }, TextStyle::Small);
+            }
+        }
+        else
+        {
+            if (dragDist >= 8 && overCanvas)
+            {
+                actions.dropShelfPrefabId = active.id;
+                actions.dropShelfScreenX = mouseX;
+                actions.dropShelfScreenY = mouseY;
+            }
+            else if (dragDist < 8)
+            {
+                switch (active.id)
+                {
+                case 0: actions.spawnRocketTemplate = true; break;
+                case 1: actions.spawnRoverTemplate = true; break;
+                case 2: actions.spawnRagdollTemplate = true; break;
+                case 3: actions.spawnRobotArmTemplate = true; break;
+                case 4: actions.spawnExplosiveBarrel = true; break;
+                default:
+                    if (active.clickPrefab != PrefabPlacementType::None)
+                    {
+                        state.pendingPrefab = active.clickPrefab;
+                    }
+                    break;
+                }
+            }
+            draggingShelfPrefabId = -1;
+        }
+    }
+}
+
 void EditorUI::renderWorkspaceTabBar(
     SDL_Renderer* sdl,
     const EditorViewState& state,
@@ -6030,6 +6542,7 @@ EditorActions EditorUI::render(
     sidebarCollapsed = state.sidebarCollapsed;
     activeTooltip = PendingTooltip{};
     replayBarRect = SDL_Rect{ 0, 0, 0, 0 };
+    prefabShelfRect = SDL_Rect{ 0, 0, 0, 0 };
     outlinerListRect = SDL_Rect{ 0, 0, 0, 0 };
     propertiesViewportRect = SDL_Rect{ 0, 0, 0, 0 };
 
@@ -6486,6 +6999,8 @@ EditorActions EditorUI::render(
             actions.toggleRecord = true;
         }
     }
+
+    renderPrefabShelf(sdl, canvas, state, actions);
 
     // ---------------------------------------------------------------------
     // 5. BOTTOM STATUS & KEYMAP BAR + DROPDOWN MENUS + HELP MODAL + TOOLTIPS

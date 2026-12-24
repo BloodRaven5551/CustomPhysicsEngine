@@ -164,6 +164,7 @@ struct EditorViewState
     bool motionTrailsEnabled = true;
     bool cameraTrackSelected = false;
     bool lightMode = false;
+    bool showPrefabShelf = false;
     std::vector<WorkspaceTabInfo> workspaceTabs;
     int activeWorkspaceTabIndex = 0;
     std::string currentScenePath;
@@ -319,6 +320,9 @@ struct EditorActions
     bool spawnRoverTemplate = false;
     bool spawnRobotArmTemplate = false;
     bool spawnRocketTemplate = false;
+    int dropShelfPrefabId = -1;
+    int dropShelfScreenX = 0;
+    int dropShelfScreenY = 0;
     bool clearVFX = false;
     bool exportCSV = false;
 
@@ -447,6 +451,26 @@ private:
     int radialPieCenterY = 0;
     int radialPieHoveredSlice = -1;
     bool radialPieExecuteRequested = false;
+    int draggingShelfPrefabId = -1;
+    int shelfDragStartX = 0;
+    int shelfDragStartY = 0;
+    bool shelfPosInitialized = false;
+    int shelfPosX = 0;
+    int shelfPosY = 0;
+    int shelfWidth = 592;
+    int shelfHeight = 76;
+    bool shelfMoving = false;
+    bool shelfResizing = false;
+    int shelfMoveOffsetX = 0;
+    int shelfMoveOffsetY = 0;
+    int shelfResizeStartX = 0;
+    int shelfResizeStartY = 0;
+    int shelfResizeStartW = 0;
+    int shelfResizeStartH = 0;
+    int shelfScrollPx = 0;
+    int shelfContentHeight = 0;
+    SDL_Rect prefabShelfRect{ 0, 0, 0, 0 };
+    SDL_Rect prefabShelfContentRect{ 0, 0, 0, 0 };
     mutable bool lightTheme = false;
 
     PendingTooltip activeTooltip;
@@ -634,6 +658,20 @@ private:
         EditorViewState& state,
         EditorActions& actions,
         bool canDismissOnClickOutside
+    );
+
+    void drawPrefabMiniIcon(
+        SDL_Renderer* sdl,
+        int prefabId,
+        const SDL_Rect& box,
+        SDL_Color col
+    ) const;
+
+    void renderPrefabShelf(
+        SDL_Renderer* sdl,
+        const SDL_Rect& canvas,
+        EditorViewState& state,
+        EditorActions& actions
     );
 
     void renderTriggerGraphModal(

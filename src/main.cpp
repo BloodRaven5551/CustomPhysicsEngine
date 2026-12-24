@@ -3249,8 +3249,16 @@ int main()
                         setToast("Select / Drag Tool (W)");
                         break;
                     case SDLK_p:
-                        viewState.activeTool = WorkbenchTool::SketchTerrain;
-                        setToast("Terrain Sketch Tool (P)");
+                        if ((event.key.keysym.mod & KMOD_CTRL) != 0)
+                        {
+                            viewState.showPrefabShelf = !viewState.showPrefabShelf;
+                            setToast(viewState.showPrefabShelf ? "Prefab Shelf Opened (Ctrl+P)" : "Prefab Shelf Closed");
+                        }
+                        else
+                        {
+                            viewState.activeTool = WorkbenchTool::SketchTerrain;
+                            setToast("Terrain Sketch Tool (P)");
+                        }
                         break;
                     case SDLK_SLASH:
                         viewState.activeTool = WorkbenchTool::Slice;
@@ -6792,6 +6800,130 @@ int main()
                 {
                     selectedBody = rk.stage1;
                     setToast("Spawned 2-Stage Rocket Assembly");
+                }
+            }
+            if (actions.dropShelfPrefabId >= 0)
+            {
+                recordUndoSnapshot();
+                Vector2 wp = renderer.screenToWorld(actions.dropShelfScreenX, actions.dropShelfScreenY);
+                if (viewState.snapToGrid)
+                {
+                    wp.x = std::round(wp.x * 2.0f) * 0.5f;
+                    wp.y = std::round(wp.y * 2.0f) * 0.5f;
+                }
+                const float sc = std::clamp(viewState.spawn.scale, 0.5f, 1.8f);
+                switch (actions.dropShelfPrefabId)
+                {
+                case 0: // Rocket
+                {
+                    const RocketAssemblyHandle rk = PhysicsAssembler::spawnRocketAssembly(world, bodies, weldJoints, thrusters, stageDecouplers, wp);
+                    if (rk.stage1 != nullptr) { selectedBody = rk.stage1; setToast("Dropped 2-Stage Rocket"); }
+                    break;
+                }
+                case 1: // Rover
+                {
+                    const RoverHandle rv = PhysicsAssembler::spawnSuspensionRover(world, bodies, wheelJoints, wp, 6.0f);
+                    if (rv.chassis != nullptr) { selectedBody = rv.chassis; setToast("Dropped Suspension Rover"); }
+                    break;
+                }
+                case 2: // Ragdoll
+                {
+                    const RagdollHandle rd = PhysicsAssembler::spawnRagdoll(world, bodies, revoluteJoints, wp);
+                    if (!rd.bodies.empty()) { selectedBody = rd.bodies[1]; setToast("Dropped Articulated Ragdoll"); }
+                    break;
+                }
+                case 3: // IK Arm
+                {
+                    RoboticArmHandle arm = PhysicsAssembler::spawnRoboticArm(world, bodies, revoluteJoints, wp);
+                    if (arm.base != nullptr)
+                    {
+                        activeRobotArms.push_back(arm);
+                        viewState.armIKFollowCursor = true;
+                        selectedBody = arm.foreArm;
+                        setToast("Dropped 2-Bone IK Robotic Arm");
+                    }
+                    break;
+                }
+                case 4: // Explosive Barrel
+                    if (bodies.size() < bodies.capacity())
+                    {
+                        bodies.emplace_back(1.8f, wp, OBBCollider(0.38f, 0.54f), 0.0f, 0.2f);
+                        RigidBody& barrel = bodies.back();
+                        barrel.setFlammable(true);
+                        barrel.setExplosive(true);
+                        barrel.setIgnitionTemp(220.0f);
+                        barrel.setExplosiveRadius(4.8f);
+                        barrel.setExplosiveStrength(32.0f);
+                        barrel.setExplosiveFuse(0.55f);
+                        barrel.setFracturable(true);
+                        barrel.setFractureShardCount(6);
+                        world.addBody(&barrel);
+                        selectedBody = &barrel;
+                        setToast("Dropped Explosive Fuel Barrel");
+                    }
+                    break;
+                case 5: // Soft Ring
+                    if (softBodies.size() < softBodies.capacity())
+                    {
+                        softBodies.push_back(SoftBody::makeSquishyRing(wp, 0.85f * sc, 14, std::max(0.5f, viewState.spawn.mass), 1.05f, 0.88f, 0.82f, 0.06f));
+                        softBodies.back().setRestitution(viewState.spawn.restitution);
+                        world.addSoftBody(&softBodies.back());
+                        selectSoft(&softBodies.back());
+                        softBodyAnglesDeg[selectedSoftBody] = 0.0f;
+                        softBodyScales[selectedSoftBody] = 1.0f;
+                        setToast("Dropped Soft Ring");
+                    }
+                    break;
+                case 6: // Cloth Sheet
+                    if (softBodies.size() < softBodies.capacity())
+                    {
+                        const Vector2 topLeft(wp.x - 0.5f * 9.0f * 0.52f * sc, wp.y);
+                        softBodies.push_back(SoftBody::makeClothGrid(topLeft, 4, 10, 0.52f * sc, 0.38f * sc, 3.6f, true, 0.06f, 0.96f));
+                        softBodies.back().setRestitution(0.12f);
+                        softBodies.back().setFriction(0.65f);
+                        world.addSoftBody(&softBodies.back());
+                        selectSoft(&softBodies.back());
+                        softBodyAnglesDeg[selectedSoftBody] = 0.0f;
+                        softBodyScales[selectedSoftBody] = sc;
+                        setToast("Dropped Cloth Sheet");
+                    }
+                    break;
+                case 7: // Rope
+                    if (softBodies.size() < softBodies.capacity())
+                    {
+                        softBodies.push_back(SoftBody::makeRope(wp - Vector2(1.8f * sc, 0.0f), wp + Vector2(1.8f * sc, 0.0f), 10, 1.2f, true, false, 0.06f, 0.98f));
+                        world.addSoftBody(&softBodies.back());
+                        selectSoft(&softBodies.back());
+                        softBodyAnglesDeg[selectedSoftBody] = 0.0f;
+                        softBodyScales[selectedSoftBody] = sc;
+                        setToast("Dropped Hanging Rope");
+                    }
+                    break;
+                case 8: // Crate Tower
+                {
+                    SpawnConfig crateCfg = viewState.spawn;
+                    crateCfg.shape = SpawnPresetShape::BoxOBB;
+                    crateCfg.bodyType = BodyType::Dynamic;
+                    for (int i = 0; i < 4; ++i)
+                    {
+                        selectRigid(spawnConfiguredBody(world, bodies, crateCfg, Vector2(wp.x, wp.y - static_cast<float>(i) * (0.75f * crateCfg.scale))));
+                    }
+                    setToast("Dropped Crate Tower");
+                    break;
+                }
+                case 9: // Terrain Bowl
+                    if (bodies.size() < bodies.capacity())
+                    {
+                        const ChainCollider bowl = ChainCollider::makeArc(Vector2(0.0f, 0.0f), 4.2f * sc, 3.14159265f, 0.0f, 18, false, 0.03f);
+                        bodies.emplace_back(0.0f, wp, bowl, 0.0f, 0.25f);
+                        applySafeFriction(bodies.back(), 0.2f);
+                        world.addBody(&bodies.back());
+                        selectRigid(&bodies.back());
+                        setToast("Dropped Terrain Bowl");
+                    }
+                    break;
+                default:
+                    break;
                 }
             }
             if (actions.clearVFX)
