@@ -19,6 +19,7 @@
 #include "Renderer/EditorUI.h"
 #include "Renderer/FileDialog.h"
 #include "Renderer/Renderer.h"
+#include "Renderer/StudioSettings.h"
 #include "Renderer/VFXSystem.h"
 
 namespace
@@ -3081,6 +3082,15 @@ int main()
         };
 
         loadPreset(ScenePreset::EmptySandbox);
+        StudioSettings studioSettings;
+        if (studioSettings.loadFromFile("settings.json"))
+        {
+            studioSettings.applyTo(viewState);
+            applySolverSettings();
+            syncWindowTitle();
+        }
+        StudioSettings lastSavedSettings;
+        lastSavedSettings.captureFrom(viewState);
         printControls();
 
         Uint64 previousTime = SDL_GetPerformanceCounter();
@@ -7431,11 +7441,26 @@ int main()
                 setToast("Exited Replay Mode");
             }
 
+            {
+                StudioSettings currentSettings;
+                currentSettings.captureFrom(viewState);
+                if (!currentSettings.equals(lastSavedSettings))
+                {
+                    currentSettings.saveToFile("settings.json");
+                    lastSavedSettings = currentSettings;
+                }
+            }
+
             editorUI.endFrame();
             renderer.endFrame();
             SDL_Delay(1);
         }
 
+        {
+            StudioSettings finalSettings;
+            finalSettings.captureFrom(viewState);
+            finalSettings.saveToFile("settings.json");
+        }
         editorUI.shutdown();
     }
     catch (const std::exception& error)

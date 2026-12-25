@@ -164,6 +164,7 @@ struct EditorViewState
     bool motionTrailsEnabled = true;
     bool cameraTrackSelected = false;
     bool lightMode = false;
+    int accentColorIndex = 0; // 0=Blue, 1=Amber, 2=Teal, 3=Rose, 4=Violet
     bool showPrefabShelf = false;
     std::vector<WorkspaceTabInfo> workspaceTabs;
     int activeWorkspaceTabIndex = 0;
@@ -472,6 +473,9 @@ private:
     SDL_Rect prefabShelfRect{ 0, 0, 0, 0 };
     SDL_Rect prefabShelfContentRect{ 0, 0, 0, 0 };
     mutable bool lightTheme = false;
+    mutable int accentIndex = 0;
+
+    SDL_Color accentColor() const;
 
     PendingTooltip activeTooltip;
 

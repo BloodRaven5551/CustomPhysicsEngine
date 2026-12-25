@@ -1,0 +1,23 @@
+{
+  "lightMode": false,
+  "accentColorIndex": 4,
+  "showGrid": true,
+  "snapToGrid": false,
+  "drawContacts": true,
+  "drawBroadPhaseAABBs": false,
+  "drawVelocityVectors": false,
+  "drawCenterMarkers": false,
+  "highlightSleepingBodies": true,
+  "drawOrbitPredictions": true,
+  "leftToolbarCollapsed": false,
+  "sidebarCollapsed": false,
+  "outlinerExpanded": false,
+  "showPrefabShelf": false,
+  "ccdEnabled": true,
+  "warmStartingEnabled": true,
+  "sleepingEnabled": true,
+  "solverIterations": 10,
+  "positionIterations": 4,
+  "vfxEnabled": true,
+  "motionTrailsEnabled": true
+}

@@ -436,6 +436,19 @@ void EditorUI::endFrame()
     mouseJustReleased = false;
 }
 
+SDL_Color EditorUI::accentColor() const
+{
+    switch (std::clamp(accentIndex, 0, 4))
+    {
+    case 1: return SDL_Color{ 217, 130, 43, 255 }; // Amber Gold
+    case 2: return SDL_Color{ 38, 162, 138, 255 }; // Emerald Teal
+    case 3: return SDL_Color{ 208, 72, 92, 255 };  // Crimson Rose
+    case 4: return SDL_Color{ 132, 94, 212, 255 }; // Violet Slate
+    case 0:
+    default: return SDL_Color{ 71, 114, 179, 255 }; // Studio Blue
+    }
+}
+
 bool EditorUI::isPointerOverUI(int x, int y) const
 {
     if (showHelpOverlay || openMenuIndex >= 0 || commandPaletteOpen || triggerGraphOpen || radialPieOpen)
@@ -668,7 +681,8 @@ bool EditorUI::drawTabButton(
     if (active)
     {
         const SDL_Rect indicator{ rect.x + 6, rect.y + rect.h - 2, rect.w - 12, 2 };
-        SDL_SetRenderDrawColor(sdl, 52, 108, 205, 255);
+        const SDL_Color acc = accentColor();
+        SDL_SetRenderDrawColor(sdl, acc.r, acc.g, acc.b, 255);
         SDL_RenderFillRect(sdl, &indicator);
     }
 
@@ -922,7 +936,8 @@ void EditorUI::renderTooltipOverlay(SDL_Renderer* sdl) const
     if (lightTheme) SDL_SetRenderDrawColor(sdl, 248, 250, 253, 252);
     else SDL_SetRenderDrawColor(sdl, 30, 30, 30, 250);
     SDL_RenderFillRect(sdl, &box);
-    SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+    const SDL_Color acc = accentColor();
+    SDL_SetRenderDrawColor(sdl, acc.r, acc.g, acc.b, 255);
     SDL_RenderDrawRect(sdl, &box);
 
     textRenderer.drawText(
@@ -1933,7 +1948,52 @@ int EditorUI::renderWorldTab(
     sy += 22;
     drawSwitchRow(sdl, sx, sy, sw, "Track Selected Body", state.cameraTrackSelected, "Camera Lock-On", "Smoothly centers and follows the selected body across the arena.", SDL_Color{ 148, 128, 255, 255 });
     sy += 22;
-    drawSwitchRow(sdl, sx, sy, sw, "Light Mode Theme", state.lightMode, "Light / Dark Mode", "Switches the viewport canvas, grid, and studio panels between Dark and Light mode.", SDL_Color{ 71, 114, 179, 255 });
+    drawSwitchRow(sdl, sx, sy, sw, "Light Mode Theme", state.lightMode, "Light / Dark Mode", "Switches the viewport canvas, grid, and studio panels between Dark and Light mode.", accentColor());
+    sy += 24;
+    // Accent Theme Color Picker (persisted in settings.json)
+    textRenderer.drawText(sx, sy + 2, "Accent:", lightTheme ? SDL_Color{ 52, 64, 82, 255 } : SDL_Color{ 168, 176, 190, 255 }, TextStyle::Small);
+    {
+        const char* names[5] = { "Blue", "Amber", "Teal", "Rose", "Violet" };
+        const SDL_Color swatches[5] = {
+            SDL_Color{ 71, 114, 179, 255 },
+            SDL_Color{ 217, 130, 43, 255 },
+            SDL_Color{ 38, 162, 138, 255 },
+            SDL_Color{ 208, 72, 92, 255 },
+            SDL_Color{ 132, 94, 212, 255 }
+        };
+        const int swatchStartX = sx + 50;
+        const int swatchW = (sw - 50 - 16) / 5;
+        for (int ci = 0; ci < 5; ++ci)
+        {
+            const SDL_Rect swRect{ swatchStartX + ci * (swatchW + 4), sy, swatchW, 18 };
+            const bool active = (state.accentColorIndex == ci);
+            SDL_SetRenderDrawColor(sdl, swatches[ci].r, swatches[ci].g, swatches[ci].b, active ? 255 : 195);
+            SDL_RenderFillRect(sdl, &swRect);
+            if (active)
+            {
+                SDL_SetRenderDrawColor(sdl, 255, 255, 255, 255);
+                SDL_RenderDrawRect(sdl, &swRect);
+                const SDL_Rect inner{ swRect.x + 1, swRect.y + 1, swRect.w - 2, swRect.h - 2 };
+                SDL_SetRenderDrawColor(sdl, 18, 22, 28, 200);
+                SDL_RenderDrawRect(sdl, &inner);
+            }
+            const bool hov = isInside(swRect, mouseX, mouseY);
+            if (hov && !active)
+            {
+                SDL_SetRenderDrawColor(sdl, lightTheme ? 28 : 240, lightTheme ? 36 : 244, lightTheme ? 52 : 250, 235);
+                SDL_RenderDrawRect(sdl, &swRect);
+            }
+            if (hov)
+            {
+                queueTooltip(sx - 278, sy - 12, std::string("Accent: ") + names[ci], "Saved automatically to settings.json.");
+                if (mouseJustPressed && activeSliderId == 0)
+                {
+                    state.accentColorIndex = ci;
+                    accentIndex = ci;
+                }
+            }
+        }
+    }
     sy += 24;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 20 }, "Clear VFX", false, SDL_Color{ 192, 68, 68, 255 }, true))
     {
@@ -3466,7 +3526,8 @@ void EditorUI::renderTopMenuBar(
 
         if (isOpen)
         {
-            SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+            const SDL_Color acc = accentColor();
+            SDL_SetRenderDrawColor(sdl, acc.r, acc.g, acc.b, 255);
             SDL_RenderFillRect(sdl, &itemRect);
         }
         else if (hovered)
@@ -3504,7 +3565,7 @@ void EditorUI::renderTopMenuBar(
     }
 
     // Right side of Menu Bar: [T] Tools, [N] Dock, Fullscreen, [?] Help Manual
-    const SDL_Color blue{ 71, 114, 179, 255 };
+    const SDL_Color blue = accentColor();
     int rx = windowWidth - 8;
 
     const int nW = 24;
@@ -3750,7 +3811,8 @@ void EditorUI::renderActiveMenuDropdown(
         const bool hovered = e.enabled && isInside(rowRect, mouseX, mouseY);
         if (hovered)
         {
-            SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+            const SDL_Color acc = accentColor();
+            SDL_SetRenderDrawColor(sdl, acc.r, acc.g, acc.b, 255);
             SDL_RenderFillRect(sdl, &rowRect);
         }
 
@@ -3903,7 +3965,8 @@ void EditorUI::renderHelpOverlayModal(
     if (lightTheme) SDL_SetRenderDrawColor(sdl, 246, 248, 252, 255);
     else SDL_SetRenderDrawColor(sdl, 32, 32, 32, 255);
     SDL_RenderFillRect(sdl, &helpModalRect);
-    SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+    const SDL_Color hAcc = accentColor();
+    SDL_SetRenderDrawColor(sdl, hAcc.r, hAcc.g, hAcc.b, 255);
     SDL_RenderDrawRect(sdl, &helpModalRect);
 
     const SDL_Rect hdr{ mx, my, modalW, 34 };
@@ -3912,7 +3975,7 @@ void EditorUI::renderHelpOverlayModal(
     SDL_RenderFillRect(sdl, &hdr);
     textRenderer.drawText(mx + 14, my + 9, "Physics Studio — User Manual, Features & Shortcuts", lightTheme ? SDL_Color{ 20, 28, 42, 255 } : SDL_Color{ 236, 240, 246, 255 }, TextStyle::Header);
 
-    const SDL_Color blue{ 71, 114, 179, 255 };
+    const SDL_Color blue = accentColor();
     if (drawPillButton(sdl, SDL_Rect{ mx + modalW - 82, my + 5, 70, 24 }, "Close (Esc)", false, SDL_Color{ 192, 68, 68, 255 }, true))
     {
         showHelpOverlay = false;
@@ -4210,6 +4273,11 @@ void EditorUI::renderCommandPaletteModal(
         state.lightMode = !state.lightMode;
         lightTheme = state.lightMode;
     });
+    addCmd("View", "Accent Theme: Studio Blue", "", "color palette theme blue settings", true, [&]() { state.accentColorIndex = 0; accentIndex = 0; });
+    addCmd("View", "Accent Theme: Amber Gold", "", "color palette theme orange amber gold settings", true, [&]() { state.accentColorIndex = 1; accentIndex = 1; });
+    addCmd("View", "Accent Theme: Emerald Teal", "", "color palette theme green teal cyan settings", true, [&]() { state.accentColorIndex = 2; accentIndex = 2; });
+    addCmd("View", "Accent Theme: Crimson Rose", "", "color palette theme red pink rose settings", true, [&]() { state.accentColorIndex = 3; accentIndex = 3; });
+    addCmd("View", "Accent Theme: Violet Slate", "", "color palette theme purple violet settings", true, [&]() { state.accentColorIndex = 4; accentIndex = 4; });
     addCmd("View", "Toggle Fullscreen", "F11", "window maximize expand", true, [&]() { actions.toggleFullscreen = true; });
     addCmd("View", "Toggle Left Tool Dock", "T", "sidebar panel hide show", true, [&]() { state.leftToolbarCollapsed = !state.leftToolbarCollapsed; leftToolbarCollapsed = state.leftToolbarCollapsed; });
     addCmd("View", "Toggle Right Outliner & Props", "N", "inspector panel hide show", true, [&]() { state.sidebarCollapsed = !state.sidebarCollapsed; sidebarCollapsed = state.sidebarCollapsed; });
@@ -4424,7 +4492,8 @@ void EditorUI::renderCommandPaletteModal(
     if (lightTheme) SDL_SetRenderDrawColor(sdl, 248, 250, 253, 255);
     else SDL_SetRenderDrawColor(sdl, 30, 32, 37, 255);
     SDL_RenderFillRect(sdl, &commandPaletteModalRect);
-    SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+    const SDL_Color cpAcc = accentColor();
+    SDL_SetRenderDrawColor(sdl, cpAcc.r, cpAcc.g, cpAcc.b, 255);
     SDL_RenderDrawRect(sdl, &commandPaletteModalRect);
 
     // Search input row
@@ -4441,7 +4510,7 @@ void EditorUI::renderCommandPaletteModal(
         mx + 14,
         my + 12,
         ">",
-        SDL_Color{ 71, 114, 179, 255 },
+        accentColor(),
         TextStyle::Header
     );
 
@@ -4461,7 +4530,7 @@ void EditorUI::renderCommandPaletteModal(
             ? (mx + 34 + textRenderer.measureWidth(commandPaletteQuery, TextStyle::Header) + 2)
             : (mx + 34);
         const SDL_Rect caret{ caretX, my + 11, 2, 19 };
-        SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+        SDL_SetRenderDrawColor(sdl, cpAcc.r, cpAcc.g, cpAcc.b, 255);
         SDL_RenderFillRect(sdl, &caret);
     }
 
@@ -4505,7 +4574,7 @@ void EditorUI::renderCommandPaletteModal(
 
             if (selected)
             {
-                SDL_SetRenderDrawColor(sdl, 71, 114, 179, cmd.enabled ? 245 : 120);
+                SDL_SetRenderDrawColor(sdl, cpAcc.r, cpAcc.g, cpAcc.b, cmd.enabled ? 245 : 120);
                 SDL_RenderFillRect(sdl, &rowRect);
             }
             else if (hovered)
@@ -6018,7 +6087,7 @@ void EditorUI::renderWorkspaceTabBar(
     SDL_RenderDrawLine(sdl, 0, topY + kTabBarHeight - 1, windowWidth, topY + kTabBarHeight - 1);
 
     // Right-aligned Undo / Redo + active scene file tag + Save As button
-    const SDL_Color blenderBlue{ 71, 114, 179, 255 };
+    const SDL_Color blenderBlue = accentColor();
     const SDL_Color amber{ 217, 130, 43, 255 };
     const int saveAsW = 58;
     const int saveAsX = windowWidth - saveAsW - 8;
@@ -6120,7 +6189,8 @@ void EditorUI::renderWorkspaceTabBar(
         if (active)
         {
             const SDL_Rect accentBar{ tabRect.x + 1, tabRect.y, tabRect.w - 2, 2 };
-            SDL_SetRenderDrawColor(sdl, 71, 114, 179, 255);
+            const SDL_Color tAcc = accentColor();
+            SDL_SetRenderDrawColor(sdl, tAcc.r, tAcc.g, tAcc.b, 255);
             SDL_RenderFillRect(sdl, &accentBar);
         }
 
@@ -6209,7 +6279,7 @@ void EditorUI::renderSceneOutliner(
     textRenderer.drawText(x + 10, y + 4, "Scene Collection", lightTheme ? SDL_Color{ 28, 38, 54, 255 } : SDL_Color{ 225, 228, 234, 255 }, TextStyle::Header);
 
     const SDL_Rect expandBtn{ x + w - 24, y + 3, 18, 18 };
-    const SDL_Color blenderBlue{ 71, 114, 179, 255 };
+    const SDL_Color blenderBlue = accentColor();
     if (drawPillButton(sdl, expandBtn, state.outlinerExpanded ? "^" : "v", state.outlinerExpanded, blenderBlue, true))
     {
         state.outlinerExpanded = !state.outlinerExpanded;
@@ -6553,9 +6623,10 @@ EditorActions EditorUI::render(
     const int menuWasOpenAtFrameStart = openMenuIndex;
     const StudioTab prevActiveTab = state.activeTab;
     lightTheme = state.lightMode;
+    accentIndex = std::clamp(state.accentColorIndex, 0, 4);
 
     EditorActions actions;
-    const SDL_Color blue{ 71, 114, 179, 255 };
+    const SDL_Color blue = accentColor();
     const SDL_Color green{ 48, 152, 116, 255 };
     const SDL_Color amber{ 217, 130, 43, 255 };
 
