@@ -44,7 +44,7 @@ add_executable(CustomPhysicsEngine
     src/Renderer/TextRenderer.cpp
     src/Renderer/EditorUI.cpp
     src/Renderer/FileDialog.cpp
-    src/Renderer/VFXSystem.cpp
+    src/Renderer/SoundEngine.cpp
     src/Renderer/Renderer.cpp
 )
 
@@ -72,7 +72,7 @@ endif()
 
 if(WIN32)
     target_link_libraries(CustomPhysicsEngine
-        PRIVATE gdi32 comdlg32
+        PRIVATE gdi32 comdlg32 ole32 winmm
     )
     if(CUSTOM_PHYSICS_WIN32_GUI)
         set_target_properties(CustomPhysicsEngine PROPERTIES
