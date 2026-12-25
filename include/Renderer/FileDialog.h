@@ -20,4 +20,11 @@ namespace FileDialog
         const std::string& defaultFileName = "studio_scene.json",
         SDL_Window* ownerWindow = nullptr
     );
+
+    /**
+     * @brief Opens a native OS Open File dialog filtered to supported audio formats
+     *        (.wav, .mp3, .flac, .ogg).
+     * @return Selected file path, or empty string if cancelled.
+     */
+    std::string openAudioFile(SDL_Window* ownerWindow = nullptr);
 }

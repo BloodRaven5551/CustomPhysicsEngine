@@ -20,6 +20,7 @@
 #include "Renderer/EditorUI.h"
 #include "Renderer/FileDialog.h"
 #include "Renderer/Renderer.h"
+#include "Renderer/SoundEngine.h"
 #include "Renderer/StudioSettings.h"
 #include "Renderer/VFXSystem.h"
 
@@ -3084,12 +3085,36 @@ int main()
         };
 
         loadPreset(ScenePreset::EmptySandbox);
+        SoundEngine soundEngine;
+        const bool audioReady = soundEngine.init();
         StudioSettings studioSettings;
         if (studioSettings.loadFromFile("settings.json"))
         {
             studioSettings.applyTo(viewState);
             applySolverSettings();
             syncWindowTitle();
+        }
+        viewState.audioDeviceAvailable = audioReady;
+        auto syncSoundSettings = [&]()
+        {
+            soundEngine.setEnabled(viewState.audioEnabled);
+            soundEngine.setMasterVolume(viewState.masterVolume);
+            for (std::size_t i = 0; i < SoundEngine::kEventCount; ++i)
+            {
+                soundEngine.setEventMuted(static_cast<SoundEvent>(i), viewState.audioEventMuted[i]);
+            }
+        };
+        syncSoundSettings();
+        for (std::size_t i = 0; i < SoundEngine::kEventCount; ++i)
+        {
+            if (!viewState.audioCustomPaths[i].empty())
+            {
+                std::string loadErr;
+                if (!soundEngine.loadCustomEventSound(static_cast<SoundEvent>(i), viewState.audioCustomPaths[i], &loadErr))
+                {
+                    viewState.audioCustomPaths[i].clear();
+                }
+            }
         }
         StudioSettings lastSavedSettings;
         lastSavedSettings.captureFrom(viewState);
@@ -7522,6 +7547,51 @@ int main()
                 }
             }
 
+            if (actions.audioSettingsChanged)
+            {
+                syncSoundSettings();
+            }
+            if (actions.toggleMuteSoundEvent >= 0 && actions.toggleMuteSoundEvent < 8)
+            {
+                const std::size_t idx = static_cast<std::size_t>(actions.toggleMuteSoundEvent);
+                viewState.audioEventMuted[idx] = !viewState.audioEventMuted[idx];
+                soundEngine.setEventMuted(static_cast<SoundEvent>(idx), viewState.audioEventMuted[idx]);
+                setToast(std::string(SoundEngine::getEventLabel(static_cast<SoundEvent>(idx))) +
+                         (viewState.audioEventMuted[idx] ? " sound muted" : " sound unmuted"));
+            }
+            if (actions.previewSoundEvent >= 0 && actions.previewSoundEvent < 8)
+            {
+                soundEngine.preview(static_cast<SoundEvent>(actions.previewSoundEvent));
+                setToast(std::string("Previewing ") + SoundEngine::getEventLabel(static_cast<SoundEvent>(actions.previewSoundEvent)));
+            }
+            if (actions.importSoundEvent >= 0 && actions.importSoundEvent < 8)
+            {
+                const std::string picked = FileDialog::openAudioFile(renderer.getSDLWindow());
+                if (!picked.empty())
+                {
+                    std::string err;
+                    const SoundEvent ev = static_cast<SoundEvent>(actions.importSoundEvent);
+                    if (soundEngine.loadCustomEventSound(ev, picked, &err))
+                    {
+                        viewState.audioCustomPaths[static_cast<std::size_t>(actions.importSoundEvent)] = picked;
+                        setToast(std::string("Loaded custom ") + SoundEngine::getEventLabel(ev) + " sound");
+                        soundEngine.preview(ev);
+                    }
+                    else
+                    {
+                        setToast("Audio import failed: " + err);
+                    }
+                }
+            }
+            if (actions.resetSoundEvent >= 0 && actions.resetSoundEvent < 8)
+            {
+                const SoundEvent ev = static_cast<SoundEvent>(actions.resetSoundEvent);
+                soundEngine.resetEventSound(ev);
+                viewState.audioCustomPaths[static_cast<std::size_t>(actions.resetSoundEvent)].clear();
+                setToast(std::string("Reset ") + SoundEngine::getEventLabel(ev) + " to built-in SFX");
+            }
+            soundEngine.update(deltaTime);
+
             {
                 StudioSettings currentSettings;
                 currentSettings.captureFrom(viewState);
@@ -7567,6 +7637,7 @@ int main()
             finalSettings.captureFrom(viewState);
             finalSettings.saveToFile("settings.json");
         }
+        soundEngine.shutdown();
         editorUI.shutdown();
     }
     catch (const std::exception& error)

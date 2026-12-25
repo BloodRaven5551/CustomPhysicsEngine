@@ -20,7 +20,7 @@
 | **Stage 7** | Soft-body edge-capsule &amp; ring stabilization, two-sided chain fix, collidable joint links &amp; recoil | **Completed** |
 | **Tiers 1–4 (1–13)** | Kinematics, rocketry/orbits, fracture, slicing, adhesion, SPH, EM, portals, heat, triggers, IK, VFX | **Completed (13/13)** |
 | **Stage 8** | Showcase Labs (`Ctrl+8/9/0`), Light/Dark + Accent theme, `settings.json`, Command Palette, Node Graph, Pie Menu, Prefab Shelf, Heatmaps, Sparklines &amp; BMP Exports | **Completed (7/7)** |
-| **Stages 9–10** | Multi-Format Spatial Audio (`miniaudio` + `stb_vorbis`), Acoustic Ripples, Blueprints, A/B Compare, GIF Export, Streamlines, Onion-Skinning, Impact Cam &amp; Readout Pins | **In Progress (1/12)** |
+| **Stages 9–10** | Multi-Format Spatial Audio (`miniaudio` + `stb_vorbis`), Acoustic Ripples, Blueprints, A/B Compare, GIF Export, Streamlines, Onion-Skinning, Impact Cam &amp; Readout Pins | **In Progress (2/12)** |
 | **Phase 16** | 3D Math (`Vector3`, Quaternions), 3D Inertia, GJK/EPA &amp; 3D Viewport | **Planned** |
 
 ---
@@ -101,7 +101,7 @@
 
 ### Stage 9 — Multi-Format Spatial Audio Engine (`miniaudio.h` + `stb_vorbis`)
 - [x] **Step 1 — Audio Engine Core &amp; Built-In Procedural SFX:** Vendor `third_party/miniaudio.h` (+ `stb_vorbis.c` for `.ogg`), add `include/Renderer/SoundEngine.h` &amp; `src/Renderer/SoundEngine.cpp` (`CustomPhysicsEngine` target only), thread-safe voice mixer, 8 procedural SFX (`Impact`, `Blast`, `Shatter`, `Slice/Snap`, `Thruster`, `Steam/Splash`, `Portal`, `Trigger`), cooldown limiting, and headless silent fallback.
-- [ ] **Step 2 — Multi-Format Custom Sound Import &amp; `World` Audio Panel:** Decode `.wav`/`.mp3`/`.flac`/`.ogg`, native `FileDialog` import filters, `World` tab `AUDIO &amp; SFX` panel (Master ON/OFF, Volume, per-event Mute/Preview/Import/Reset), `Ctrl+K` commands, and `settings.json` persistence.
+- [x] **Step 2 — Multi-Format Custom Sound Import &amp; `World` Audio Panel:** Decode `.wav`/`.mp3`/`.flac`/`.ogg`, native `FileDialog` import filters, `World` tab `AUDIO &amp; SFX` panel (Master ON/OFF, Volume, per-event Mute/Preview/Import/Reset), `Ctrl+K` commands, and `settings.json` persistence.
 - [ ] **Step 3 — Live Physics Hooks, Stereo Panning, Material Presets &amp; Slow-Mo Pitch Shift:** Wire collisions, fracture, slicing, joint snaps, thermal blasts, continuous rocket thrust, SPH steam/splash/fire crackle, portals, and triggers with screen-space stereo panning, zoom attenuation, material tones, and time-dilation pitch shifting.
 - [ ] **Step 4 — Per-Object Sound Controls &amp; Scene JSON Persistence:** Pure-data `soundEnabled`, `soundMaterial`, and `customImpactSoundPath` on `RigidBody`, `Inspect` tab controls, `SceneSerializer` JSON round-trip, and Duplicate/Paste/shard propagation.
 - [ ] **Step 5 — Acoustic Sound-Wave Visualizer Rings &amp; Audio Polish:** Expanding intensity-coded ripple rings from loud impacts/blasts/shatters, toggleable in `World`/`View`/`Ctrl+K`, plus anti-clipping/spam stress tuning.

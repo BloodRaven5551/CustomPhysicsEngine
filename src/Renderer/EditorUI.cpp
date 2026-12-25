@@ -2018,6 +2018,103 @@ int EditorUI::renderWorldTab(
         }
     }
     sy += 24;
+    // 5. Audio & Multi-Format SFX Panel
+    drawSectionLabel(
+        sdl,
+        sx,
+        sy,
+        sw,
+        "AUDIO & SFX",
+        "Spatial Sound Engine",
+        "8 built-in procedural physics sounds. Mute any slot, preview it, or import custom .wav/.mp3/.flac/.ogg files."
+    );
+    sy += 22;
+    {
+        const bool prevAudioOn = state.audioEnabled;
+        drawSwitchRow(
+            sdl,
+            sx,
+            sy,
+            sw,
+            state.audioDeviceAvailable ? "Audio Enabled" : "Audio (No Device)",
+            state.audioEnabled,
+            "Master Audio",
+            "Turns all built-in and custom sound effects on or off globally. Saved to settings.json.",
+            SDL_Color{ 52, 206, 138, 255 }
+        );
+        if (state.audioEnabled != prevAudioOn)
+        {
+            actions.audioSettingsChanged = true;
+        }
+    }
+    sy += 24;
+    {
+        float volPct = state.masterVolume * 100.0f;
+        if (drawSlider(sdl, 328, sx, sy, sw, "Master Volume", volPct, 0.0f, 100.0f, "%", 0, state.audioEnabled))
+        {
+            state.masterVolume = std::clamp(volPct * 0.01f, 0.0f, 1.0f);
+            actions.audioSettingsChanged = true;
+        }
+    }
+    sy += 24;
+    {
+        static constexpr const char* kAudioSlotNames[8] = {
+            "Impact", "Blast", "Shatter", "Slice", "Thruster", "Steam", "Portal", "Trigger"
+        };
+        const int muteW = 30;
+        const int playW = 24;
+        const int impW = 34;
+        const int rstW = 30;
+        const int btnsTotal = playW + impW + rstW + 8;
+        const int nameX = sx + muteW + 6;
+        const int btnsX = sx + sw - btnsTotal;
+
+        for (int ai = 0; ai < 8; ++ai)
+        {
+            const std::size_t idx = static_cast<std::size_t>(ai);
+            const bool muted = state.audioEventMuted[idx];
+            const bool hasCustom = !state.audioCustomPaths[idx].empty();
+
+            if (drawPillButton(sdl, SDL_Rect{ sx, sy, muteW, 19 }, muted ? "Off" : "On", !muted, SDL_Color{ 48, 174, 120, 255 }, true))
+            {
+                actions.toggleMuteSoundEvent = ai;
+            }
+
+            std::string slotLabel = kAudioSlotNames[ai];
+            if (hasCustom)
+            {
+                slotLabel += "*";
+            }
+            textRenderer.drawText(
+                nameX,
+                sy + 3,
+                slotLabel,
+                muted
+                    ? (lightTheme ? SDL_Color{ 138, 148, 162, 255 } : SDL_Color{ 112, 118, 128, 255 })
+                    : (hasCustom ? accentColor() : (lightTheme ? SDL_Color{ 30, 42, 58, 255 } : SDL_Color{ 216, 224, 236, 255 })),
+                TextStyle::Small
+            );
+            if (hasCustom && isInside(SDL_Rect{ nameX, sy, btnsX - nameX, 19 }, mouseX, mouseY))
+            {
+                queueTooltip(sx - 278, sy - 8, std::string("Custom ") + kAudioSlotNames[ai], state.audioCustomPaths[idx]);
+            }
+
+            if (drawPillButton(sdl, SDL_Rect{ btnsX, sy, playW, 19 }, ">", false, accentColor(), true))
+            {
+                actions.previewSoundEvent = ai;
+            }
+            if (drawPillButton(sdl, SDL_Rect{ btnsX + playW + 4, sy, impW, 19 }, "Imp", hasCustom, SDL_Color{ 217, 130, 43, 255 }, true))
+            {
+                actions.importSoundEvent = ai;
+            }
+            if (drawPillButton(sdl, SDL_Rect{ btnsX + playW + impW + 8, sy, rstW, 19 }, "Rst", false, SDL_Color{ 192, 68, 68, 255 }, true))
+            {
+                actions.resetSoundEvent = ai;
+            }
+            sy += 22;
+        }
+    }
+    sy += 4;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 20 }, "Clear VFX", false, SDL_Color{ 192, 68, 68, 255 }, true))
     {
         actions.clearVFX = true;
@@ -3804,6 +3901,7 @@ void EditorUI::renderActiveMenuDropdown(
             { false, "Trigger Node Graph",      "",           triggerGraphOpen, true, true, 317 },
             { false, "Prefab Shelf",            "Ctrl+P",     state.showPrefabShelf, true, true, 318 },
             { false, "Cycle Heatmap Mode",      "",           state.heatmapMode > 0, true, true, 319 },
+            { false, "Audio Enabled",           "",           state.audioEnabled, true, true, 320 },
             { false, "Toggle Fullscreen",       "F11",        false, false, true, 312 }
         };
         break;
@@ -3986,6 +4084,7 @@ void EditorUI::renderActiveMenuDropdown(
             case 317: triggerGraphOpen = !triggerGraphOpen; triggerGraphDragFromRule = -1; showHelpOverlay = false; break;
             case 318: state.showPrefabShelf = !state.showPrefabShelf; break;
             case 319: state.heatmapMode = (state.heatmapMode + 1) % 5; break;
+            case 320: state.audioEnabled = !state.audioEnabled; actions.audioSettingsChanged = true; break;
             case 401: actions.selectLatestBody = true; break;
             case 402: actions.selectNextBody = true; break;
             case 403: actions.deselectAll = true; break;
@@ -4388,6 +4487,15 @@ void EditorUI::renderCommandPaletteModal(
     addCmd("View", "Heatmap: Temperature (C)", "", "thermal heat fire lava color overlay", true, [&]() { state.heatmapMode = 2; });
     addCmd("View", "Heatmap: Kinetic Energy (J)", "", "energy joules mass velocity overlay", true, [&]() { state.heatmapMode = 3; });
     addCmd("View", "Heatmap: Sleep / Motion State", "", "sleeping awake static kinematic overlay", true, [&]() { state.heatmapMode = 4; });
+    addCmd("View", state.audioEnabled ? "Mute Audio (OFF)" : "Enable Audio (ON)", "", "sound sfx volume mute unmute", true, [&]() { state.audioEnabled = !state.audioEnabled; actions.audioSettingsChanged = true; });
+    addCmd("View", "Preview Sound: Impact", "", "audio test sfx collision", true, [&]() { actions.previewSoundEvent = 0; });
+    addCmd("View", "Preview Sound: Blast", "", "audio test sfx explosion boom", true, [&]() { actions.previewSoundEvent = 1; });
+    addCmd("View", "Preview Sound: Shatter", "", "audio test sfx glass fracture", true, [&]() { actions.previewSoundEvent = 2; });
+    addCmd("View", "Preview Sound: Slice/Snap", "", "audio test sfx blade cut rope", true, [&]() { actions.previewSoundEvent = 3; });
+    addCmd("View", "Preview Sound: Thruster", "", "audio test sfx rocket engine", true, [&]() { actions.previewSoundEvent = 4; });
+    addCmd("View", "Preview Sound: Steam/Splash", "", "audio test sfx water lava hiss", true, [&]() { actions.previewSoundEvent = 5; });
+    addCmd("View", "Preview Sound: Portal", "", "audio test sfx warp teleport", true, [&]() { actions.previewSoundEvent = 6; });
+    addCmd("View", "Preview Sound: Trigger", "", "audio test sfx beep wire", true, [&]() { actions.previewSoundEvent = 7; });
     addCmd("View", "Toggle Fullscreen", "F11", "window maximize expand", true, [&]() { actions.toggleFullscreen = true; });
     addCmd("View", "Toggle Left Tool Dock", "T", "sidebar panel hide show", true, [&]() { state.leftToolbarCollapsed = !state.leftToolbarCollapsed; leftToolbarCollapsed = state.leftToolbarCollapsed; });
     addCmd("View", "Toggle Right Outliner & Props", "N", "inspector panel hide show", true, [&]() { state.sidebarCollapsed = !state.sidebarCollapsed; sidebarCollapsed = state.sidebarCollapsed; });

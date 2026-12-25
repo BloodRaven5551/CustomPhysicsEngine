@@ -174,3 +174,7 @@
 44602	48343	8195442351415160	CMakeFiles/JointTests.dir/src/Renderer/VFXSystem.cpp.obj	a96ad2ba7e454096
 283	16391	8195441908193442	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/VFXSystem.cpp.obj	93404b6fdd163505
 52	32500	8199144839756361	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/SoundEngine.cpp.obj	b044a5eedbec3a4e
+84	6114	8199159104078530	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/FileDialog.cpp.obj	6e92678b02952ad9
+73	24658	8199159104004061	CMakeFiles/CustomPhysicsEngine.dir/src/Renderer/EditorUI.cpp.obj	735650464e3a798e
+85	26467	8199159694401502	CMakeFiles/CustomPhysicsEngine.dir/src/main.cpp.obj	acb880f49559a316
+26469	28539	8199159958234577	CustomPhysicsEngine.exe	cf1b1fd7c6f539e0

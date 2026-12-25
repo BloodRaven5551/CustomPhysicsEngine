@@ -1,7 +1,9 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 #include <string>
@@ -40,6 +42,11 @@ struct StudioSettings
     bool vfxEnabled = true;
     bool motionTrailsEnabled = true;
 
+    bool audioEnabled = true;
+    float masterVolume = 0.72f;
+    std::array<bool, 8> audioEventMuted{};
+    std::array<std::string, 8> audioCustomPaths{};
+
     void captureFrom(const EditorViewState& s)
     {
         lightMode = s.lightMode;
@@ -64,6 +71,10 @@ struct StudioSettings
         positionIterations = std::clamp(s.positionIterations, 1, 30);
         vfxEnabled = s.vfxEnabled;
         motionTrailsEnabled = s.motionTrailsEnabled;
+        audioEnabled = s.audioEnabled;
+        masterVolume = std::clamp(s.masterVolume, 0.0f, 1.0f);
+        audioEventMuted = s.audioEventMuted;
+        audioCustomPaths = s.audioCustomPaths;
     }
 
     void applyTo(EditorViewState& s) const
@@ -90,6 +101,10 @@ struct StudioSettings
         s.positionIterations = std::clamp(positionIterations, 1, 30);
         s.vfxEnabled = vfxEnabled;
         s.motionTrailsEnabled = motionTrailsEnabled;
+        s.audioEnabled = audioEnabled;
+        s.masterVolume = std::clamp(masterVolume, 0.0f, 1.0f);
+        s.audioEventMuted = audioEventMuted;
+        s.audioCustomPaths = audioCustomPaths;
     }
 
     bool equals(const StudioSettings& other) const
@@ -115,7 +130,11 @@ struct StudioSettings
                solverIterations == other.solverIterations &&
                positionIterations == other.positionIterations &&
                vfxEnabled == other.vfxEnabled &&
-               motionTrailsEnabled == other.motionTrailsEnabled;
+               motionTrailsEnabled == other.motionTrailsEnabled &&
+               audioEnabled == other.audioEnabled &&
+               std::fabs(masterVolume - other.masterVolume) < 0.001f &&
+               audioEventMuted == other.audioEventMuted &&
+               audioCustomPaths == other.audioCustomPaths;
     }
 
     bool saveToFile(const std::string& path = "settings.json") const
@@ -148,8 +167,28 @@ struct StudioSettings
             << "  \"solverIterations\": " << std::clamp(solverIterations, 1, 60) << ",\n"
             << "  \"positionIterations\": " << std::clamp(positionIterations, 1, 30) << ",\n"
             << "  \"vfxEnabled\": " << b(vfxEnabled) << ",\n"
-            << "  \"motionTrailsEnabled\": " << b(motionTrailsEnabled) << "\n"
-            << "}\n";
+            << "  \"motionTrailsEnabled\": " << b(motionTrailsEnabled) << ",\n"
+            << "  \"audioEnabled\": " << b(audioEnabled) << ",\n"
+            << "  \"masterVolume\": " << std::clamp(masterVolume, 0.0f, 1.0f) << ",\n";
+        auto escapeStr = [](const std::string& raw)
+        {
+            std::string out;
+            out.reserve(raw.size());
+            for (char ch : raw)
+            {
+                if (ch == '\\') out += "\\\\";
+                else if (ch == '"') out += "\\\"";
+                else out.push_back(ch);
+            }
+            return out;
+        };
+        for (std::size_t i = 0; i < 8; ++i)
+        {
+            out << "  \"audioMuted_" << i << "\": " << b(audioEventMuted[i]) << ",\n";
+            out << "  \"audioPath_" << i << "\": \"" << escapeStr(audioCustomPaths[i]) << "\""
+                << (i + 1 < 8 ? ",\n" : "\n");
+        }
+        out << "}\n";
         return out.good();
     }
 
@@ -196,6 +235,35 @@ struct StudioSettings
                     return fallback;
                 }
             };
+            auto parseFloat = [&](float fallback, float lo, float hi) -> float
+            {
+                try
+                {
+                    return std::clamp(std::stof(val), lo, hi);
+                }
+                catch (...)
+                {
+                    return fallback;
+                }
+            };
+            auto unescapeStr = [](const std::string& raw)
+            {
+                std::string out;
+                out.reserve(raw.size());
+                for (std::size_t k = 0; k < raw.size(); ++k)
+                {
+                    if (raw[k] == '\\' && k + 1 < raw.size() && (raw[k + 1] == '\\' || raw[k + 1] == '"'))
+                    {
+                        out.push_back(raw[k + 1]);
+                        ++k;
+                    }
+                    else
+                    {
+                        out.push_back(raw[k]);
+                    }
+                }
+                return out;
+            };
 
             if (key == "lightMode") { lightMode = parseBool(); parsedAny = true; }
             else if (key == "accentColorIndex") { accentColorIndex = parseInt(accentColorIndex, 0, 4); parsedAny = true; }
@@ -219,6 +287,18 @@ struct StudioSettings
             else if (key == "positionIterations") { positionIterations = parseInt(positionIterations, 1, 30); parsedAny = true; }
             else if (key == "vfxEnabled") { vfxEnabled = parseBool(); parsedAny = true; }
             else if (key == "motionTrailsEnabled") { motionTrailsEnabled = parseBool(); parsedAny = true; }
+            else if (key == "audioEnabled") { audioEnabled = parseBool(); parsedAny = true; }
+            else if (key == "masterVolume") { masterVolume = parseFloat(masterVolume, 0.0f, 1.0f); parsedAny = true; }
+            else if (key.rfind("audioMuted_", 0) == 0 && key.size() == 12)
+            {
+                const int idx = key[11] - '0';
+                if (idx >= 0 && idx < 8) { audioEventMuted[static_cast<std::size_t>(idx)] = parseBool(); parsedAny = true; }
+            }
+            else if (key.rfind("audioPath_", 0) == 0 && key.size() == 11)
+            {
+                const int idx = key[10] - '0';
+                if (idx >= 0 && idx < 8) { audioCustomPaths[static_cast<std::size_t>(idx)] = unescapeStr(val); parsedAny = true; }
+            }
         }
         return parsedAny;
     }

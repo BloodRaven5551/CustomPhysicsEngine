@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -167,6 +168,11 @@ struct EditorViewState
     int accentColorIndex = 0; // 0=Blue, 1=Amber, 2=Teal, 3=Rose, 4=Violet
     int heatmapMode = 0;      // 0=Off, 1=Speed, 2=Temperature, 3=KE, 4=Sleep/Motion
     bool showPrefabShelf = false;
+    bool audioEnabled = true;
+    bool audioDeviceAvailable = true;
+    float masterVolume = 0.72f;
+    std::array<bool, 8> audioEventMuted{};
+    std::array<std::string, 8> audioCustomPaths{};
     std::vector<WorkspaceTabInfo> workspaceTabs;
     int activeWorkspaceTabIndex = 0;
     std::string currentScenePath;
@@ -357,6 +363,11 @@ struct EditorActions
     bool exitReplay = false;
     bool captureScreenshot = false;
     bool exportReplayStrip = false;
+    bool audioSettingsChanged = false;
+    int previewSoundEvent = -1;
+    int importSoundEvent = -1;
+    int resetSoundEvent = -1;
+    int toggleMuteSoundEvent = -1;
 
     int requestedSelectedShape = -1;
     bool selectedMassChanged = false;

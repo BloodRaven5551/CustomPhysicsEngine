@@ -101,4 +101,35 @@ namespace FileDialog
         return "";
 #endif
     }
+
+    std::string openAudioFile(SDL_Window* ownerWindow)
+    {
+#ifdef _WIN32
+        char fileBuffer[1024] = {};
+
+        OPENFILENAMEA ofn{};
+        ofn.lStructSize = sizeof(OPENFILENAMEA);
+        ofn.hwndOwner = getWin32WindowHandle(ownerWindow);
+        ofn.lpstrFilter =
+            "Audio Files (*.wav;*.mp3;*.flac;*.ogg)\0*.wav;*.mp3;*.flac;*.ogg\0"
+            "WAV Audio (*.wav)\0*.wav\0"
+            "MP3 Audio (*.mp3)\0*.mp3\0"
+            "FLAC Audio (*.flac)\0*.flac\0"
+            "OGG Vorbis (*.ogg)\0*.ogg\0"
+            "All Files (*.*)\0*.*\0";
+        ofn.lpstrFile = fileBuffer;
+        ofn.nMaxFile = static_cast<DWORD>(sizeof(fileBuffer));
+        ofn.lpstrTitle = "Import Custom Sound Effect";
+        ofn.Flags = OFN_PATHMUSTEXIST | OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR | OFN_EXPLORER;
+
+        if (GetOpenFileNameA(&ofn) == TRUE)
+        {
+            return std::string(fileBuffer);
+        }
+        return "";
+#else
+        (void)ownerWindow;
+        return "";
+#endif
+    }
 }
