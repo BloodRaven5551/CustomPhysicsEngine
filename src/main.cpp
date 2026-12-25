@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -3097,6 +3098,8 @@ int main()
         Uint64 previousTime = SDL_GetPerformanceCounter();
         float smoothedFps = 60.0f;
         bool running = true;
+        bool pendingScreenshotCapture = false;
+        int captureCounter = 1;
         SDL_Event event;
 
         while (running)
@@ -3217,6 +3220,9 @@ int main()
                         break;
                     case SDLK_F11:
                         renderer.setFullscreen(!renderer.isFullscreen());
+                        break;
+                    case SDLK_F12:
+                        pendingScreenshotCapture = true;
                         break;
                     case SDLK_TAB:
                     {
@@ -7442,6 +7448,80 @@ int main()
                 setToast("Exited Replay Mode");
             }
 
+            if (actions.captureScreenshot)
+            {
+                pendingScreenshotCapture = true;
+            }
+            if (actions.exportReplayStrip && recorder.hasReplay() && recorder.getFrameCount() >= 2)
+            {
+                std::error_code ec;
+                std::filesystem::create_directories("captures", ec);
+                std::ostringstream pathOss;
+                pathOss << "captures/replay_strip_" << std::setw(3) << std::setfill('0') << captureCounter++ << ".bmp";
+                const std::string stripPath = pathOss.str();
+
+                const std::size_t savedCursor = viewState.replayCursor;
+                const bool savedReplaying = viewState.isReplaying;
+                const bool savedPlaying = viewState.replayPlaying;
+                const std::size_t totalFrames = recorder.getFrameCount();
+                constexpr int kCols = 3;
+                constexpr int kRows = 2;
+                constexpr int kTileW = 400;
+                constexpr int kTileH = 225;
+                SDL_Surface* sheet = SDL_CreateRGBSurfaceWithFormat(0, kCols * kTileW, kRows * kTileH, 32, SDL_PIXELFORMAT_ARGB8888);
+                if (sheet != nullptr)
+                {
+                    SDL_FillRect(sheet, nullptr, SDL_MapRGBA(sheet->format, 18, 22, 28, 255));
+                    SDL_Renderer* sdlR = renderer.getSDLRenderer();
+                    const SDL_Rect srcRect = canvasRect;
+                    SDL_Surface* frameSurf = SDL_CreateRGBSurfaceWithFormat(0, srcRect.w, srcRect.h, 32, SDL_PIXELFORMAT_ARGB8888);
+                    if (frameSurf != nullptr)
+                    {
+                        for (int fi = 0; fi < kCols * kRows; ++fi)
+                        {
+                            const std::size_t idx = (totalFrames <= 1) ? 0 : (static_cast<std::size_t>(fi) * (totalFrames - 1)) / static_cast<std::size_t>(kCols * kRows - 1);
+                            recorder.applyFrameToWorld(idx, world);
+                            if (viewState.lightMode) renderer.beginFrame(236, 241, 247);
+                            else renderer.beginFrame(17, 20, 26);
+                            SDL_RenderSetClipRect(sdlR, &srcRect);
+                            if (viewState.showGrid) renderer.drawWorldGrid(srcRect, 0.5f, 2.0f, viewState.lightMode);
+                            for (const RigidBody& rb : bodies)
+                            {
+                                if (!removedBodies.contains(&rb)) renderer.drawBody(rb);
+                            }
+                            for (const SoftBody& sb : softBodies)
+                            {
+                                if (!removedSoftBodies.contains(&sb)) renderer.drawSoftBody(sb);
+                            }
+                            for (const DistanceJoint* dj : world.getDistanceJoints()) renderer.drawDistanceJoint(*dj);
+                            for (const RevoluteJoint* rj : world.getRevoluteJoints()) renderer.drawRevoluteJoint(*rj);
+                            for (const WeldJoint* wj : world.getWeldJoints()) renderer.drawWeldJoint(*wj);
+                            SDL_RenderSetClipRect(sdlR, nullptr);
+                            SDL_RenderReadPixels(sdlR, &srcRect, SDL_PIXELFORMAT_ARGB8888, frameSurf->pixels, frameSurf->pitch);
+                            SDL_Rect dst{ (fi % kCols) * kTileW + 2, (fi / kCols) * kTileH + 2, kTileW - 4, kTileH - 4 };
+                            SDL_BlitScaled(frameSurf, nullptr, sheet, &dst);
+                        }
+                        SDL_FreeSurface(frameSurf);
+                    }
+                    if (SDL_SaveBMP(sheet, stripPath.c_str()) == 0)
+                    {
+                        setToast("Saved " + stripPath);
+                    }
+                    else
+                    {
+                        setToast("Failed to save replay strip");
+                    }
+                    SDL_FreeSurface(sheet);
+                }
+                viewState.replayCursor = savedCursor;
+                viewState.isReplaying = savedReplaying;
+                viewState.replayPlaying = savedPlaying;
+                if (savedReplaying)
+                {
+                    recorder.applyFrameToWorld(savedCursor, world);
+                }
+            }
+
             {
                 StudioSettings currentSettings;
                 currentSettings.captureFrom(viewState);
@@ -7453,6 +7533,31 @@ int main()
             }
 
             editorUI.endFrame();
+            if (pendingScreenshotCapture)
+            {
+                pendingScreenshotCapture = false;
+                std::error_code ec;
+                std::filesystem::create_directories("captures", ec);
+                std::ostringstream pathOss;
+                pathOss << "captures/capture_" << std::setw(3) << std::setfill('0') << captureCounter++ << ".bmp";
+                const std::string shotPath = pathOss.str();
+                const int w = renderer.getWindowWidth();
+                const int h = renderer.getWindowHeight();
+                SDL_Surface* shot = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
+                if (shot != nullptr)
+                {
+                    if (SDL_RenderReadPixels(renderer.getSDLRenderer(), nullptr, SDL_PIXELFORMAT_ARGB8888, shot->pixels, shot->pitch) == 0 &&
+                        SDL_SaveBMP(shot, shotPath.c_str()) == 0)
+                    {
+                        setToast("Saved " + shotPath);
+                    }
+                    else
+                    {
+                        setToast("Screenshot capture failed");
+                    }
+                    SDL_FreeSurface(shot);
+                }
+            }
             renderer.endFrame();
             SDL_Delay(1);
         }

@@ -2112,6 +2112,79 @@ int EditorUI::renderInspectTab(
             }
             sy += 25;
 
+            // Live Property Sparklines (Speed / Temp / Altitude)
+            const std::uintptr_t curKey = reinterpret_cast<std::uintptr_t>(selectedBody);
+            if (curKey != sparkBodyKey)
+            {
+                sparkBodyKey = curKey;
+                sparkSpeed.clear();
+                sparkTemp.clear();
+                sparkAlt.clear();
+            }
+            const float curSpeed = vel.magnitude();
+            const float curTemp = selectedBody->getTemperature();
+            const float curAlt = std::max(0.0f, 12.0f - selectedBody->getPosition().y);
+            if (!state.paused || sparkSpeed.empty())
+            {
+                constexpr std::size_t kMaxSpark = 96;
+                sparkSpeed.push_back(curSpeed);
+                sparkTemp.push_back(curTemp);
+                sparkAlt.push_back(curAlt);
+                if (sparkSpeed.size() > kMaxSpark) sparkSpeed.erase(sparkSpeed.begin());
+                if (sparkTemp.size() > kMaxSpark) sparkTemp.erase(sparkTemp.begin());
+                if (sparkAlt.size() > kMaxSpark) sparkAlt.erase(sparkAlt.begin());
+            }
+            auto drawSpark = [&](int x, int y, int w, int h, const char* title, const std::string& valStr, const std::vector<float>& data, float minFloor, float minRange, SDL_Color traceCol)
+            {
+                const SDL_Rect card{ x, y, w, h };
+                if (lightTheme) SDL_SetRenderDrawColor(sdl, 236, 241, 248, 255);
+                else SDL_SetRenderDrawColor(sdl, 22, 24, 29, 255);
+                SDL_RenderFillRect(sdl, &card);
+                if (lightTheme) SDL_SetRenderDrawColor(sdl, 188, 198, 214, 255);
+                else SDL_SetRenderDrawColor(sdl, 52, 56, 66, 255);
+                SDL_RenderDrawRect(sdl, &card);
+                if (lightTheme) SDL_SetRenderDrawColor(sdl, 210, 218, 230, 255);
+                else SDL_SetRenderDrawColor(sdl, 38, 42, 50, 255);
+                SDL_RenderDrawLine(sdl, x + 2, y + h / 2 + 4, x + w - 2, y + h / 2 + 4);
+
+                textRenderer.drawText(x + 4, y + 2, title, lightTheme ? SDL_Color{ 64, 78, 98, 255 } : SDL_Color{ 148, 158, 174, 255 }, TextStyle::Small);
+                const int vw = textRenderer.measureWidth(valStr, TextStyle::Small);
+                textRenderer.drawText(x + w - vw - 4, y + 2, valStr, traceCol, TextStyle::Small);
+
+                if (data.size() >= 2)
+                {
+                    float dMin = data[0];
+                    float dMax = data[0];
+                    for (float v : data) { dMin = std::min(dMin, v); dMax = std::max(dMax, v); }
+                    dMin = std::min(dMin, minFloor);
+                    const float span = std::max(minRange, dMax - dMin);
+                    const int plotX0 = x + 3;
+                    const int plotY0 = y + 16;
+                    const int plotW = w - 6;
+                    const int plotH = h - 19;
+                    SDL_SetRenderDrawColor(sdl, traceCol.r, traceCol.g, traceCol.b, 245);
+                    for (std::size_t i = 1; i < data.size(); ++i)
+                    {
+                        const float tx0 = static_cast<float>(i - 1) / static_cast<float>(data.size() - 1);
+                        const float tx1 = static_cast<float>(i) / static_cast<float>(data.size() - 1);
+                        const float ty0 = std::clamp((data[i - 1] - dMin) / span, 0.0f, 1.0f);
+                        const float ty1 = std::clamp((data[i] - dMin) / span, 0.0f, 1.0f);
+                        SDL_RenderDrawLine(
+                            sdl,
+                            plotX0 + static_cast<int>(tx0 * static_cast<float>(plotW)),
+                            plotY0 + plotH - static_cast<int>(ty0 * static_cast<float>(plotH)),
+                            plotX0 + static_cast<int>(tx1 * static_cast<float>(plotW)),
+                            plotY0 + plotH - static_cast<int>(ty1 * static_cast<float>(plotH))
+                        );
+                    }
+                }
+            };
+            const int spW = (sw - 8) / 3;
+            drawSpark(sx, sy, spW, 38, "Spd", fmtFloat(curSpeed, 1), sparkSpeed, 0.0f, 6.0f, SDL_Color{ 42, 198, 232, 255 });
+            drawSpark(sx + spW + 4, sy, spW, 38, "Tmp", fmtFloat(curTemp, 0) + "C", sparkTemp, 20.0f, 120.0f, SDL_Color{ 246, 134, 48, 255 });
+            drawSpark(sx + (spW + 4) * 2, sy, spW, 38, "Alt", fmtFloat(curAlt, 1), sparkAlt, 0.0f, 4.0f, SDL_Color{ 52, 208, 138, 255 });
+            sy += 44;
+
             // Post-spawn Shape Converter & Geometry Controls
             const ColliderType ctype = selectedBody->getColliderType();
             if (ctype != ColliderType::Compound && ctype != ColliderType::Chain)
@@ -3684,6 +3757,9 @@ void EditorUI::renderActiveMenuDropdown(
             { false, "Save Scene",       "Ctrl+S",       false, false, true, 103 },
             { false, "Save Scene As...", "Ctrl+Shift+S", false, false, true, 104 },
             { true },
+            { false, "Save Screenshot",  "F12",          false, false, true, 110 },
+            { false, "Export Frame Strip","",            false, false, state.replayFrameCount > 1, 111 },
+            { true },
             { false, "Capture Snapshot", "F9",           false, false, true, 105 },
             { false, "Rewind Snapshot",  "F10",          false, false, state.hasSnapshot, 106 },
             { false, "Reset Preset",     "Shift+R",      false, false, true, 107 },
@@ -3881,6 +3957,8 @@ void EditorUI::renderActiveMenuDropdown(
             case 107: actions.resetScene = true; break;
             case 108: actions.clearScene = true; break;
             case 109: actions.quitApplication = true; break;
+            case 110: actions.captureScreenshot = true; break;
+            case 111: actions.exportReplayStrip = true; break;
             case 201: actions.undo = true; break;
             case 202: actions.redo = true; break;
             case 203: actions.copySelected = true; break;
@@ -4251,6 +4329,8 @@ void EditorUI::renderCommandPaletteModal(
     addCmd("File", "Rewind Snapshot", "F10", "restore checkpoint", state.hasSnapshot, [&]() { actions.restoreSnapshot = true; });
     addCmd("File", "Toggle Replay Recording", "F8", "record scrub video timeline", true, [&]() { actions.toggleRecord = true; });
     addCmd("File", "Export Telemetry CSV", "", "data log spreadsheet orbit speed", true, [&]() { actions.exportCSV = true; });
+    addCmd("File", "Save Viewport Screenshot (.bmp)", "F12", "capture image photo png bmp export", true, [&]() { actions.captureScreenshot = true; });
+    addCmd("File", "Export Replay Frame Strip (.bmp)", "", "contact sheet gif video frames strip export", state.replayFrameCount > 1, [&]() { actions.exportReplayStrip = true; });
     addCmd("File", "Reset Current Preset", "Shift+R", "reload restart", true, [&]() { actions.resetScene = true; });
     addCmd("File", "Clear Arena", "", "empty wipe remove all", true, [&]() { actions.clearScene = true; });
     addCmd("File", "Quit Studio", "Alt+F4", "exit close app", true, [&]() { actions.quitApplication = true; });
@@ -7117,8 +7197,9 @@ EditorActions EditorUI::render(
                 fmtFloat(state.replayCurrentTime, 2) + "s)";
             const int tagW = textRenderer.measureWidth(timeTag, TextStyle::Mono);
             const int exitW = 46;
+            const int stripW = 48;
             const int trackX = rx + 4;
-            const int trackW = std::max(60, (barX + barW - exitW - tagW - 22) - trackX);
+            const int trackW = std::max(60, (barX + barW - exitW - stripW - tagW - 28) - trackX);
             const SDL_Rect trackRect{ trackX, barY + 14, trackW, 6 };
             const SDL_Rect scrubHit{ trackX - 4, barY + 4, trackW + 8, 26 };
 
@@ -7157,6 +7238,10 @@ EditorActions EditorUI::render(
             const int tagX = trackX + trackW + 10;
             textRenderer.drawText(tagX, barY + 10, timeTag, lightTheme ? SDL_Color{ 44, 56, 72, 255 } : SDL_Color{ 195, 200, 208, 255 }, TextStyle::Mono);
 
+            if (drawPillButton(sdl, SDL_Rect{ barX + barW - exitW - stripW - 14, ry, stripW, 24 }, "Strip", false, blue, true))
+            {
+                actions.exportReplayStrip = true;
+            }
             if (drawPillButton(sdl, SDL_Rect{ barX + barW - exitW - 8, ry, exitW, 24 }, "Exit", false, crimson, true))
             {
                 actions.exitReplay = true;

@@ -1,9 +1,9 @@
 {
   "lightMode": false,
   "accentColorIndex": 1,
-  "heatmapMode": 4,
+  "heatmapMode": 0,
   "showGrid": true,
-  "snapToGrid": false,
+  "snapToGrid": true,
   "drawContacts": true,
   "drawBroadPhaseAABBs": false,
   "drawVelocityVectors": false,

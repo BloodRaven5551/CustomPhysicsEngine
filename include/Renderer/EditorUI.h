@@ -355,6 +355,8 @@ struct EditorActions
     bool scrubReplay = false;
     bool toggleReplayPlay = false;
     bool exitReplay = false;
+    bool captureScreenshot = false;
+    bool exportReplayStrip = false;
 
     int requestedSelectedShape = -1;
     bool selectedMassChanged = false;
@@ -473,6 +475,10 @@ private:
     int shelfContentHeight = 0;
     SDL_Rect prefabShelfRect{ 0, 0, 0, 0 };
     SDL_Rect prefabShelfContentRect{ 0, 0, 0, 0 };
+    std::uintptr_t sparkBodyKey = 0;
+    std::vector<float> sparkSpeed;
+    std::vector<float> sparkTemp;
+    std::vector<float> sparkAlt;
     mutable bool lightTheme = false;
     mutable int accentIndex = 0;
 
