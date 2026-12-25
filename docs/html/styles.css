@@ -441,3 +441,55 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+
+/* Light reading mode + subtle theme toggle matching Physics Studio */
+html[data-theme="light"] {
+  --bg: #f4f7fb;
+  --surface: #ffffff;
+  --surface-alt: #edf2f8;
+  --border: #d5dfec;
+  --border-strong: #b6c6dc;
+  --text: #182233;
+  --text-muted: #4b5d76;
+  --text-dim: #6f829c;
+  --accent: #2f68c4;
+  --accent-muted: rgba(47, 104, 196, 0.10);
+  --teal: #178a70;
+  --teal-muted: rgba(23, 138, 112, 0.10);
+  --amber: #b47412;
+  --amber-muted: rgba(180, 116, 18, 0.10);
+  --code-bg: #eef3f9;
+}
+
+html[data-theme="light"] code {
+  color: #1f3352;
+}
+
+html[data-theme="light"] pre {
+  color: #1e2d44;
+}
+
+html[data-theme="light"] .eq-block {
+  color: #1d3a68;
+}
+
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  margin-top: 0.75rem;
+  padding: 0.42rem 0.65rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface-alt);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.theme-btn:hover {
+  border-color: var(--accent);
+}

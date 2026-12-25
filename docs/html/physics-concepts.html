@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Physics &amp; Mathematical Concepts — CustomPhysicsEngine</title>
+  <title>CustomPhysicsEngine — Physics &amp; Math</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,6 +12,7 @@
       <div class="brand">
         <p class="brand-title">CustomPhysicsEngine</p>
         <p class="brand-sub">C++20 2D Physics &amp; Studio</p>
+        <button class="theme-btn" id="themeToggle" type="button">Switch to Light Mode</button>
       </div>
       <div class="nav-section">
         <p class="nav-label">Documentation</p>
@@ -25,128 +26,67 @@
       <div class="nav-section">
         <p class="nav-label">On This Page</p>
         <ul class="nav-list">
-          <li><a href="#math">1. Coordinate Basis &amp; Vector2</a></li>
-          <li><a href="#dynamics">2. Rigid Dynamics &amp; Euler</a></li>
-          <li><a href="#inertia">3. Moments of Inertia</a></li>
-          <li><a href="#bvh">4. Dynamic AABB Tree BVH</a></li>
-          <li><a href="#narrow">5. SAT, Capsules &amp; Chains</a></li>
-          <li><a href="#solver">6. 2×2 Block LCP Solver</a></li>
-          <li><a href="#ccd">7. Conservative Advancement</a></li>
-          <li><a href="#joints">8. Joint Links &amp; Snap Recoil</a></li>
-          <li><a href="#soft-fluid">9. Soft Bodies &amp; Fluids</a></li>
-          <li><a href="#phase16">10. 3D Expansion Horizon</a></li>
+          <li><a href="#rigid">Rigid Dynamics &amp; LCP</a></li>
+          <li><a href="#fracture">Joints, Fracture &amp; Adhesion</a></li>
+          <li><a href="#sph">SPH Fluids &amp; Chemistry</a></li>
+          <li><a href="#em">Electromagnetism</a></li>
+          <li><a href="#thermo">Thermodynamics &amp; Blasts</a></li>
+          <li><a href="#orbits">Portals, Orbits &amp; 2-Bone IK</a></li>
         </ul>
       </div>
     </aside>
 
     <main class="main">
       <header class="page-header">
-        <span class="eyebrow">Mathematical Foundations</span>
+        <span class="eyebrow">Mathematical Reference</span>
         <h1>Physics &amp; Mathematical Concepts</h1>
         <p class="lead">
-          Formulations implemented across the solver pipeline — from symplectic Euler integration and 2×2 Delassus LCP blocks to two-sided chain smoothing, collidable joint links, and Archimedes hydrostatics.
+          Core equations and solver derivations implemented across the engine — from symplectic integration and 2×2 block LCP contacts to SPH chemistry, Lorentz deflection, thermodynamics, Kepler orbits, and analytical 2-bone IK.
         </p>
       </header>
 
-      <h2 id="math">1. Coordinate Convention &amp; Vector2</h2>
-      <p>
-        In the 2D screen-space basis, <code>+x</code> points right and <code>+y</code> points downward (<code>gravity = (0, 9.8) m/s²</code>), so positive angular velocity <code>ω &gt; 0</code> rotates clockwise.
-      </p>
-      <table>
-        <thead>
-          <tr><th width="24%">Operation</th><th width="36%">Formula</th><th>Hot-Loop Role</th></tr>
-        </thead>
-        <tbody>
-          <tr><td>Magnitude</td><td><code>|v| = sqrt(x² + y²)</code></td><td>Length queries; <code>squaredMagnitude()</code> skips <code>sqrt</code> during proximity pruning.</td></tr>
-          <tr><td>2D Scalar Cross</td><td><code>a × b = a.x * b.y - a.y * b.x</code></td><td>Torque <code>τ = r × F</code>, angular surface velocity <code>(-ω·r.y, ω·r.x)</code>, Shoelace areas.</td></tr>
-          <tr><td>Dot Product</td><td><code>a · b = a.x * b.x + a.y * b.y</code></td><td>SAT axis projection, half-space separation, normal velocity terms.</td></tr>
-        </tbody>
-      </table>
+      <h2 id="rigid">1. Rigid Dynamics, BVH &amp; 2×2 Block LCP Solver</h2>
+      <p>Coordinate convention: <code>+X</code> right, <code>+Y</code> down, gravity <code>g = (0, +9.8) m/s²</code>. Bodies integrate via semi-implicit Euler scaled by any overlapping localized <code>TimeZone</code> multiplier <code>s_z ∈ [0.05, 4.0]</code>:</p>
+      <div class="eq-block">v_{t+Δt} = v_t + (g + m⁻¹ F_net) (s_z Δt)   |   x_{t+Δt} = x_t + v_{t+Δt} (s_z Δt)</div>
+      <p>Contacts are resolved using projected Gauss-Seidel sequential impulses with an active-set 2×2 Delassus block solver (<code>ContactSolver::solveNormalImpulsePair</code>) for jitter-free stacking, geometric <code>featureId</code> warm starting, and Conservative-Advancement TOI CCD for fast/bullet bodies:</p>
+      <div class="eq-block">j = −(1 + e) (v_rel · n) / (m_A⁻¹ + m_B⁻¹ + I_A⁻¹ (r_A × n)² + I_B⁻¹ (r_B × n)²)</div>
 
-      <h2 id="dynamics">2. Rigid-Body Dynamics &amp; Symplectic Integration</h2>
-      <p>
-        <code>BodyType::Static</code> and <code>BodyType::Kinematic</code> assign <code>m⁻¹ = 0</code> and <code>I⁻¹ = 0</code> inside constraint solvers while preserving <code>dynamicMass</code> across runtime mode switches; kinematic bodies integrate positions via <code>integratePositions(dt)</code>.
-      </p>
-      <div class="eq-block">
-v(n+1) = v(n) + (F_net · m⁻¹) · Δt       x(n+1) = x(n) + v(n+1) · Δt
-ω(n+1) = ω(n) + (τ_net · I⁻¹) · Δt       θ(n+1) = θ(n) + ω(n+1) · Δt
-v_damped = v · exp(-c_lin · Δt)           ω_damped = ω · exp(-c_ang · Δt)
-      </div>
-
-      <h2 id="inertia">3. Analytical &amp; Composite Moments of Inertia</h2>
-      <table>
-        <thead>
-          <tr><th width="22%">Collider</th><th width="42%">Unit Inertia (I / m)</th><th>Physical Basis</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><strong>Circle</strong></td><td><code>0.5 · r²</code></td><td>Solid uniform disk</td></tr>
-          <tr><td><strong>AABB</strong></td><td><code>0 (I⁻¹ = 0)</code></td><td>Non-rotating axis-aligned box</td></tr>
-          <tr><td><strong>OBB</strong></td><td><code>(h_x² + h_y²) / 3</code></td><td>Rectangle formula <code>(w² + h²) / 12</code></td></tr>
-          <tr><td><strong>Convex Polygon</strong></td><td><code>Σ|a_i × b_i|(a_i² + a_i·b_i + b_i²) / (6 Σ|a_i × b_i|)</code></td><td>Fan triangulation about centroid <code>C</code></td></tr>
-          <tr><td><strong>Capsule</strong></td><td>Parallel-axis center box + two endcaps (<code>d_cm = 4r / 3π</code>)</td><td>Exact stadium area weighting</td></tr>
-          <tr><td><strong>Compound</strong></td><td><code>Σ A_k ρ_k (I_k,unit + |d_k|²) / Σ A_k ρ_k</code></td><td>Composite parallel-axis shift to overall CoM</td></tr>
-        </tbody>
-      </table>
-
-      <h2 id="bvh">4. Dynamic AABB Tree BVH</h2>
+      <h2 id="fracture">2. Bilateral Joints, Voronoi Fracture &amp; Sticky Welds</h2>
       <ul>
-        <li><strong>Fat AABBs &amp; Velocity Lead:</strong> Leaf nodes pad bounds by <code>kFatMargin = 0.1 m</code> plus <code>4.0 × displacement</code>, preventing tree churn during micro-motion.</li>
-        <li><strong>SAH Insertion &amp; AVL Rotations:</strong> Picks sibling branches minimizing 2D bounding perimeter <code>2(w + h)</code> and rotates nodes to hold height balance <code>|Δh| ≤ 1</code>.</li>
-        <li><strong>Fraction-Clipped Slab Raycasts:</strong> Tightens <code>[t_min, t_max]</code> immediately upon closer hits to prune distant subtrees.</li>
+        <li><strong>Physical Joint Links:</strong> Active spans of Distance, Weld, Revolute, Prismatic, Wheel, and Pulley joints act as collidable capsules distributing impulses by <code>(1 − t, t)</code>, producing bowstring inward tug and axial snap recoil on breakage.</li>
+        <li><strong>Voronoi Shattering &amp; Slicing:</strong> Sutherland–Hodgman convex clipping splits shapes into area-weighted shards conserving mass, electric charge, and linear + angular momentum (<code>v_i = v_p + ω_p × r_i</code>). Slicing cuts convex hulls, tearable cloth/ropes, and joints (leaving persistent spring/rod/unwrapping pulley remnants).</li>
+        <li><strong>Sticky Contact Welds:</strong> Impacts past <code>stickyThreshold</code> absorb normal rebound inelastically and latch via breakable <code>WeldJoint</code>s onto bodies or static planes with a <code>0.45 s</code> post-break cooldown.</li>
       </ul>
 
-      <h2 id="narrow">5. SAT Manifolds, Capsules &amp; Chain Terrain Smoothing</h2>
-      <ul>
-        <li><strong>SAT &amp; Sutherland–Hodgman Clipping:</strong> Projects convex polygons/boxes along candidate normals (<code>0.999</code> face-stability bias) and clips incident edges against reference side planes to emit 1–2 point tangent-ordered manifolds with geometric <code>featureId</code>s.</li>
-        <li><strong>Two-Sided &amp; One-Sided <code>ChainCollider</code>:</strong>
-          <code>detectChainSegVsSphere</code> enforces radial segment bounds (<code>distSq ≤ (shapeRadius + edgeRadius)²</code>) before normal clamping. One-sided chains reject back-side contacts prior to vertex clamping so bodies behind joints cannot be pulled forward, while two-sided chains (<code>TerrainBowl</code>) use <code>clampChainVertexNormal</code> to clamp back-side joints smoothly onto <code>[-n_prev, -n_edge]</code>.
-        </li>
-      </ul>
-
-      <h2 id="solver">6. Sequential Impulse &amp; 2×2 Active-Set Block LCP Solver</h2>
-      <div class="eq-block">
-K_u = m_A⁻¹ + m_B⁻¹ + (r_A × u)² · I_A⁻¹ + (r_B × u)² · I_B⁻¹
-
-[ k00  k01 ] [ x0 ]   [ b0 ]   [ w0 ]
-[ k01  k11 ] [ x1 ] + [ b1 ] = [ w1 ],    x_i ≥ 0, w_i ≥ 0, x_i · w_i = 0
-      </div>
-      <p>
-        Resolving dual-point same-pair contacts via the exact 2×2 Delassus LCP solver (<code>ContactSolver::solveNormalImpulsePair</code>) eliminates artificial rocking torque in heavy stacks. Warm starting re-applies cached <code>(J_n, J_t)</code> impulses scaled by <code>Δt / Δt_prev</code>, while <code>PreSolveCallback</code> overrides friction, restitution, one-way pass-through, and conveyor <code>tangentSpeed</code>.
-      </p>
-
-      <h2 id="ccd">7. Conservative Advancement CCD</h2>
-      <p>
-        For <code>bullet</code> and fast bodies exceeding half their minimum collider extent per step, Conservative Advancement marches along <code>[0, 1]</code> using exact distance queries (<code>computeDistance</code>, <code>computePlaneDistance</code>) divided by upper-bound closing speeds, integrating colliding bodies to earliest Time-of-Impact across bodies, planes, and active joint links.
-      </p>
-
-      <h2 id="joints">8. Interactable Joint Links, Breakage &amp; Snap Recoil</h2>
+      <h2 id="sph">3. 2D SPH Fluids &amp; Phase-Change Chemistry</h2>
+      <p>An <code>O(N)</code> spatial hash (<code>kHashTableSize = 4096</code>, 2 internal substeps) evaluates 2D Poly6, Spiky, and Viscosity kernels over smoothing radius <code>h</code>:</p>
+      <div class="eq-block">W_poly6(r,h) = (4 / πh⁸)(h²−r²)³   |   ∇W_spiky(r,h) = −(30 / πh⁵)(h−r)² r̂   |   ∇²W_visc(r,h) = (40 / πh⁵)(h−r)</div>
       <div class="grid-2">
         <div class="card">
-          <h3 class="card-title">Collidable Capsule Links &amp; CCD</h3>
-          <p>
-            Active collidable links across <code>Distance</code>, <code>Weld</code>, <code>Revolute</code>, <code>Prismatic</code>, <code>Wheel</code>, and <code>Pulley</code> joints participate in narrow-phase and CCD sweeps. At span fraction <code>t ∈ [0, 1]</code>, weights <code>w_A = 1 - t</code> and <code>w_B = t</code> split effective mass and impulses cleanly onto dynamic endpoints:
-          </p>
-          <div class="eq-block">K_link = K_C + (1 - t)² · K_A + t² · K_B</div>
+          <h3 class="card-title">Material Stratification</h3>
+          <p>Continuous pale-aqua <strong>Water</strong>, hydrophobic golden <strong>Oil</strong> (buoyant lift &amp; immiscible repulsion over Water), dense viscous glowing <strong>Lava</strong>, and fine granular <strong>Sand</strong> — two-way coupled with all rigid/chain shapes.</p>
         </div>
         <div class="card">
-          <h3 class="card-title">Breakage, Bowstring Tug &amp; Strain Recoil</h3>
-          <p>
-            Impact loads exceeding <code>maxForce × Δt</code> cap the link impulse so projectiles break through cleanly and trigger <code>applyJointBreakSnapImpulse</code>—imparting an impact yield kick plus an inward bowstring pull along <code>segB - segA</code>. Stretched or compressed elastic springs (<code>frequencyHz &gt; 0</code>) also release proportional axial snap recoil on fracture.
-          </p>
+          <h3 class="card-title">Real-Life Phase Reactions</h3>
+          <p><strong>Water + Lava</strong> boils into steam plumes; <strong>Oil + Lava</strong> ignites oil into flames; pouring <strong>Water</strong> onto burning bodies boils small splashes away and extinguishes fire once sufficient volume contacts it.</p>
         </div>
       </div>
 
-      <h2 id="soft-fluid">9. Soft Bodies, Hydrostatics &amp; Propulsion</h2>
-      <ul>
-        <li><strong>Verlet / PBD Soft Bodies:</strong> Continuous edge-capsule collision for ropes and cloth prevents pass-through under heavy loads; closed rings preserve signed area via radial PBD pressure gradients, eject trapped interior bodies smoothly without sawtooth jitter, couple two-way against other soft bodies, and damp pinched nodes in dense rigid piles.</li>
-        <li><strong>Archimedes Buoyancy &amp; Drag:</strong> Evaluates exact circular-segment or Sutherland–Hodgman clipped polygon submerged area <code>A_sub</code> and centroid <code>c_sub</code>, applying <code>F_b = -ρ_fluid · A_sub · g</code> at <code>c_sub</code> for natural righting torque alongside stability-clamped relative fluid/wind drag.</li>
-      </ul>
+      <h2 id="em">4. Electromagnetism (Coulomb &amp; Lorentz Forces)</h2>
+      <p>Each body holds conserved charge <code>q ∈ [−50, +50] C</code>. Softened inverse-square Coulomb forces (<code>ε = 0.35 m</code>) prevent close-range singularities, while uniform out-of-plane magnetic fields deflect moving charges perpendicular to velocity without changing kinetic energy:</p>
+      <div class="eq-block">F_Coulomb = k_e (q_A q_B) / (r² + ε²) r̂   |   F_Lorentz = q (v × B_z ẑ) = q B_z (v_y, −v_x)</div>
 
-      <h2 id="phase16">10. Phase 16 (3D Expansion Horizon)</h2>
-      <div class="callout">
-        <div class="callout-title">Planned 3D Generalization</div>
-        Extends the same architecture to <code>Vector3</code>, <code>Matrix3x3</code>, unit Quaternions (<code>q_dot = 0.5 · ω · q</code>), world inertia tensors <code>I_world⁻¹ = R · I_local⁻¹ · Rᵀ</code>, 3D BVHs, and GJK/EPA + 3D face clipping manifolds.
-      </div>
+      <h2 id="thermo">5. Thermodynamics, Ignition &amp; Chain-Reaction Explosives</h2>
+      <div class="eq-block">dT/dt = −k_cool (T − T_amb) + q̇_contact + q̇_aero + q̇_rad − q̇_water</div>
+      <p>Bodies cool toward ambient temperature and heat up from high-energy impacts, fast sliding friction, aerodynamic/re-entry drag, thruster plumes, Lava, and nearby blasts. Crossing <code>ignitionTemp</code> initiates burning; explosive barrels count down <code>explosiveFuse</code> before unleashing radial <code>(1 − d/R)</code> shockwaves, Voronoi shatters, and cascading <code>ThermalBlastEvent</code> heating.</p>
+
+      <h2 id="orbits">6. Portals, Kepler Orbits &amp; Analytical 2-Bone IK</h2>
+      <ul>
+        <li><strong>Portals (<code>PortalPair</code>):</strong> Mirror entry offset across exit frames, rotate velocity and body orientation by the gate angle delta, apply <code>exitSpeedBoost</code>, and enforce a <code>0.22 s</code> cooldown.</li>
+        <li><strong>Planetary Gravity &amp; Kepler Conics:</strong> Radial wells apply <code>F = −GMm r̂ / r²</code>. Specific orbital energy <code>ε = v²/2 − μ/r</code> and angular momentum <code>h = r × v</code> plot live analytical ellipses/hyperbolas with Periapsis/Apoapsis markers.</li>
+        <li><strong>2-Bone Inverse Kinematics (<code>solveTwoBoneIK</code>):</strong> Analytical law-of-cosines elbow and shoulder angles drive proportional revolute motors to follow cursor or target coordinates physically.</li>
+      </ul>
+      <div class="eq-block">cos α = (L₁² + d² − L₂²) / (2 L₁ d)   |   cos β = (L₁² + L₂² − d²) / (2 L₁ L₂)</div>
 
       <footer class="footer">
         <span><a href="architecture.html">&larr; System Architecture</a></span>
@@ -154,5 +94,24 @@ K_u = m_A⁻¹ + m_B⁻¹ + (r_A × u)² · I_A⁻¹ + (r_B × u)² · I_B⁻¹
       </footer>
     </main>
   </div>
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      var saved = localStorage.getItem('doc-theme');
+      if (saved === 'light') { document.documentElement.setAttribute('data-theme', 'light'); btn.textContent = 'Switch to Dark Mode'; }
+      btn.addEventListener('click', function () {
+        var light = document.documentElement.getAttribute('data-theme') === 'light';
+        if (light) {
+          document.documentElement.removeAttribute('data-theme');
+          localStorage.setItem('doc-theme', 'dark');
+          btn.textContent = 'Switch to Light Mode';
+        } else {
+          document.documentElement.setAttribute('data-theme', 'light');
+          localStorage.setItem('doc-theme', 'light');
+          btn.textContent = 'Switch to Dark Mode';
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Development Roadmap — CustomPhysicsEngine</title>
+  <title>CustomPhysicsEngine — Development Roadmap</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -12,6 +12,7 @@
       <div class="brand">
         <p class="brand-title">CustomPhysicsEngine</p>
         <p class="brand-sub">C++20 2D Physics &amp; Studio</p>
+        <button class="theme-btn" id="themeToggle" type="button">Switch to Light Mode</button>
       </div>
       <div class="nav-section">
         <p class="nav-label">Documentation</p>
@@ -26,9 +27,9 @@
         <p class="nav-label">On This Page</p>
         <ul class="nav-list">
           <li><a href="#summary">Progress Summary</a></li>
-          <li><a href="#phases">Core Engine (Phases 1–15)</a></li>
-          <li><a href="#stages">Production Stages (0–7)</a></li>
-          <li><a href="#next">Next Horizon (Phase 16)</a></li>
+          <li><a href="#tiers">Tiers 1–4 (13 / 13)</a></li>
+          <li><a href="#stage8">Stage 8 Studio UI</a></li>
+          <li><a href="#phase16">Phase 16 (3D Horizon)</a></li>
         </ul>
       </div>
     </aside>
@@ -38,93 +39,86 @@
         <span class="eyebrow">Milestones</span>
         <h1>Development Roadmap</h1>
         <p class="lead">
-          Full engineering progression of CustomPhysicsEngine and Physics Studio from initial vector math through production stabilization and upcoming 3D expansion.
+          Complete milestone record across core 2D phases (1–15), stabilization stages (0–8), all 13/13 advanced physics items (Tiers 1–4), and the upcoming 3D expansion (Phase 16).
         </p>
       </header>
 
-      <h2 id="summary">Progress Overview</h2>
+      <h2 id="summary">Progress Summary</h2>
       <table>
         <thead>
-          <tr><th width="18%">Track</th><th>Scope</th><th width="16%">Status</th></tr>
+          <tr><th width="22%">Track</th><th>Scope</th><th width="20%">Status</th></tr>
         </thead>
         <tbody>
-          <tr><td><strong>Phases 1–15</strong></td><td>C++20 math, 8 colliders, BVH, 2×2 LCP solver, CCD, 7 joints, spatial queries, soft bodies</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><strong>Stages 0–5</strong></td><td>Standalone packaging, body types, events, Chain/BVH/PreSolve, fluids/rockets, JSON &amp; replay</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><strong>Stage 6</strong></td><td>4-Zone Dark Studio UI (menus, tabs, gizmos, Scene Outliner, Undo/Redo, snap, manual)</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><strong>Stage 7</strong></td><td>Soft-body edge-capsule &amp; ring stability, two-sided bowls, collidable joint links &amp; snap recoil</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><strong>Phase 16</strong></td><td>3D math, Quaternions, 3D inertia tensors, GJK/EPA, and 3D hardware viewport</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
+          <tr><td><strong>Phases 1–15</strong></td><td>C++20 2D math, 8 colliders, BVH, 2×2 LCP solver, CCD, 7 joints, queries, soft bodies</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Stages 0–7</strong></td><td>Packaging, body types, events, chains, fluids/rockets, JSON/replay, 4-zone workbench, link recoil</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Tiers 1–4 (1–13)</strong></td><td>Kinematics, orbits, fracture, slicing, adhesion, SPH, EM, portals, heat, triggers, IK, VFX</td><td><span class="status-pill status-done">13 / 13 DONE</span></td></tr>
+          <tr><td><strong>Stage 8 (UI Suite)</strong></td><td>Showcase labs, Light/Dark + Accent themes, <code>settings.json</code>, Command Palette, Node Graph, Pie, Shelf, Heatmaps, Sparklines &amp; BMP Exports</td><td><span class="status-pill status-done">7 / 7 DONE</span></td></tr>
+          <tr><td><strong>Phase 16</strong></td><td>3D Math (<code>Vector3</code>, Quaternions), 3D Inertia, GJK/EPA &amp; 3D Viewport</td><td><span class="status-pill status-plan">PLANNED</span></td></tr>
         </tbody>
       </table>
 
-      <h2 id="phases">Core 2D Engine (Phases 1–15)</h2>
-      <table>
-        <thead>
-          <tr><th width="16%">Phase</th><th>Deliverables Completed</th></tr>
-        </thead>
-        <tbody>
-          <tr><td><strong>Phases 1–4</strong></td><td>CMake + Ninja C++20 setup, SDL2, <code>Vector2</code>, <code>RigidBody</code> semi-implicit Euler, <code>PhysicsWorld</code> fixed timestep.</td></tr>
-          <tr><td><strong>Phases 5–11</strong></td><td><code>Circle</code> &amp; <code>Plane</code> collisions, restitution, <code>Material</code> Coulomb friction, angular dynamics, exponential damping, rolling resistance.</td></tr>
-          <tr><td><strong>Phase 12</strong></td><td>Sequential Impulse solver, <code>contactCache</code> warm starting, 2-point clipped manifolds, 1D Sweep-and-Prune, Conservative Advancement CCD.</td></tr>
-          <tr><td><strong>Phase 13 / 13B</strong></td><td><code>AABB</code>, <code>OBB</code>, <code>Polygon</code>, <code>Capsule</code>, <code>Compound</code> colliders; <code>PhysicsDiagnostics</code>, <code>StepStats</code>, and Union-Find island sleeping.</td></tr>
-          <tr><td><strong>Phase 14</strong></td><td>Decoupled RAII SDL2 <code>Renderer</code>, debug overlays (BVH, velocities, CoM, contacts, sleeping), drag tether, presets.</td></tr>
-          <tr><td><strong>Phase 15</strong></td><td>All 7 bilateral joints, BVH raycast/overlap queries, <code>CollisionFilter</code>, <code>setSensor</code> triggers, Verlet/PBD <code>SoftBody</code>.</td></tr>
-        </tbody>
-      </table>
-
-      <h2 id="stages">Production Evolution (Stages 0–7)</h2>
+      <h2 id="tiers">Advanced 2D Capabilities (Tiers 1–4 · 13 / 13 Complete)</h2>
       <div class="grid-2">
         <div class="card">
-          <h3 class="card-title">Stages 0–3: Core Engine Extensions</h3>
+          <h3 class="card-title">Tier 1 — Foundation Upgrades</h3>
           <ul>
-            <li><strong>Stage 0:</strong> GUI Release packager (<code>scripts/package_release.ps1</code>) producing standalone <code>CustomPhysicsStudio.exe</code>.</li>
-            <li><strong>Stage 1:</strong> <code>Static</code> / <code>Kinematic</code> / <code>Dynamic</code> switching, <code>Begin/Stay/End</code> events, joint threshold breakage.</li>
-            <li><strong>Stage 2A/2B:</strong> Voronoi-smoothed <code>ChainCollider</code>, 2×2 Delassus LCP block solver, SAH AVL <code>DynamicAABBTree</code>, <code>PreSolve</code> hooks.</li>
-            <li><strong>Stage 3:</strong> <code>FluidVolume</code> Archimedes buoyancy &amp; drag, gimbaled <code>BodyThruster</code>s, BVH explosions, cursor zoom/pan.</li>
+            <li><strong>1. Kinematics &amp; Keyframe Drivers:</strong> Path/orbit/pendulum motion, dwell timers, gizmos, JSON.</li>
+            <li><strong>2. Multi-Stage Rockets &amp; Orbits:</strong> Planetary wells, decouplers, aero/Magnus, Kepler conics, <code>F7</code> lab.</li>
+            <li><strong>3. Interactive Fluids &amp; Sketching:</strong> Resizable tanks, terrain sketch (<kbd>P</kbd>), collision filter matrix.</li>
           </ul>
         </div>
         <div class="card">
-          <h3 class="card-title">Stages 4–7: Studio UI &amp; Physics Polish</h3>
+          <h3 class="card-title">Tier 2 — Destruction &amp; Soft Materials</h3>
           <ul>
-            <li><strong>Stage 4 &amp; 5:</strong> Dependency-free JSON <code>SceneSerializer</code>, Snapshot/Rewind, 180-sample KE oscilloscope, 600-frame Replay Bar.</li>
-            <li><strong>Stage 6:</strong> 4-zone Studio UI, 7-menu bar, multi-scene tabs, 12 vector tools, gizmos, Scene Outliner, 50-step Undo/Redo, clipboard, native dialogs, snap-to-grid, Manual modal.</li>
-            <li><strong>Stage 7:</strong> Soft-body edge capsules, two-way soft collisions, closed-ring stabilization, two-sided Terrain Bowls, collidable joint links with CCD, full link rendering, and snap recoil.</li>
+            <li><strong>4. Real-Time Voronoi Fracture:</strong> Area/mass/charge-conserving convex shards &amp; Shatter Now.</li>
+            <li><strong>5. Slicer Blade &amp; Tearable Soft Bodies:</strong> Cut ropes, cloth, joints &amp; polygons (<kbd>/</kbd>) with remnants.</li>
+            <li><strong>6. Sticky / Adhesive Welds:</strong> Inelastic splat-latching, breakable welds, cooldown, strain tinting.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Tier 3 — Fields, Liquids &amp; Heat</h3>
+          <ul>
+            <li><strong>7. 2D SPH Fluid &amp; Chemistry:</strong> Water, buoyant Oil, glowing Lava, Sand, steam, ignition &amp; dousing.</li>
+            <li><strong>8. Electromagnetism:</strong> Softened Coulomb + Lorentz <code>MagneticField</code> deflection.</li>
+            <li><strong>9. Portals &amp; Time Zones:</strong> Bidirectional teleport gates &amp; <code>0.05×–4.0×</code> local time dilation.</li>
+            <li><strong>10. Thermodynamics &amp; Explosives:</strong> Cooling, heating, ignition, cascading barrel blasts.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <h3 class="card-title">Tier 4 — Game Logic, Robotics &amp; VFX</h3>
+          <ul>
+            <li><strong>11. Trigger Wiring &amp; Play Mode:</strong> Sensors, impacts, timers &amp; <code>WASD/Space</code> actuators.</li>
+            <li><strong>12. Ragdoll, Rover, Rocket &amp; IK:</strong> 1-click <code>PhysicsAssembler</code> + analytical 2-bone IK arm.</li>
+            <li><strong>13. VFX, Orbit Trails &amp; Lock-On:</strong> Plumes, shock diamonds, steam, trails, camera lock &amp; CSV export.</li>
           </ul>
         </div>
       </div>
 
-      <h2 id="tiers">Advanced 2D Capabilities Roadmap (Tiers 1–4 · Items 1–13)</h2>
+      <h2 id="stage8">Stage 8 — Studio Power-User &amp; Visual Polish Suite</h2>
       <table>
         <thead>
-          <tr><th width="14%">Tier &amp; ID</th><th width="28%">Capability</th><th>Scope</th><th width="14%">Status</th></tr>
+          <tr><th width="28%">Feature</th><th>Highlights</th><th width="14%">Status</th></tr>
         </thead>
         <tbody>
-          <tr><td><code>Tier 1 · #1</code></td><td><strong>Advanced Kinematics &amp; Animator</strong></td><td>Velocity-coupled <code>KinematicDriver</code>s (<code>PingPongPath</code>, <code>LoopPath</code>, <code>CircularOrbit</code>, <code>SwingPendulum</code>) with <code>EaseInOut</code>, dwell waits, path/handle viewport dragging, and JSON persistence.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 1 · #2</code></td><td><strong>Multi-Stage Rockets &amp; Orbits</strong></td><td>Radial <code>GravityWell</code> planets + atmospheres, multi-stage &amp; RCS thrusters, <code>StageDecoupler</code>s, aero lift/Magnus, Keplerian conic orbit predictor, and <code>F7 Orbit</code> lab.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 1 · #3</code></td><td><strong>Interactive Fluids, Terrain &amp; Layers</strong></td><td>Selectable/resizable <code>FluidVolume</code>s with corner handles, freehand/polyline <code>ChainCollider</code> draw tool (<code>P</code>), and <code>CollisionFilter</code> layer matrix UI.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 2 · #4</code></td><td><strong>Real-Time Voronoi Fracture</strong></td><td>Impact &amp; blast Voronoi half-plane shattering conserving area/mass and $\boldsymbol{\omega}\times\mathbf{r}$ velocities, with multi-generation depth and UI controls.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 2 · #5</code></td><td><strong>Slicer Tool &amp; Tearable Cloth</strong></td><td>Stretch/force tearing on <code>SoftBody</code> ropes, cloth &amp; deflating rings plus interactive <code>WorkbenchTool::Slice</code> (<code>/</code>) cutting soft bodies, joints, and convex polygons.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 2 · #6</code></td><td><strong>Sticky / Adhesive Surfaces</strong></td><td>Toggleable contact adhesion (<code>stickyThreshold</code>, break force/torque) with inelastic latching via breakable <code>WeldJoint</code>s onto bodies and planes, break cooldowns, strain-tinted glue rendering, JSON persistence, and studio UI controls.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 3 · #7</code></td><td><strong>2D SPH Liquid &amp; Granular Solver</strong></td><td>$O(N)$ spatial-hash SPH solver (<code>Water</code>, <code>Oil</code>, <code>Lava</code>, granular <code>Sand</code>) with density stratification, two-way rigid/<code>ChainCollider</code> coupling, layered rendering, <code>Pour (U)</code> tool, and JSON persistence.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 3 · #8</code></td><td><strong>Electromagnetism</strong></td><td>Per-body electric charge (<code>q</code>), softened <code>1/r²</code> Coulomb attraction/repulsion, out-of-plane <code>MagneticField</code> Lorentz zones (<code>q v × B</code>), fracture charge conservation, field/badge rendering, JSON persistence, and studio controls.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 3 · #9</code></td><td><strong>Portals &amp; Time-Dilation Zones</strong></td><td>Linked <code>PortalPair</code> gates transforming position, momentum, and orientation across exit frames plus localized <code>TimeZone</code> slow-mo/fast-forward regions, animated rendering, JSON persistence, and studio controls.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 3 · #10</code></td><td><strong>Thermodynamics &amp; Explosives</strong></td><td>Frictional, impact, aero/re-entry, exhaust, blast, and SPH <code>Lava</code> heating, flammable ignition &amp; radiative fire spread, cascading explosive barrel detonations, flame/heat/hazard rendering, JSON persistence, and studio controls.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 4 · #11</code></td><td><strong>Trigger Wiring &amp; Game Mode</strong></td><td>No-code <code>TriggerRule</code> links from <code>SensorEnter</code>, <code>ImpactThreshold</code>, <code>TimerInterval</code>, and Play-Mode keys (<code>WASD</code>/Arrows/<code>Space</code>/<code>E</code>) to thrusters, decouplers, motors, portals, impulses, and blasts, with animated wires and JSON persistence.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 4 · #12</code></td><td><strong>Ragdoll, Robotics &amp; IK Builder</strong></td><td><code>PhysicsAssembler</code> templates for 1-click Ragdolls, Suspension Rovers, 2-Stage Rockets, and motorized 2-bone IK Robotic Arms with live cursor tracking.</td><td><span class="status-pill status-done">DONE</span></td></tr>
-          <tr><td><code>Tier 4 · #13</code></td><td><strong>VFX Particles, Trails &amp; Lock-On</strong></td><td><code>VFXSystem</code> exhaust plumes, Mach shock diamonds, smoke, sparks, dust &amp; splashes, speed-tinted orbit/motion ribbon trails, smooth Camera Lock-On (<code>Track Selected</code>), and CSV telemetry export.</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Showcase Labs</strong></td><td><code>Ctrl+8</code> Chem, <code>Ctrl+9</code> EM+Portals, <code>Ctrl+0</code> Robotics &amp; Ragdoll Arena</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>3-Tab Manual &amp; Audit</strong></td><td>Controls, All Features &amp; Physics Guide; all 70+ menu actions verified wired</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Command Palette</strong></td><td>Fuzzy search 100+ commands (<kbd>Ctrl+K</kbd>) with full keyboard nav &amp; input gating</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Trigger Node Graph</strong></td><td>Dot-grid Event → Action modal, animated Bézier pulses, drag-to-rewire pins</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Cursor Radial Pie</strong></td><td>Smooth <code>SDL_RenderGeometry</code> 8-slice wheel (<kbd>Z</kbd>) + quick-spawn strip</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Prefab Shelf</strong></td><td>Closed by default, <kbd>Ctrl+P</kbd> toggle, movable, resizable, scrollable, drag-and-drop</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Themes &amp; <code>settings.json</code></strong></td><td>Light/Dark mode, 5 accent swatches, auto-persisted studio preferences</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Heatmaps &amp; Legend</strong></td><td>Live <code>Speed</code>, <code>Temperature</code>, <code>KE</code>, and <code>Sleep/Motion</code> ramps + legend bar</td><td><span class="status-pill status-done">DONE</span></td></tr>
+          <tr><td><strong>Sparklines &amp; Exports</strong></td><td>Rolling <code>Spd/Tmp/Alt</code> plots, <kbd>F12</kbd> BMP screenshots &amp; <code>3×2</code> replay contact strips</td><td><span class="status-pill status-done">DONE</span></td></tr>
         </tbody>
       </table>
 
-      <h2 id="next">Next Horizon: Phase 16 (3D Engine Expansion)</h2>
+      <h2 id="phase16">Next Up — Future 3D Expansion (Phase 16)</h2>
       <ul>
-        <li>Refresh standalone Release packaging via <code>scripts/package_release.ps1 -ToDesktop</code>.</li>
-        <li>Implement 3D math (<code>Vector3</code>, <code>Matrix3x3</code>, unit Quaternions) and world-space 3D inertia tensors.</li>
-        <li>Build 3D <code>DynamicAABBTree</code> broad phase, GJK/EPA + 3D Sutherland–Hodgman manifolds, and decoupled 3D viewport.</li>
+        <li><strong>Release Package Refresh:</strong> Re-run <code>scripts/package_release.ps1 -ToDesktop</code> for updated Stage 8 standalone binaries.</li>
+        <li><strong>Phase 16A — 3D Math &amp; Kinematics:</strong> <code>Vector3</code>, <code>Matrix3x3</code>, unit Quaternions, world inertia tensors.</li>
+        <li><strong>Phase 16B — 3D Broad &amp; Narrow Phase:</strong> 3D <code>DynamicAABBTree</code>, GJK/EPA, 3D face clipping.</li>
+        <li><strong>Phase 16C — 3D Viewport:</strong> Hardware-accelerated 3D renderer cleanly decoupled from the core.</li>
       </ul>
-
-      <div class="callout teal">
-        <div class="callout-title">Verification Status</div>
-        All <strong>9 / 9 CTest suites</strong> pass cleanly with zero failures (<code>Vector2Tests</code>, <code>MaterialTests</code>, <code>RigidBodyTests</code>, <code>RotationalPhysicsTests</code>, <code>CollisionTests</code>, <code>ContactSolverTests</code>, <code>JointTests</code>, <code>PhysicsDiagnosticsTests</code>, <code>PhysicsWorldTests</code>).
-      </div>
 
       <footer class="footer">
         <span><a href="physics-concepts.html">&larr; Physics &amp; Math</a></span>
@@ -132,5 +126,24 @@
       </footer>
     </main>
   </div>
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      var saved = localStorage.getItem('doc-theme');
+      if (saved === 'light') { document.documentElement.setAttribute('data-theme', 'light'); btn.textContent = 'Switch to Dark Mode'; }
+      btn.addEventListener('click', function () {
+        var light = document.documentElement.getAttribute('data-theme') === 'light';
+        if (light) {
+          document.documentElement.removeAttribute('data-theme');
+          localStorage.setItem('doc-theme', 'dark');
+          btn.textContent = 'Switch to Light Mode';
+        } else {
+          document.documentElement.setAttribute('data-theme', 'light');
+          localStorage.setItem('doc-theme', 'light');
+          btn.textContent = 'Switch to Dark Mode';
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

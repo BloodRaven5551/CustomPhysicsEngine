@@ -12,6 +12,7 @@
       <div class="brand">
         <p class="brand-title">CustomPhysicsEngine</p>
         <p class="brand-sub">C++20 2D Physics &amp; Studio</p>
+        <button class="theme-btn" id="themeToggle" type="button">Switch to Light Mode</button>
       </div>
       <div class="nav-section">
         <p class="nav-label">Documentation</p>
@@ -26,7 +27,8 @@
         <p class="nav-label">On This Page</p>
         <ul class="nav-list">
           <li><a href="#capabilities">Capabilities</a></li>
-          <li><a href="#studio">Physics Studio UI</a></li>
+          <li><a href="#studio">Studio Tools</a></li>
+          <li><a href="#labs">Showcase Labs</a></li>
           <li><a href="#build">Build &amp; Packaging</a></li>
           <li><a href="#shortcuts">Shortcuts</a></li>
           <li><a href="#tests">Test Suites</a></li>
@@ -39,20 +41,21 @@
         <span class="eyebrow">Engineering Reference</span>
         <h1>CustomPhysicsEngine &amp; Physics Studio</h1>
         <p class="lead">
-          A modular 2D rigid-body, soft-body, fluid, and constraint physics engine written from scratch in C++20, paired with a decoupled SDL2 workbench for real-time simulation, experimentation, and frame-by-frame replay inspection.
+          A production-style 2D physics engine written from scratch in C++20 — rigid bodies, soft bodies, SPH fluids &amp; chemistry, electromagnetism, portals, thermodynamics, multi-stage rockets, and robotics inside an interactive SDL2 studio.
         </p>
         <div class="badge-row">
           <span class="badge info">C++20</span>
           <span class="badge">CMake + Ninja</span>
           <span class="badge">SDL2</span>
           <span class="badge ok">9 / 9 CTest Passing</span>
+          <span class="badge info">13 / 13 Tiers Done</span>
           <span class="badge">Zero 3rd-Party Physics Deps</span>
         </div>
       </header>
 
       <div class="callout">
         <div class="callout-title">First-Principles Implementation</div>
-        Vector math, Dynamic AABB Tree BVHs, SAT/Voronoi/Ghost-Vertex narrow-phase collision detection, the 2×2 active-set block LCP solver, Conservative-Advancement CCD, Archimedes hydrostatics, Verlet soft bodies, JSON serialization, and the immediate-mode Studio UI are all built natively without external physics, GUI, or JSON libraries.
+        Vector math, Dynamic AABB Tree BVHs, SAT/Voronoi/Ghost-Vertex collision detection, the 2×2 active-set block LCP solver, Conservative-Advancement CCD, Voronoi fracture, SPH fluids, electromagnetism, thermodynamics, analytical 2-bone IK, JSON serialization, VFX particles, and the Studio UI are all built natively without external physics, GUI, or JSON libraries.
       </div>
 
       <h2 id="capabilities">Core Engine Capabilities</h2>
@@ -60,44 +63,57 @@
         <div class="card">
           <h3 class="card-title">Rigid Dynamics, Colliders &amp; Solver</h3>
           <ul>
-            <li><strong>Body Types:</strong> <code>Static</code>, <code>Kinematic</code>, and <code>Dynamic</code> with semi-implicit Euler, exponential damping, local/world point forces, and Union-Find sleeping islands.</li>
-            <li><strong>8 Collider Shapes:</strong> Circle, AABB, OBB, Convex Polygon (<code>N-Gon</code>), Capsule, Compound, Plane, and two-sided / one-sided <code>ChainCollider</code> terrain.</li>
-            <li><strong>Broad Phase &amp; CCD:</strong> SAH-balanced AVL <code>DynamicAABBTree</code> BVH + Sweep-and-Prune; Conservative Advancement TOI sweeps with <code>Bullet</code> flag.</li>
-            <li><strong>2×2 Block LCP &amp; Hooks:</strong> <code>solveNormalImpulsePair</code> Delassus solver, geometric <code>featureId</code> warm starting, <code>PreSolve</code> contact modifiers, and <code>Begin/Stay/End</code> events.</li>
+            <li><strong>Body Types &amp; 8 Colliders:</strong> <code>Static</code>, <code>Kinematic</code> (path/orbit/pendulum drivers), and <code>Dynamic</code> across Circle, AABB, OBB, N-Gon Polygon, Capsule, Compound, Plane, and freehand/two-sided <code>ChainCollider</code> terrain.</li>
+            <li><strong>BVH, Block LCP &amp; CCD:</strong> SAH-balanced AVL <code>DynamicAABBTree</code>, active-set 2×2 Delassus solver, <code>featureId</code> warm starting, <code>PreSolve</code> modifiers, and Conservative-Advancement TOI CCD.</li>
+            <li><strong>7 Joints &amp; Destruction:</strong> Distance, Revolute, Weld, Prismatic, Pulley, Gear, and Wheel constraints with collidable links &amp; breakage recoil; real-time Voronoi fracture, Slicer Blade (<kbd>/</kbd>), and sticky breakable contact welds.</li>
           </ul>
         </div>
         <div class="card">
-          <h3 class="card-title">Joints, Soft Bodies, Fluids &amp; Rockets</h3>
+          <h3 class="card-title">Fluids, Fields, Heat, Rockets &amp; Robotics</h3>
           <ul>
-            <li><strong>7 Bilateral Joints:</strong> Distance (spring/rod), Revolute (hinge + motor + limits), Weld, Prismatic (slider + motor + limits), Pulley, Gear, and Wheel suspension.</li>
-            <li><strong>Interactable Joint Links:</strong> Physical capsule collisions, CCD TOI sweeps, and threshold breakage (<code>maxForce</code>/<code>maxTorque</code>) with bowstring inward tug and elastic snap recoil.</li>
-            <li><strong>Soft Bodies:</strong> Verlet/PBD <code>Rope</code>, <code>ClothSheet</code> (continuous edge-capsule support), and area-preserving <code>SoftRing</code> with two-way rigid/soft coupling.</li>
-            <li><strong>Fluids &amp; Propulsion:</strong> Analytical/clipped <code>FluidVolume</code> Archimedes buoyancy &amp; wind drag, local gimbaled <code>BodyThruster</code>s, and BVH shockwaves.</li>
+            <li><strong>SPH Fluids &amp; Phase Chemistry:</strong> Spatial-hash <code>Water</code>, buoyant golden <code>Oil</code>, viscous glowing <code>Lava</code>, and granular <code>Sand</code> — steam boiling, oil ignition, and quantity-based fire extinguishing.</li>
+            <li><strong>EM, Portals &amp; Thermodynamics:</strong> Pairwise Coulomb &amp; Lorentz <code>MagneticField</code> forces, frame-transformed <code>PortalPair</code> gates, localized <code>TimeZone</code> dilation (<code>0.05×–4.0×</code>), and cascading explosive fuel barrels.</li>
+            <li><strong>Rockets, Play Mode &amp; IK:</strong> Planetary <code>GravityWell</code>s, staging decouplers, Kepler orbit conics, no-code <code>TriggerRule</code>s (<code>WASD</code>/<code>Space</code>), 1-click Ragdoll/Rover/Rocket/2-bone IK Arm builders, and pooled VFX trails.</li>
           </ul>
         </div>
       </div>
 
-      <h2 id="studio">Interactive Physics Studio</h2>
+      <h2 id="studio">Interactive Physics Studio UI (Stage 8)</h2>
       <div class="grid-3">
         <div class="card">
-          <h3 class="card-title">4-Zone Dark Workbench</h3>
-          <p>Top 7-menu bar (<code>File</code> through <code>Help</code>), multi-scene workspace tabs with dirty indicators, left 12-tool vector dock, scrollable Scene Outliner, and 4-tab property inspector with inline <code>?</code> tooltips.</p>
+          <h3 class="card-title">Command Palette &amp; Radial Pie</h3>
+          <p>Press <kbd>Ctrl+K</kbd> to fuzzy-search 100+ commands, tools, labs, and settings. Hold or tap <kbd>Z</kbd> for a smooth 8-slice <code>SDL_RenderGeometry</code> tool wheel with a quick-spawn strip.</p>
         </div>
         <div class="card">
-          <h3 class="card-title">Transform Gizmos &amp; Snap</h3>
-          <p>Interactive viewport Move (<kbd>G</kbd> + X/Y axis lock), Rotate (<kbd>R</kbd>), and Scale (<kbd>S</kbd>) handles for rigid and soft bodies, <code>0.5 m</code> / <code>15°</code> grid snapping, and <kbd>Home</kbd> / <kbd>.</kbd> camera framing.</p>
+          <h3 class="card-title">Trigger Node Graph &amp; Shelf</h3>
+          <p>Wire Event → Action nodes visually with animated cubic-Bézier signal pulses and drag-to-rewire pins. Toggle the movable, resizable, scrollable 10-icon Prefab Shelf with <kbd>Ctrl+P</kbd>.</p>
         </div>
         <div class="card">
-          <h3 class="card-title">Undo, File I/O &amp; Replay</h3>
-          <p>Per-tab 50-step Undo/Redo, Copy/Paste/Duplicate, native Windows JSON Save/Open dialogs, live 180-sample KE/E oscilloscope, and a 600-frame timeline replay scrubber.</p>
+          <h3 class="card-title">Themes, Heatmaps &amp; Exports</h3>
+          <p>Dark/Light Mode + 5 accent themes auto-saved in <code>settings.json</code>, shape-exact <code>Speed/Temp/KE/Sleep</code> heatmaps, rolling <code>Spd/Tmp/Alt</code> sparklines, <kbd>F12</kbd> BMP screenshots, and <code>3×2</code> replay contact sheets.</p>
         </div>
       </div>
+
+      <h2 id="labs">Showcase Presets &amp; Interactive Labs</h2>
+      <table>
+        <thead>
+          <tr><th width="16%">Shortcut</th><th width="28%">Preset</th><th>Highlights</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><kbd>`</kbd> / <kbd>0</kbd></td><td><strong>Blank Sandbox</strong></td><td>Open arena ready for terrain sketching, prefab drag-and-drop, or fluid pouring</td></tr>
+          <tr><td><kbd>F1</kbd>–<kbd>F6</kbd></td><td><strong>Core Labs</strong></td><td>Mixed Sandbox, CCD Bullets, Pyramid Stack, Joints/Slicing, Soft Bodies, Buoyancy &amp; Rockets</td></tr>
+          <tr><td><kbd>F7</kbd></td><td><strong>Orbital Rocket Lab</strong></td><td>Planetary gravity wells, stage decouplers, aerodynamics, and Kepler orbit conics</td></tr>
+          <tr><td><kbd>Ctrl+8</kbd></td><td><strong>Fluid &amp; Chemistry Lab</strong></td><td>Buoyant Oil over Water, glowing Lava basin, flammable crate, fuel barrels &amp; Sand ramp</td></tr>
+          <tr><td><kbd>Ctrl+9</kbd></td><td><strong>Portals &amp; EM Lab</strong></td><td>Perpetual portal loop with <code>0.28×</code> slow-mo zone + curving Lorentz/Coulomb charges</td></tr>
+          <tr><td><kbd>Ctrl+0</kbd></td><td><strong>Robotics &amp; Ragdoll Arena</strong></td><td>Live 2-bone IK arm, sensor-triggered rover blast, 11-part ragdoll &amp; <kbd>Space</kbd> jump ball</td></tr>
+        </tbody>
+      </table>
 
       <h2 id="build">Build &amp; Release Packaging (Windows / MSYS2 UCRT64)</h2>
       <pre><code># Configure (first time)
 cmake -S . -B build -G Ninja
 
-# Build Studio and test targets
+# Build Studio and all test executables
 cmake --build build
 
 # Execute all 9 CTest suites
@@ -105,27 +121,27 @@ ctest --test-dir build --output-on-failure
 
 # Launch Physics Studio
 .\build\CustomPhysicsEngine.exe</code></pre>
-
-      <p>To produce a standalone single-file GUI executable (<code>dist\CustomPhysicsStudio.exe</code> and <code>dist\CustomPhysicsStudio-win64.zip</code>) with statically linked runtime and SDL2 libraries:</p>
+      <p>Package a standalone single-file GUI executable (<code>dist\CustomPhysicsStudio.exe</code> + ZIP) with statically linked runtime and SDL2 libraries:</p>
       <pre><code>powershell -ExecutionPolicy Bypass -File scripts\package_release.ps1 -ToDesktop</code></pre>
 
       <h2 id="shortcuts">Controls &amp; Keyboard Shortcuts</h2>
       <details>
-        <summary>Expand Studio Shortcut Reference</summary>
+        <summary>Expand Complete Shortcut Reference</summary>
         <table>
           <thead>
             <tr><th width="34%">Input / Key</th><th>Action</th></tr>
           </thead>
           <tbody>
-            <tr><td><strong>Mouse Wheel</strong> / <strong>Middle-Drag</strong> / <kbd>Alt</kbd>+Drag</td><td>Cursor-anchored zoom (0.25×–4.0×) and infinite world pan</td></tr>
-            <tr><td><kbd>Home</kbd> / <kbd>.</kbd></td><td>Reset camera view / Frame selected object</td></tr>
-            <tr><td><kbd>W</kbd> / <kbd>G</kbd> / <kbd>R</kbd> / <kbd>S</kbd></td><td>Drag / Move (X/Y axis lock) / Rotate / Scale active tool</td></tr>
-            <tr><td><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd></td><td>Per-tab Undo / Redo (50 snapshots)</td></tr>
-            <tr><td><kbd>Ctrl+C</kbd> / <kbd>Ctrl+V</kbd> / <kbd>Shift+D</kbd> / <kbd>Del</kbd></td><td>Copy, Paste, Duplicate, or Delete selection</td></tr>
-            <tr><td><kbd>Ctrl+N</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+S</kbd></td><td>New workspace tab / Open JSON scene / Save JSON scene</td></tr>
-            <tr><td><kbd>Space</kbd> / <kbd>N</kbd></td><td>Play / Pause simulation, or advance one 1/60 s frame while paused</td></tr>
-            <tr><td><kbd>F1</kbd>–<kbd>F6</kbd> / <kbd>Tab</kbd> / <kbd>`</kbd></td><td>Switch scenario presets or load Blank Arena</td></tr>
-            <tr><td><kbd>F8</kbd> / <kbd>F9</kbd> / <kbd>F10</kbd> / <kbd>F11</kbd></td><td>Record Replay / Snapshot / Rewind / Toggle Fullscreen</td></tr>
+            <tr><td><kbd>Ctrl+K</kbd> / <kbd>Z</kbd> / <kbd>Ctrl+P</kbd></td><td>Command Palette / Cursor Radial Pie Menu / Prefab Shelf</td></tr>
+            <tr><td><strong>Mouse Wheel</strong> / <strong>MMB Drag</strong> / <kbd>Alt</kbd>+Drag</td><td>Zoom at cursor (0.25×–4.0×) and infinite world pan</td></tr>
+            <tr><td><kbd>Home</kbd> / <kbd>.</kbd> / <kbd>Shift+Home</kbd></td><td>Frame all / Frame selected / Reset default camera</td></tr>
+            <tr><td><kbd>W</kbd> / <kbd>G</kbd> / <kbd>R</kbd> / <kbd>S</kbd></td><td>Drag / Move (X/Y lock) / Rotate / Scale tool</td></tr>
+            <tr><td><kbd>P</kbd> / <kbd>/</kbd> / <kbd>U</kbd></td><td>Sketch Terrain / Slicer Blade / Pour SPH Water, Oil, Lava, Sand</td></tr>
+            <tr><td><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Y</kbd> / <kbd>Shift+D</kbd> / <kbd>Del</kbd></td><td>Undo / Redo (50 steps/tab) / Duplicate / Delete</td></tr>
+            <tr><td><kbd>Ctrl+N</kbd> / <kbd>Ctrl+O</kbd> / <kbd>Ctrl+S</kbd></td><td>New workspace tab / Open JSON / Save JSON</td></tr>
+            <tr><td><kbd>Space</kbd> / <kbd>Right</kbd> / <kbd>WASD</kbd></td><td>Play-Pause (or Play-Mode Jump) / Step 1 frame / Trigger inputs</td></tr>
+            <tr><td><kbd>K</kbd> / <kbd>B</kbd> / <kbd>V</kbd> / <kbd>C</kbd> / <kbd>L</kbd> / <kbd>Alt+S</kbd></td><td>Contacts / BVH AABBs / Velocity / CoM / Raycast Laser / Sleep Tint</td></tr>
+            <tr><td><kbd>F8</kbd> / <kbd>F9</kbd> / <kbd>F10</kbd> / <kbd>F11</kbd> / <kbd>F12</kbd></td><td>Record Replay / Snapshot / Rewind / Fullscreen / Save BMP Screenshot</td></tr>
           </tbody>
         </table>
       </details>
@@ -139,12 +155,12 @@ ctest --test-dir build --output-on-failure
           <tr><td><code>Vector2Tests</code></td><td>Arithmetic, dot/cross products, normalization, Euclidean distances</td><td><span class="status-pill status-done">PASSED</span></td></tr>
           <tr><td><code>MaterialTests</code></td><td>Density, restitution bounds, static/dynamic friction invariants</td><td><span class="status-pill status-done">PASSED</span></td></tr>
           <tr><td><code>RigidBodyTests</code></td><td>Euler integration, point forces, body types, inertia tensors, sleep timers</td><td><span class="status-pill status-done">PASSED</span></td></tr>
-          <tr><td><code>RotationalPhysicsTests</code></td><td>Angular impulses, lever arms, rolling physics</td><td><span class="status-pill status-done">PASSED</span></td></tr>
-          <tr><td><code>CollisionTests</code></td><td>All 8 colliders, SAT manifolds, capsules, raycasts, two-sided &amp; one-sided chains, 500-node BVH</td><td><span class="status-pill status-done">PASSED</span></td></tr>
-          <tr><td><code>ContactSolverTests</code></td><td>Sequential impulses, 2×2 block LCP solver, overrides, conveyor speed, warm starting</td><td><span class="status-pill status-done">PASSED</span></td></tr>
-          <tr><td><code>JointTests</code></td><td>All 7 joints, motors/limits, link collisions, CCD snaps, bowstring &amp; stretch recoil</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>RotationalPhysicsTests</code></td><td>Angular impulses, lever arms, rolling resistance</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>CollisionTests</code></td><td>All 8 colliders, SAT manifolds, capsules, raycasts, chains, 500-node BVH</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>ContactSolverTests</code></td><td>Sequential impulses, 2×2 block LCP solver, overrides, conveyors, warm start</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>JointTests</code></td><td>All 7 joints, motors/limits, link collisions, CCD snaps, breakage recoil</td><td><span class="status-pill status-done">PASSED</span></td></tr>
           <tr><td><code>PhysicsDiagnosticsTests</code></td><td>Linear/rotational KE, gravitational PE, total energy, momentum tracking</td><td><span class="status-pill status-done">PASSED</span></td></tr>
-          <tr><td><code>PhysicsWorldTests</code></td><td>BVH broad-phase, CCD TOI, islands, <code>PreSolve</code>, fluids, thrusters, blasts, soft bodies, JSON &amp; replay</td><td><span class="status-pill status-done">PASSED</span></td></tr>
+          <tr><td><code>PhysicsWorldTests</code></td><td>CCD TOI, islands, fluids, rockets, fracture, slicing, sticky welds, SPH &amp; reactions, EM, portals, time zones, thermodynamics, triggers, IK, VFX</td><td><span class="status-pill status-done">PASSED</span></td></tr>
         </tbody>
       </table>
 
@@ -154,5 +170,24 @@ ctest --test-dir build --output-on-failure
       </footer>
     </main>
   </div>
+  <script>
+    (function () {
+      var btn = document.getElementById('themeToggle');
+      var saved = localStorage.getItem('doc-theme');
+      if (saved === 'light') { document.documentElement.setAttribute('data-theme', 'light'); btn.textContent = 'Switch to Dark Mode'; }
+      btn.addEventListener('click', function () {
+        var light = document.documentElement.getAttribute('data-theme') === 'light';
+        if (light) {
+          document.documentElement.removeAttribute('data-theme');
+          localStorage.setItem('doc-theme', 'dark');
+          btn.textContent = 'Switch to Light Mode';
+        } else {
+          document.documentElement.setAttribute('data-theme', 'light');
+          localStorage.setItem('doc-theme', 'light');
+          btn.textContent = 'Switch to Dark Mode';
+        }
+      });
+    })();
+  </script>
 </body>
 </html>

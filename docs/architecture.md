@@ -2,9 +2,9 @@
 
 # System Architecture
 
-**Module boundaries, dependency layering, file inventory, and the 10-stage fixed-timestep simulation pipeline.**
+**Layering, module layout, 10-stage simulation pipeline, and Studio Workbench design for `CustomPhysicsEngine` &amp; `Physics Studio`.**
 
-[Back to README](../README.md) · [Physics & Math](physics-concepts.md) · [Roadmap](roadmap.md) · [Styled HTML Docs](html/architecture.html)
+[Back to README](../README.md) · [Physics &amp; Math](physics-concepts.md) · [Roadmap](roadmap.md) · [Styled HTML Docs](html/architecture.html)
 
 </div>
 
@@ -12,21 +12,43 @@
 
 ## 1. Architectural Layering
 
-`CustomPhysicsEngine` separates pure simulation logic (`Math/`, `Collision/`, `Physics/`) from presentation and window management (`Renderer/`, `src/main.cpp`). All simulation subsystems operate in metric units ($\text{m}, \text{kg}, \text{s}, \text{rad}$) with zero dependency on SDL2.
+The repository strictly separates the **headless C++20 physics engine** (zero SDL dependencies, directly linked by all 9 CTest executables) from the **SDL2 Physics Studio frontend**.
 
 ```mermaid
-flowchart TD
-    UI["Studio Host & UI Layer<br/>main.cpp · EditorUI · Renderer · TextRenderer · FileDialog"] --> PW["Simulation World & Registry<br/>PhysicsWorld · SceneSerializer · SimulationRecorder · PhysicsDiagnostics"]
-    PW --> COL["Collision & Constraint Solvers<br/>DynamicAABBTree · BroadPhase · CollisionDetector · ContactSolver"]
-    PW --> ENT["Bodies, Joints & Media<br/>RigidBody · 7 Joints · SoftBody · Material"]
-    COL --> SHAPE["8 Collider Primitives<br/>Circle · AABB · OBB · Polygon · Capsule · Compound · Chain · Plane"]
-    COL --> MATH["Math Foundation<br/>Vector2"]
-    ENT --> MATH
-    SHAPE --> MATH
-```
+flowchart TB
+    subgraph Frontend["Physics Studio Frontend (SDL2)"]
+        MAIN["src/main.cpp (Loop, Presets, Hotkeys, Exports)"]
+        UI["EditorUI + StudioSettings (Chrome, Palette, Node Graph, Pie, Shelf)"]
+        REN["Renderer + VFXSystem (Shapes, Heatmaps, Particles, Trails)"]
+        IO["FileDialog + TextRenderer + BitmapFont"]
+    end
 
-> [!IMPORTANT]
-> **Ownership Model:** `PhysicsWorld` holds non-owning pointers (`RigidBody*`, `PlaneCollider*`, joint pointers, `SoftBody*`, `FluidVolume*`, `BodyThruster*`). When loading JSON scenes or restoring undo/replay snapshots, `SerializedSceneData` owns the materialized object containers cleanly.
+    subgraph Engine["Headless Physics Core (Zero SDL Deps)"]
+        WORLD["PhysicsWorld (Step Orchestrator, EM, Portals, Heat, Triggers)"]
+        ASM["PhysicsAssembler (Ragdoll, Rover, Rocket, 2-Bone IK)"]
+        SPH["SPHFluid (Spatial-Hash Water, Oil, Lava, Sand + Reactions)"]
+        SOLVE["ContactSolver + 7 Bilateral Joints + SoftBody"]
+        COLL["DynamicAABBTree + BroadPhase + CollisionDetector + 8 Colliders"]
+        DATA["RigidBody + Material + SceneSerializer + SimulationRecorder"]
+        MATH["Vector2"]
+    end
+
+    MAIN --> UI
+    MAIN --> REN
+    MAIN --> IO
+    MAIN --> WORLD
+    MAIN --> ASM
+    REN --> WORLD
+    REN --> SPH
+    WORLD --> SPH
+    WORLD --> SOLVE
+    WORLD --> COLL
+    WORLD --> DATA
+    ASM --> WORLD
+    SOLVE --> COLL
+    COLL --> MATH
+    DATA --> MATH
+```
 
 ---
 
@@ -39,9 +61,10 @@ flowchart TD
 CustomPhysicsEngine/
 ├── CMakeLists.txt
 ├── LICENSE
-├── README.md
+├── settings.json                  # Persisted UI theme, accent, heatmap &amp; solver prefs
 ├── scripts/
-│   └── package_release.ps1
+│   └── package_release.ps1        # Standalone Windows Release EXE &amp; ZIP packager
+├── captures/                      # Output folder for F12 BMP shots &amp; replay strips
 │
 ├── include/
 │   ├── Math/
@@ -52,22 +75,24 @@ CustomPhysicsEngine/
 │   │   ├── CollisionFilter.h      CollisionResolver.h   CompoundCollider.h
 │   │   ├── Contact.h              ContactSolver.h       DynamicAABBTree.h
 │   │   ├── OBBCollider.h          PlaneCollider.h       PolygonCollider.h
-│   └── Physics/
+│   ├── Physics/
 │   │   ├── DistanceJoint.h        GearJoint.h           Material.h
-│   │   ├── PhysicsDiagnostics.h   PhysicsWorld.h        PrismaticJoint.h
-│   │   ├── PulleyJoint.h          RevoluteJoint.h       RigidBody.h
-│   │   ├── SceneSerializer.h      SimulationRecorder.h  SoftBody.h
-│   │   └── WeldJoint.h            WheelJoint.h
+│   │   ├── PhysicsAssembler.h     PhysicsDiagnostics.h  PhysicsWorld.h
+│   │   ├── PrismaticJoint.h       PulleyJoint.h         RevoluteJoint.h
+│   │   ├── RigidBody.h            SceneSerializer.h     SimulationRecorder.h
+│   │   ├── SoftBody.h             SPHFluid.h            WeldJoint.h
+│   │   └── WheelJoint.h
 │   └── Renderer/
 │       ├── BitmapFont.h           EditorUI.h            FileDialog.h
-│       ├── Renderer.h             TextRenderer.h
+│       ├── Renderer.h             StudioSettings.h      TextRenderer.h
+│       └── VFXSystem.h
 │
 ├── src/
 │   ├── main.cpp
 │   ├── Math/          (Vector2.cpp)
 │   ├── Collision/     (10 implementation units matching Collision headers)
-│   ├── Physics/       (14 implementation units matching Physics headers)
-│   └── Renderer/      (EditorUI.cpp, FileDialog.cpp, Renderer.cpp, TextRenderer.cpp)
+│   ├── Physics/       (16 implementation units incl. SPHFluid &amp; PhysicsAssembler)
+│   └── Renderer/      (EditorUI, FileDialog, Renderer, TextRenderer, VFXSystem)
 │
 ├── tests/             (9 independent CTest executables)
 └── docs/              (architecture.md, physics-concepts.md, roadmap.md, html/)
@@ -83,55 +108,55 @@ CustomPhysicsEngine/
   <thead>
     <tr>
       <th width="22%">Module</th>
-      <th width="36%">Key Types</th>
-      <th width="42%">Responsibilities</th>
+      <th width="34%">Key Types</th>
+      <th width="44%">Responsibilities</th>
     </tr>
   </thead>
   <tbody>
     <tr>
       <td><strong>Math</strong></td>
       <td><code>Vector2</code></td>
-      <td>2D vector arithmetic, squared magnitude fast paths, zero-safe normalization, dot and 2D scalar cross products, Euclidean distance.</td>
+      <td>2D arithmetic, squared-length fast paths, safe normalization, dot and 2D scalar cross products, Euclidean distance.</td>
     </tr>
     <tr>
-      <td><strong>Colliders</strong></td>
-      <td><code>Circle</code>, <code>AABB</code>, <code>OBB</code>, <code>Polygon</code>, <code>Capsule</code>, <code>Compound</code>, <code>Chain</code>, <code>Plane</code></td>
-      <td>Exact local-space geometry, centroid recentering, analytical/composite moments of inertia, scaling, and two-sided or one-sided chain terrain segments.</td>
+      <td><strong>Colliders &amp; BVH</strong></td>
+      <td>8 Colliders, <code>DynamicAABBTree</code>, <code>BroadPhase</code></td>
+      <td>Exact local-space geometry, centroid recentering, composite parallel-axis inertia, two-sided/one-sided chains, fat-AABB SAH/AVL BVH, and slab-pruned raycasts.</td>
     </tr>
     <tr>
-      <td><strong>Broad Phase</strong></td>
-      <td><code>DynamicAABBTree</code>, <code>BroadPhase</code></td>
-      <td>Persistent index-based BVH with fat AABBs (<code>0.1 m</code> margin + <code>4×</code> velocity lead), SAH perimeter insertion, AVL balancing, and slab-pruned raycasts alongside 1D Sweep-and-Prune.</td>
+      <td><strong>Narrow Phase &amp; Fracture</strong></td>
+      <td><code>CollisionDetector</code>, <code>Voronoi</code> slicer</td>
+      <td>SAT + Sutherland–Hodgman clipping, capsule closest segments, <code>clampChainVertexNormal</code> smoothing, Conservative-Advancement TOI, Voronoi shattering, and polygon/joint segment slicing.</td>
     </tr>
     <tr>
-      <td><strong>Narrow Phase &amp; Queries</strong></td>
-      <td><code>CollisionDetector</code></td>
-      <td>Unified SAT + Sutherland–Hodgman clipping, capsule closest segments, <code>clampChainVertexNormal</code> Voronoi smoothing (supporting both sides of two-sided chains), Conservative-Advancement TOI, and ray/AABB/point/shape queries.</td>
+      <td><strong>Solver &amp; Joints</strong></td>
+      <td><code>ContactSolver</code>, 7 Joint classes</td>
+      <td>Sequential Impulse + active-set 2×2 Delassus block solver, <code>featureId</code> warm starting, <code>PreSolve</code> modifiers, collidable physical joint links, breakage snap recoil, and sticky welds.</td>
     </tr>
     <tr>
-      <td><strong>Solver</strong></td>
-      <td><code>ContactSolver</code>, <code>Contact</code></td>
-      <td>Projected Gauss-Seidel sequential impulses, active-set 2×2 Delassus block solver (<code>solveNormalImpulsePair</code>), geometric <code>featureId</code> warm starting, Coulomb friction, and <code>PreSolve</code> surface modifiers.</td>
+      <td><strong>Soft Bodies &amp; SPH</strong></td>
+      <td><code>SoftBody</code>, <code>SPHFluid</code></td>
+      <td>Tearable/sliceable Verlet ropes, cloth, and area-preserving rings; $O(N)$ spatial-hash SPH <code>Water</code>, buoyant <code>Oil</code>, viscous <code>Lava</code>, and <code>Sand</code> with steam, ignition, and fire-extinguishing reactions.</td>
     </tr>
     <tr>
-      <td><strong>Joints &amp; Links</strong></td>
-      <td><code>DistanceJoint</code>, <code>RevoluteJoint</code>, <code>WeldJoint</code>, <code>PrismaticJoint</code>, <code>PulleyJoint</code>, <code>GearJoint</code>, <code>WheelJoint</code></td>
-      <td>Bilateral velocity/position constraints with motors and limits, threshold breakage (<code>maxForce</code>/<code>maxTorque</code>), physical capsule-link collisions &amp; CCD sweeps, and snap recoil / bowstring tug on fracture.</td>
+      <td><strong>Fields, Heat &amp; Rockets</strong></td>
+      <td><code>MagneticField</code>, <code>PortalPair</code>, <code>TimeZone</code>, <code>GravityWell</code>, <code>BodyThruster</code>, <code>StageDecoupler</code></td>
+      <td>Coulomb/Lorentz EM deflection, frame-transformed portals, per-body time scaling (<code>0.05×–4.0×</code>), thermodynamics &amp; chain-reaction barrels, orbital gravity wells, aerodynamics, and Kepler conic prediction.</td>
     </tr>
     <tr>
-      <td><strong>Soft Bodies &amp; Environments</strong></td>
-      <td><code>SoftBody</code>, <code>PhysicsWorld::FluidVolume</code>, <code>BodyThruster</code></td>
-      <td>Verlet/PBD ropes, cloth sheets (with continuous edge-capsule collision &amp; weight sag), and area-preserving rings with two-way rigid/soft coupling; Archimedes buoyancy/wind drag; local gimbaled thrusters &amp; radial explosions.</td>
+      <td><strong>Triggers, IK &amp; VFX</strong></td>
+      <td><code>TriggerRule</code>, <code>PhysicsAssembler</code>, <code>VFXSystem</code></td>
+      <td>No-code event→action wiring with Play-Mode keys; 1-click Ragdoll, Rover, Rocket &amp; 2-bone IK Arm builders; pooled plumes, shock diamonds, steam, sparks, fire puffs, ribbon trails, and CSV export.</td>
     </tr>
     <tr>
       <td><strong>Persistence &amp; Telemetry</strong></td>
-      <td><code>SceneSerializer</code>, <code>SimulationRecorder</code>, <code>PhysicsDiagnostics</code></td>
-      <td>Dependency-free JSON round-trip persistence across all entities and surface tags, live 180-sample KE/U/E metrics, and a 600-frame timeline replay buffer.</td>
+      <td><code>SceneSerializer</code>, <code>SimulationRecorder</code>, <code>StudioSettings</code></td>
+      <td>Zero-dependency JSON round-trip scene persistence, auto-saved UI/solver preferences (<code>settings.json</code>), 180-sample energy oscilloscope, and 600-frame replay buffer.</td>
     </tr>
     <tr>
       <td><strong>Studio UI &amp; Renderer</strong></td>
-      <td><code>Renderer</code>, <code>EditorUI</code>, <code>TextRenderer</code>, <code>FileDialog</code>, <code>main.cpp</code></td>
-      <td>4-zone workbench chrome, 7-menu bar, multi-scene workspace tabs, 12-tool vector dock, interactive gizmos, scrollable Scene Outliner, filled value-bar inspector, per-tab 50-step Undo/Redo, native OS dialogs, and manual modal.</td>
+      <td><code>Renderer</code>, <code>EditorUI</code>, <code>TextRenderer</code>, <code>FileDialog</code></td>
+      <td>Light/Dark + 5-color Accent chrome, Command Palette (<code>Ctrl+K</code>), Trigger Node Graph, Radial Pie Menu (<code>Z</code>), movable/resizable/scrollable Prefab Shelf (<code>Ctrl+P</code>), Heatmaps, Sparklines, 3-tab Manual, and BMP screenshot/strip capture.</td>
     </tr>
   </tbody>
 </table>
@@ -140,45 +165,44 @@ CustomPhysicsEngine/
 
 ## 4. 10-Stage Simulation Step (`PhysicsWorld::update`)
 
-Every fixed-timestep tick (`dt = 1/60 s`, scaled by time scale) executes deterministically in the following stages:
+Every fixed-timestep tick (`dt = 1/60 s`, scaled by global time scale and per-body `TimeZone` multipliers) executes deterministically:
 
 | Stage | Phase | Description |
 |---|---|---|
-| **1** | **Spatial Sync &amp; Wake Flood** | Syncs `broadPhaseTree`, wakes bodies with active thrusters or motorized joints, and propagates wakefulness across `contactCache` and active joints. |
-| **2** | **Fluids, Thrusters &amp; Integration** | Applies `BodyThruster` local forces, queries BVH for `FluidVolume` buoyancy centroids &amp; stability-clamped drag, adds gravity &amp; rolling resistance, and calls `integrateVelocities(dt)`. |
-| **3** | **BVH Broad-Phase Filtering** | Updates fat AABB proxies (`moveProxy`), collects overlapping candidate pairs, and filters non-colliding joint pairs and `CollisionFilter` masks/groups. |
-| **4** | **Narrow-Phase &amp; Joint Links** | Evaluates `SensorOverlapEvent` lifecycles, wakes hit islands, builds body/plane `ContactManifold`s, and builds `JointPhysicalLink` capsule contacts against active collidable joints. |
-| **5** | **`PreSolve` &amp; Preparation** | Runs `preSolveCallback` (enabling one-way pass-through and conveyor `tangentSpeed`), computes restitution targets, and warm-starts cached impulses (`dtScale`). |
-| **6** | **Iterative Constraint Solve** | Runs `solverIterations` passes of 2×2 block LCP / sequential contact impulses, joint link distributed impulses (`(1-t, t)`), and all 7 bilateral joint velocity solvers. |
-| **7** | **Breakage &amp; Snap Recoil** | Feeds link impact impulses into `evaluateBreakage`, triggering `applyJointBreakSnapImpulse` (bowstring tug + yield kick) and axial spring snap recoil when thresholds are exceeded. |
-| **8** | **Swept CCD TOI &amp; Integration** | Advances `bullet` and fast bodies through earliest `computeTimeOfImpact` events against bodies, planes, and active joint links (breaking or reflecting cleanly), then integrates remaining `dt`. |
-| **9** | **Positional Correction** | Runs `positionIterations` passes separating remaining rigid, joint-link, and bilateral joint positional drift. |
-| **10** | **Cache, Events &amp; Sleeping** | Updates `contactCache`, syncs post-step BVH AABBs, puts settled Union-Find islands to sleep, emits `CollisionCallback` (`Begin`/`Stay`/`End`), and publishes `StepStats`. |
+| **1** | **Spatial Sync &amp; Wake Flood** | Syncs `broadPhaseTree`, wakes bodies with active thrusters, kinematic drivers, or motorized joints, and floods wakefulness across contact/joint islands. |
+| **2** | **Fields, Fluids &amp; Integration** | Applies `GravityWell` orbits, `BodyThruster` forces, aerodynamic lift/drag/Magnus, Coulomb &amp; Lorentz EM forces, `FluidVolume` buoyancy, and `SPHFluid` two-way coupling, then integrates velocities with per-body `TimeZone` scale. |
+| **3** | **BVH Broad-Phase Filtering** | Updates fat AABB proxies, collects overlapping pairs, and filters joint-excluded and `CollisionFilter` mask/group pairs. |
+| **4** | **Narrow-Phase &amp; Joint Links** | Evaluates `SensorOverlapEvent`s, builds body/plane `ContactManifold`s, and generates `JointPhysicalLink` capsule contacts against active collidable joints. |
+| **5** | **`PreSolve` &amp; Preparation** | Runs `preSolveCallback` (one-way pass-through &amp; conveyor `tangentSpeed`), restitution targets, and `dtScale`-adjusted warm starting. |
+| **6** | **Iterative Constraint Solve** | Runs `solverIterations` passes of 2×2 block LCP / sequential impulses, distributed joint-link impulses, sticky welds, and all 7 bilateral joint velocity solvers. |
+| **7** | **Breakage, Adhesion &amp; Heat** | Evaluates joint breakage with bowstring tug / snap recoil, latches sticky contact welds, updates `updateThermodynamics` (cooling, friction/impact/aero/Lava heat, water dousing, fuse detonation), and queues Voronoi fractures. |
+| **8** | **Swept CCD TOI &amp; Integration** | Advances `bullet` and fast bodies through earliest `computeTimeOfImpact` events against bodies, planes, and joint links, integrates remaining `dt * timeScale`, and applies `PortalPair` transfers. |
+| **9** | **Positional Correction** | Runs `positionIterations` passes separating remaining rigid, joint-link, soft-body, and bilateral joint drift. |
+| **10** | **Cache, Triggers, Events &amp; Sleep** | Updates `contactCache`, syncs post-step BVH AABBs, evaluates `TriggerRule`s (lighting signal wires), puts settled Union-Find islands to sleep, emits `CollisionCallback`s, and publishes `StepStats`. |
 
 ---
 
 ## 5. Studio Workbench Chrome Architecture
 
 ```text
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ Menu Bar: File  Edit  View  Select  Add  Object  Help                        │
-├──────────────────────────────────────────────────────────────────────────────┤
-│ Action Bar: Undo │ Redo │ Presets (Blank, F1..F6) │ Simulation Status        │
-├──────────────────────────────────────────────────────────────────────────────┤
-│ Workspace Tabs: [ Blank Arena * ] [ Scene 2 ] [ + ]                          │
-├───┬──────────────────────────────────────────────────────┬───────────────────┤
-│ D │                                                      │ Scene Outliner    │
-│ r │                                                      │  ▾ RigidBodies    │
-│ a │                                                      │  ▾ SoftBodies     │
-│ g │                                                      │  ▾ Joints         │
-│ … │              2D Interactive Viewport                 │  ▾ Fluids         │
-│ S │         (Grid, Gizmos, Trajectories, Lasers)         ├───────────────────┤
-│ p │                                                      │ Inspector Tabs    │
-│ a │                                                      │ [Create|Joints|   │
-│ w │                                                      │  World|Inspect]   │
-│ n │          ┌───────────────────────────────┐           │  • Filled Sliders │
-│ … │          │ Play │ Step │ 1.0x │ Snap │Rec│           │  • ? Tooltips     │
-├───┴──────────┴───────────────────────────────┴───────────┴───────────────────┤
-│ Status Bar: Controls Summary │ FPS / Substeps │ Active Tool │ Objects Count  │
-└──────────────────────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────────┐
+│ Menu: File Edit View Select Add Object Help  │ Search Ctrl+K │ Light │ Manual │T│N│
+├──────────────────────────────────────────────────────────────────────────────────┤
+│ Action Bar: Presets (Blank, F1..F7) │ Play/Step/1.0x/Reset/Clear │ Grid/CCD/...  │
+├──────────────────────────────────────────────────────────────────────────────────┤
+│ Workspace Tabs: [ Blank Arena * ] [ Lab 2 ] [ + ]        Undo │ Redo │ Save As   │
+├───┬──────────────────────────────────────────────────────────┬───────────────────┤
+│ D │ Lab Status &amp; Active Tool          [Heatmap Legend Bar]   │ Scene Collection  │
+│ r │                                                          │  ▾ Rigid / Soft   │
+│ a │          2D Interactive Viewport (Dark / Light)          │  ▾ Joints / Zones │
+│ g │    • Modals: Command Palette (Ctrl+K), Node Graph,       ├───────────────────┤
+│ / │      3-Tab Manual, Cursor Radial Pie Menu (Z)            │ Inspector Tabs    │
+│ S │    • Floating: Movable/Resizable Prefab Shelf (Ctrl+P)   │ [Create|Joints|   │
+│ l │          ┌──────────────────────────────────┐            │  World|Inspect]   │
+│ i │          │ Play │ Step │ 1.0x │ Snap │ Rec  │            │  • Spd/Tmp/Alt    │
+│ c │          │ (Scrub │ Strip │ Exit in Replay) │            │    Sparklines     │
+│ e │          └──────────────────────────────────┘            │  • Accent Swatch  │
+├───┴──────────┴──────────────────────────────────┴────────────┴───────────────────┤
+│ Hints: W/G/R/S | P Terrain | / Slice | U Fluid | Ctrl+8/9/0 Labs │ KE │ FPS      │
+└──────────────────────────────────────────────────────────────────────────────────┘
 ```

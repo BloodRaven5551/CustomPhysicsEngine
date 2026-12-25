@@ -2,7 +2,7 @@
 
 # Physics &amp; Mathematical Concepts
 
-**First-principles derivations implemented across `CustomPhysicsEngine` — from rigid-body Euler integration and 2×2 block LCP contacts to joint-link breakage recoil and Archimedes buoyancy.**
+**First-principles derivations powering `CustomPhysicsEngine` — rigid dynamics, LCP solver, CCD, joints, soft bodies, SPH fluids &amp; chemistry, electromagnetism, thermodynamics, IK, and orbital mechanics.**
 
 [Back to README](../README.md) · [Architecture](architecture.md) · [Roadmap](roadmap.md) · [Styled HTML Docs](html/physics-concepts.html)
 
@@ -12,151 +12,112 @@
 
 ## 1. Vector Mathematics &amp; Coordinate Convention
 
-The engine operates on a custom 2D vector type (`Vector2`) representing $\mathbf{v} = (x, y)$.
+All simulation math runs in a consistent screen-aligned right-handed 2D frame where $+X$ points right and $+Y$ points downward (standard gravity is $\mathbf{g} = (0, +9.8)\text{ m/s}^2$).
 
-In the SDL2 viewport, $+x$ points right and $+y$ points downward (`gravity = (0, 9.8)`), forming a right-handed 2D screen basis where positive angular velocity rotates clockwise on screen.
+$$\mathbf{a} \cdot \mathbf{b} = a_x b_x + a_y b_y, \qquad \mathbf{a} \times \mathbf{b} = a_x b_y - a_y b_x$$
 
-<table>
-  <thead>
-    <tr>
-      <th width="25%">Operation</th>
-      <th width="35%">Definition</th>
-      <th width="40%">Engine Usage</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <td><strong>Magnitude</strong></td>
-      <td>$|\mathbf{v}| = \sqrt{x^2 + y^2}$</td>
-      <td>Distance checks; <code>squaredMagnitude()</code> avoids <code>sqrt</code> in hot inner loops.</td>
-    </tr>
-    <tr>
-      <td><strong>Safe Normalization</strong></td>
-      <td>$\hat{\mathbf{v}} = \mathbf{v} / |\mathbf{v}|$ (or $\mathbf{0}$ if zero)</td>
-      <td>Axis unit vectors, collision normals, ray directions.</td>
-    </tr>
-    <tr>
-      <td><strong>Dot Product</strong></td>
-      <td>$\mathbf{a} \cdot \mathbf{b} = a_x b_x + a_y b_y$</td>
-      <td>Half-space projection, SAT interval bounds, normal approach speed.</td>
-    </tr>
-    <tr>
-      <td><strong>2D Scalar Cross</strong></td>
-      <td>$\mathbf{a} \times \mathbf{b} = a_x b_y - a_y b_x$</td>
-      <td>Torque $\tau = \mathbf{r} \times \mathbf{F}$, surface velocity $\boldsymbol{\omega} \times \mathbf{r} = (-\omega r_y, \omega r_x)$, Shoelace areas.</td>
-    </tr>
-  </tbody>
-</table>
+For angular velocity $\omega$ and lever arm $\mathbf{r}$ from the center of mass:
+
+$$\boldsymbol{\omega} \times \mathbf{r} = (-\omega r_y,\; +\omega r_x), \qquad \mathbf{r} \times \mathbf{F} = r_x F_y - r_y F_x$$
 
 ---
 
-## 2. Rigid Body Dynamics, Body Types &amp; Integration
+## 2. Rigid Body Dynamics &amp; Semi-Implicit Euler
 
-Newton's second law for translation and rotation:
+`Static` bodies have $m^{-1}=0, I^{-1}=0$. `Kinematic` bodies are driven by explicit velocities/paths (`KinematicDriver`: `ManualVelocity`, `PingPongPath`, `LoopPath`, `CircularOrbit`, `SwingPendulum`) with infinite effective mass. `Dynamic` bodies preserve `dynamicMass` across mode switches and integrate via symplectic (semi-implicit) Euler:
 
-$$\mathbf{a} = \mathbf{F}_{\text{net}} \, m^{-1}, \qquad \alpha = \tau_{\text{net}} \, I^{-1}$$
+$$\mathbf{v}_{t+\Delta t} = \mathbf{v}_t + \left(\mathbf{g} + m^{-1}\mathbf{F}_{\text{net}}\right)\Delta t_b, \qquad \mathbf{x}_{t+\Delta t} = \mathbf{x}_t + \mathbf{v}_{t+\Delta t}\,\Delta t_b$$
 
-- **`BodyType::Static` &amp; `Kinematic`:** Both enforce $m^{-1} = 0$ and $I^{-1} = 0$ inside contact and joint solvers so immovable walls and animated platforms carry infinite inertia; `Kinematic` bodies integrate positions via `integratePositions(dt)`. `RigidBody` retains `dynamicMass` across live type switches.
-- **Local &amp; Point Force Helpers:** `applyForceAtPoint` adds $\mathbf{F}$ and $\tau = (\mathbf{p} - \mathbf{x}) \times \mathbf{F}$; `applyLocalForceAtLocalPoint` rotates body-local offsets and vectors by $R(\theta)$ for gimbaled thrusters.
-- **Semi-Implicit (Symplectic) Euler** ($\Delta t = \frac{1}{60}\text{ s}$):
-
-$$\mathbf{v}_{n+1} = \mathbf{v}_n + \mathbf{a}_n \Delta t, \qquad \mathbf{x}_{n+1} = \mathbf{x}_n + \mathbf{v}_{n+1} \Delta t$$
-$$\omega_{n+1} = \omega_n + \alpha_n \Delta t, \qquad \theta_{n+1} = \theta_n + \omega_{n+1} \Delta t$$
-
-- **Exponential Linear &amp; Angular Damping:** Frame-rate-independent exponential decay:
-
-$$\mathbf{v}_{\text{damped}} = \mathbf{v}\,e^{-c_{\text{lin}} \Delta t}, \qquad \omega_{\text{damped}} = \omega\,e^{-c_{\text{ang}} \Delta t}$$
+where $\Delta t_b = s_z\,\Delta t$ incorporates any overlapping localized `TimeZone` scale $s_z \in [0.05, 4.0]$.
 
 ---
 
 ## 3. Shape-Specific &amp; Composite Moments of Inertia
 
-Every collider computes an exact uniform-density unit moment of inertia $I / m$ recentered about its **center of mass**:
-
-| Shape | Unit Inertia $I/m$ | Physical Derivation |
+| Shape | Inertia Formula $I$ | Notes |
 |---|---|---|
-| **Circle** ($r$) | $\frac{1}{2}r^2$ | Solid uniform disk |
-| **AABB** | $0$ ($I^{-1} = 0$) | Non-rotating axis-aligned box |
-| **OBB** ($h_x, h_y$) | $\frac{1}{3}(h_x^2 + h_y^2)$ | Equivalent to $\frac{1}{12}(w^2 + h^2)$ |
-| **Convex Polygon** | $\frac{\sum_i |\mathbf{a}_i \times \mathbf{b}_i|(\mathbf{a}_i\cdot\mathbf{a}_i + \mathbf{a}_i\cdot\mathbf{b}_i + \mathbf{b}_i\cdot\mathbf{b}_i)}{6 \sum_i |\mathbf{a}_i \times \mathbf{b}_i|}$ | Signed fan-triangulation around centroid $\mathbf{C}$ |
-| **Capsule** ($r, h$) | $\frac{A_{\text{rect}}\frac{r^2 + h^2}{3} + A_{\text{caps}}\left(\frac{r^2}{2} + h^2 + \frac{8rh}{3\pi}\right)}{A_{\text{rect}} + A_{\text{caps}}}$ | Rectangle + two semicircles ($d_{\text{cm}} = \frac{4r}{3\pi}$) via parallel-axis theorem |
-| **Compound** | $\frac{\sum_k A_k\rho_k \left(I_{k,\text{unit}} + \|\mathbf{d}_k\|^2\right)}{\sum_k A_k\rho_k}$ | Parallel-axis aggregation shifted to composite CoM |
+| Circle ($r$) | $\frac{1}{2} m r^2$ | Solid disk |
+| Box / OBB ($w, h$) | $\frac{1}{12} m (w^2 + h^2)$ | Centered rectangle |
+| Convex Polygon | $\frac{m}{6}\,\frac{\sum |\mathbf{p}_i \times \mathbf{p}_{i+1}|(\mathbf{p}_i^2 + \mathbf{p}_i \cdot \mathbf{p}_{i+1} + \mathbf{p}_{i+1}^2)}{\sum |\mathbf{p}_i \times \mathbf{p}_{i+1}|}$ | Centroid-recentered shoelace |
+| Compound Shape | $\sum_k \left(I_k + m_k \|\mathbf{d}_k\|^2\right)$ | Parallel-axis theorem |
 
 ---
 
-## 4. Broad-Phase BVH (`DynamicAABBTree`)
+## 4. Broad-Phase BVH (`DynamicAABBTree`) &amp; Collision Detection
 
-`PhysicsWorld` maintains a persistent **Dynamic AABB Tree** (`DynamicAABBTree`) alongside 1D Sweep-and-Prune (`BroadPhase`):
-
-- **Fat AABBs &amp; Velocity Lead:** Each leaf stores bounds padded by `kFatMargin = 0.1 m` plus `displacement * 4.0`, avoiding reinsertion during micro-motion.
-- **SAH Insertion &amp; AVL Rebalancing:** Chooses siblings minimizing 2D node perimeter $P = 2(w+h)$ and performs bottom-up AVL rotations ($|\Delta h| \le 1$) to preserve $\mathcal{O}(\log N)$ query height.
-- **Fraction-Clipped Slab Raycasts:** Tightens $[t_{\min}, t_{\max}]$ on each closest hit to prune trailing BVH subtrees early.
+- **Fat AABBs &amp; Balancing:** Persistent index-based AVL tree inflating each proxy by $0.1\text{ m}$ plus a $4\times$ velocity lead vector to eliminate per-frame churn. Insertion minimizes Surface Area Heuristic (SAH) perimeter growth; slab tests prune raycasts in $O(\log N)$.
+- **Unified Narrow Phase:** SAT + Sutherland–Hodgman 2-point clipping for convex hulls, closest-segment tests for capsules, and Voronoi ghost-vertex normal clamping (`clampChainVertexNormal`) across both sides of two-sided `ChainCollider` terrain segments.
+- **Conservative Advancement CCD:** Advances `bullet` and fast bodies along linear/angular sweeps to the earliest `computeTimeOfImpact` event against bodies, planes, and active joint links.
 
 ---
 
-## 5. Narrow-Phase Manifolds &amp; Chain Terrain Smoothing
+## 5. Sequential Impulse &amp; 2×2 Block LCP Solver
 
-- **SAT + Sutherland–Hodgman Clipping:** Projects convex hulls along candidate face normals (with a `0.999` face-stability bias), selects the most anti-parallel incident face, and clips against side planes to produce 1–2 point tangent-ordered `ContactManifold`s with geometric `featureId`s.
-- **Capsule Colliders:** Minkowski sum of segment $[\mathbf{p}_0, \mathbf{p}_1]$ and radius $r$, resolved via exact segment-segment closest points (`closestPointsBetweenSegments`) and parallel segment clipping.
-- **Two-Sided &amp; One-Sided `ChainCollider` Smoothing:**
-  - `detectChainSegVsSphere` enforces exact radial Euclidean gating (`distSq <= (shapeRadius + edgeRadius)^2`) so distant curved segments cannot generate phantom contacts.
-  - One-sided chains (`isOneSided() == true`) reject back-side contacts *before* vertex clamping (`clampChainVertexNormal`), preventing bodies behind a joint from being clamped forward through the edge.
-  - Two-sided chains (`isOneSided() == false`, used by Terrain Bowls and two-way walls) clamp front-side joint contacts to $[\hat{\mathbf{n}}_{\text{prev}}, \hat{\mathbf{n}}_{\text{edge}}]$ and back-side joint contacts to $[-\hat{\mathbf{n}}_{\text{prev}}, -\hat{\mathbf{n}}_{\text{edge}}]$, eliminating ghost-vertex snags on both sides cleanly.
+For contact normal $\mathbf{n}$, lever arms $\mathbf{r}_A, \mathbf{r}_B$, and relative velocity $\mathbf{v}_{\text{rel}}$:
 
----
+$$j = -\frac{(1+e)\,\mathbf{v}_{\text{rel}}\cdot\mathbf{n}}{m_A^{-1} + m_B^{-1} + I_A^{-1}(\mathbf{r}_A\times\mathbf{n})^2 + I_B^{-1}(\mathbf{r}_B\times\mathbf{n})^2}$$
 
-## 6. Sequential Impulse &amp; 2×2 Block LCP Solver (`ContactSolver`)
-
-For contact point $\mathbf{p}$ with moment arms $\mathbf{r}_A = \mathbf{p} - \mathbf{x}_A$ and $\mathbf{r}_B = \mathbf{p} - \mathbf{x}_B$, directional inverse effective mass along $\hat{\mathbf{u}}$ is:
-
-$$K_{\hat{\mathbf{u}}} = m_A^{-1} + m_B^{-1} + (\mathbf{r}_A \times \hat{\mathbf{u}})^2 I_A^{-1} + (\mathbf{r}_B \times \hat{\mathbf{u}})^2 I_B^{-1}$$
-
-- **2×2 Active-Set Block LCP Solver (`solveNormalImpulsePair`):** Solves two same-pair manifold normal impulses $(x_0, x_1) \ge 0$ simultaneously using the symmetric $2\times 2$ Delassus matrix $\mathbf{K} = \mathbf{J}\mathbf{M}^{-1}\mathbf{J}^T$, eliminating artificial rocking torque on stacked boxes:
-
-$$\begin{pmatrix} k_{00} &amp; k_{01} \\ k_{01} &amp; k_{11} \end{pmatrix} \begin{pmatrix} x_0 \\ x_1 \end{pmatrix} + \begin{pmatrix} b_0 \\ b_1 \end{pmatrix} = \begin{pmatrix} w_0 \\ w_1 \end{pmatrix}, \qquad x_i \ge 0,\ w_i \ge 0,\ x_i w_i = 0$$
-
-- **Warm Starting, Friction &amp; `PreSolve`:** Re-applies `contactCache` impulses keyed by `featureId` scaled by $\Delta t / \Delta t_{\text{prev}}$; applies Coulomb cone limits $[-\mu_d J_n, +\mu_d J_n]$ with `tangentSpeed` target shifts for conveyor belts and `enabled = false` filtering for one-way platforms.
+When two coplanar manifold points coexist, `ContactSolver::solveNormalImpulsePair` solves the active-set $2\times 2$ Delassus LCP $\mathbf{K}\mathbf{a} = -\mathbf{b}$ simultaneously to eliminate stacking jitter and rocking. Persistent contacts warm-start cached impulses keyed by geometric `featureId`s, and `PreSolveCallback` enables one-way platforms and moving conveyor belts (`tangentSpeed`).
 
 ---
 
-## 7. Conservative Advancement CCD
+## 6. Bilateral Joints, Link Collisions, Fracture &amp; Adhesion
 
-High-speed and `bullet` bodies sweep across $[0, 1]$ using exact minimum distance queries (`CollisionDetector::computeDistance`, `computePlaneDistance`) divided by conservative closing-speed upper bounds $v_{\max}$ (`computeTimeOfImpact`, `computePlaneTimeOfImpact`), integrating bodies up to earliest Time-of-Impact against other rigid bodies, planes, and active joint links before completing the step.
-
----
-
-## 8. Bilateral Joints, Collidable Links &amp; Snap Recoil
-
-### 8.1 Bilateral Joint Constraints
-All 7 joints (`DistanceJoint`, `RevoluteJoint`, `WeldJoint`, `PrismaticJoint`, `PulleyJoint`, `GearJoint`, `WheelJoint`) solve bilateral velocity and position constraints with limits, motors, and `maxForce`/`maxTorque` fracture thresholds.
-
-### 8.2 Physical Joint-Link Collisions
-Active collidable joints expose capsule proxies along their physical spans (spring coils, rigid distance rods, weld beams, hinge arms, slider rails, wheel struts, pulley ropes). When body $C$ contacts link $[\mathbf{s}_A, \mathbf{s}_B]$ at interpolation fraction $t \in [0, 1]$:
-
-- **Distributed Effective Mass:** Weight $w_A = 1 - t$ maps impulse to $\text{body}_A$ at $\mathbf{s}_A$ and $w_B = t$ maps impulse to $\text{body}_B$ at $\mathbf{s}_B$:
-
-$$K_{\text{link}}(\hat{\mathbf{u}}) = K_C(\hat{\mathbf{u}}) + w_A^2 K_A(\hat{\mathbf{u}}) + w_B^2 K_B(\hat{\mathbf{u}})$$
-
-- **CCD Sweeps &amp; Elastic Bounce:** Fast projectiles sweep against joint links inside the CCD TOI loop; elastic spring links (`frequencyHz > 0`) apply buoyant restitution (`0.78`) while rigid links apply firm structural bounce.
-
-### 8.3 Impact Breakage, Bowstring Tug &amp; Snap Recoil
-- **Impact Yield &amp; Bowstring Pull (`applyJointBreakSnapImpulse`):** When an impact impulse exceeds `maxForce * dt`, the contact caps at the failure threshold so the projectile bursts through, transmits a bounded impact yield kick to `bodyA`/`bodyB`, and applies an inward **bowstring tug** along $\hat{\mathbf{d}} = (\mathbf{s}_B - \mathbf{s}_A)/|\mathbf{s}_B - \mathbf{s}_A|$.
-- **Axial Strain Recoil (`DistanceJoint::evaluateBreakage`):** When an elastic spring (`frequencyHz > 0`) breaks from internal tension or compression ($|L - L_0| > 0.02\text{ m}$), stored strain imparts a proportional recoil impulse along the spring axis.
+- **7 Bilateral Constraints:** `Distance`, `Revolute`, `Weld`, `Prismatic`, `Pulley`, `Gear`, and `Wheel` with motors, limits, and `maxForce`/`maxTorque` breakage thresholds.
+- **Physical Links &amp; Recoil:** Active spans behave as collidable capsules distributing impulses via $(1-t, t)$ barycentric weights, producing bowstring inward tug on perpendicular impacts and axial snap recoil upon failure.
+- **Voronoi Fracture &amp; Slicing:** Sutherland–Hodgman clipping partitions convex shapes into area-weighted shards conserving mass, momentum, charge, and angular velocity ($\mathbf{v}_i = \mathbf{v}_p + \boldsymbol{\omega}_p \times \mathbf{r}_i$). Slicing severs polygons, tearable cloth/ropes, and joints (leaving persistent spring/rod/finite-unwrapping pulley remnants).
+- **Sticky Contact Welds:** Contacts exceeding `stickyThreshold` absorb normal rebound inelastically and latch via owned breakable `WeldJoint`s onto bodies or hidden static plane anchors (`0.45 s` post-break cooldown).
 
 ---
 
-## 9. Verlet Soft Bodies, Archimedes Buoyancy &amp; Thrusters
+## 7. Verlet Soft Bodies &amp; Archimedes Buoyancy
 
-- **Verlet / PBD `SoftBody`:** Recovers velocity via $\mathbf{x} - \mathbf{x}_{\text{prev}}$, projects distance constraints, preserves closed-loop signed area via radial PBD pressure gradients (with interior rigid-body ejection and pinched-node velocity damping), resolves continuous edge-capsule collisions (`ClothSheet` &amp; `Rope`), and performs two-way `SoftBody`-vs-`SoftBody` contact impulses.
-- **Hydrostatics &amp; Aerodynamics (`FluidVolume`):** Evaluates submerged area $A_{\text{sub}}$ and exact centroid $\mathbf{c}_{\text{sub}}$ via analytical circular segments or Sutherland–Hodgman polygon clipping, applying Archimedes buoyancy $\mathbf{F}_b = -\rho_{\text{fluid}}\,A_{\text{sub}}\,\mathbf{g}$ at $\mathbf{c}_{\text{sub}}$ for natural righting torque alongside stability-clamped relative drag.
-- **Propulsion &amp; Shockwaves:** `BodyThruster` drives local-frame rocket thrust/torques; `applyExplosion` distributes $1 - d/R$ blast impulses across BVH-queried neighbors.
+- **Verlet / PBD `SoftBody`:** Distance constraints, radial PBD area-preservation for closed rings (with interior body ejection and pinched-node damping), continuous edge-capsule cloth/rope collisions, tear stress thresholds, and two-way `SoftBody`-vs-`SoftBody` coupling.
+- **Hydrostatics (`FluidVolume`):** Analytical circular segments and clipped polygons yield submerged area $A_{\text{sub}}$ and centroid $\mathbf{c}_{\text{sub}}$, applying $\mathbf{F}_b = -\rho_{\text{fluid}}\,A_{\text{sub}}\,\mathbf{g}$ at $\mathbf{c}_{\text{sub}}$ for natural righting torque plus stability-clamped relative drag.
 
 ---
 
-## 10. Island Sleeping, Diagnostics &amp; Phase 16 (3D Horizon)
+## 8. 2D SPH Fluids &amp; Phase-Change Chemistry (`SPHFluid`)
 
-- **Union-Find Island Sleeping:** Coherently sleeps resting contact/joint graphs past `timeToSleep = 0.5 s` below linear (`0.02 m/s`) and angular (`0.04 rad/s`) thresholds.
-- **Telemetry &amp; Replay (`PhysicsDiagnostics`, `SimulationRecorder`):** Computes linear/angular KE, gravitational PE, total energy $E = K + U$, and momentum over 180 live oscilloscope samples and 600 scrubbable replay frames.
+An $O(N)$ spatial hash (`kHashTableSize = 4096`, 2 internal substeps) evaluates 2D smoothing kernels over radius $h$:
 
-> [!NOTE]
-> **Phase 16 (3D Physics Expansion):** Generalizes these foundations to `Vector3`, `Matrix3x3`, unit **Quaternions** ($\dot{q} = \frac{1}{2}\omega q$), world inertia tensors $I_{\text{world}}^{-1} = R I_{\text{local}}^{-1} R^T$, 3D BVHs, and GJK/EPA + 3D face-clipping manifolds.
+$$W_{\text{poly6}}(r, h) = \frac{4}{\pi h^8}(h^2 - r^2)^3, \qquad \nabla W_{\text{spiky}}(\mathbf{r}, h) = -\frac{30}{\pi h^5}(h - r)^2 \frac{\mathbf{r}}{r}, \qquad \nabla^2 W_{\text{visc}}(r, h) = \frac{40}{\pi h^5}(h - r)$$
+
+- **Material Stratification:** `Water` (clear pale aqua, $\rho_0$), hydrophobic golden `Oil` (repulsive immiscible interface + upward buoyant lift over Water), viscous glowing `Lava` (dense crimson→red→yellow), and fine granular `Sand`.
+- **Real-Life Reactions:** `Water + Lava` boils Water into rising steam (`VFXSystem::emitSteam`); `Oil + Lava` ignites Oil into flames (`emitFirePuff`); Water dousing a burning body extinguishes it once sufficient water volume contacts it (small splashes boil away while excess water pools).
+
+---
+
+## 9. Electromagnetism (Coulomb &amp; Lorentz Forces)
+
+Each rigid body carries conserved electric charge $q \in [-50, +50]\text{ C}$:
+
+$$\mathbf{F}_{\text{Coulomb}} = k_e\,\frac{q_A q_B}{r^2 + \varepsilon^2}\,\hat{\mathbf{r}}, \qquad \mathbf{F}_{\text{Lorentz}} = q\left(\mathbf{v} \times B_z\hat{\mathbf{z}}\right) = q\,B_z\,(v_y, -v_x)$$
+
+Softening ($\varepsilon = 0.35\text{ m}$) prevents singularities during close encounters; magnetic force is strictly perpendicular to $\mathbf{v}$, curving trajectories without altering kinetic energy.
+
+---
+
+## 10. Thermodynamics, Ignition &amp; Chain-Reaction Explosives
+
+Bodies evolve temperature $T$ under Newton cooling, high-energy impacts, fast sliding friction, aerodynamic/re-entry drag, thruster exhaust plumes, SPH `Lava`, radiative fire spread, and water extinguishing:
+
+$$\frac{dT}{dt} = -k_{\text{cool}}(T - T_{\text{amb}}) + \dot{q}_{\text{contact}} + \dot{q}_{\text{aero}} + \dot{q}_{\text{rad}} - \dot{q}_{\text{water}}$$
+
+Exceeding `ignitionTemp` starts combustion; explosive fuel barrels count down `explosiveFuse` before calling `detonateBody()` to trigger radial $(1 - d/R)$ blast impulses, Voronoi shattering, and cascading thermal shockwaves (`ThermalBlastEvent`).
+
+---
+
+## 11. Portals, Planetary Orbits &amp; Analytical 2-Bone IK
+
+- **Portals (`PortalPair`):** Segment gates mirror local entry offset across the exit frame, rotate $\mathbf{v}$ and $\theta$ by the gate-frame delta $\Delta\phi$, apply `exitSpeedBoost`, and enforce a `0.22 s` bidirectional cooldown.
+- **Planetary Gravity &amp; Kepler Conics:** Radial `GravityWell`s apply $\mathbf{F} = -G M m\,\hat{\mathbf{r}} / r^2$. From specific orbital energy $\varepsilon = \frac{v^2}{2} - \frac{\mu}{r}$ and angular momentum $h = \mathbf{r}\times\mathbf{v}$, the engine plots live analytical ellipses/hyperbolas with Periapsis/Apoapsis markers.
+- **2-Bone Inverse Kinematics (`solveTwoBoneIK`):** Given upper/forearm lengths $L_1, L_2$ and clamped target distance $d$, the law of cosines yields shoulder/elbow angles driving proportional revolute motors:
+
+$$\cos\alpha = \frac{L_1^2 + d^2 - L_2^2}{2 L_1 d}, \qquad \cos\beta = \frac{L_1^2 + L_2^2 - d^2}{2 L_1 L_2}$$
+
+---
+
+## 12. Future 3D Horizon (Phase 16)
+
+Generalizes this 2D core to `Vector3`, `Matrix3x3`, unit Quaternions ($\dot{q} = \frac{1}{2}\omega q$), world inertia tensors $I_{\text{world}}^{-1} = R I_{\text{local}}^{-1} R^T$, 3D BVHs, and GJK/EPA + 3D Sutherland–Hodgman clipping manifolds.
