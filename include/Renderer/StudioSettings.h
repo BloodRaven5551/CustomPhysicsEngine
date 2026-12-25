@@ -15,6 +15,7 @@ struct StudioSettings
 {
     bool lightMode = false;
     int accentColorIndex = 0; // 0=Blue, 1=Amber, 2=Teal, 3=Rose, 4=Violet
+    int heatmapMode = 0;      // 0=Off, 1=Speed, 2=Temperature, 3=KE, 4=Sleep/Motion
 
     bool showGrid = true;
     bool snapToGrid = false;
@@ -43,6 +44,7 @@ struct StudioSettings
     {
         lightMode = s.lightMode;
         accentColorIndex = std::clamp(s.accentColorIndex, 0, 4);
+        heatmapMode = std::clamp(s.heatmapMode, 0, 4);
         showGrid = s.showGrid;
         snapToGrid = s.snapToGrid;
         drawContacts = s.drawContacts;
@@ -68,6 +70,7 @@ struct StudioSettings
     {
         s.lightMode = lightMode;
         s.accentColorIndex = std::clamp(accentColorIndex, 0, 4);
+        s.heatmapMode = std::clamp(heatmapMode, 0, 4);
         s.showGrid = showGrid;
         s.snapToGrid = snapToGrid;
         s.drawContacts = drawContacts;
@@ -93,6 +96,7 @@ struct StudioSettings
     {
         return lightMode == other.lightMode &&
                accentColorIndex == other.accentColorIndex &&
+               heatmapMode == other.heatmapMode &&
                showGrid == other.showGrid &&
                snapToGrid == other.snapToGrid &&
                drawContacts == other.drawContacts &&
@@ -125,6 +129,7 @@ struct StudioSettings
         out << "{\n"
             << "  \"lightMode\": " << b(lightMode) << ",\n"
             << "  \"accentColorIndex\": " << std::clamp(accentColorIndex, 0, 4) << ",\n"
+            << "  \"heatmapMode\": " << std::clamp(heatmapMode, 0, 4) << ",\n"
             << "  \"showGrid\": " << b(showGrid) << ",\n"
             << "  \"snapToGrid\": " << b(snapToGrid) << ",\n"
             << "  \"drawContacts\": " << b(drawContacts) << ",\n"
@@ -194,6 +199,7 @@ struct StudioSettings
 
             if (key == "lightMode") { lightMode = parseBool(); parsedAny = true; }
             else if (key == "accentColorIndex") { accentColorIndex = parseInt(accentColorIndex, 0, 4); parsedAny = true; }
+            else if (key == "heatmapMode") { heatmapMode = parseInt(heatmapMode, 0, 4); parsedAny = true; }
             else if (key == "showGrid") { showGrid = parseBool(); parsedAny = true; }
             else if (key == "snapToGrid") { snapToGrid = parseBool(); parsedAny = true; }
             else if (key == "drawContacts") { drawContacts = parseBool(); parsedAny = true; }

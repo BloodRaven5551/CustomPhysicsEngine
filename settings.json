@@ -1,6 +1,7 @@
 {
   "lightMode": false,
-  "accentColorIndex": 4,
+  "accentColorIndex": 1,
+  "heatmapMode": 4,
   "showGrid": true,
   "snapToGrid": false,
   "drawContacts": true,

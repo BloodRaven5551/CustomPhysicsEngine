@@ -1885,6 +1885,7 @@ int main()
             opts.drawVelocityVectors = viewState.drawVelocityVectors;
             opts.drawCenterMarkers = viewState.drawCenterMarkers;
             opts.highlightSleepingBodies = viewState.highlightSleepingBodies;
+            opts.heatmapMode = viewState.heatmapMode;
         };
 
         auto syncWindowTitle = [&]()

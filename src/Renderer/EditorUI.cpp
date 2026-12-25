@@ -1995,6 +1995,29 @@ int EditorUI::renderWorldTab(
         }
     }
     sy += 24;
+    // Live Heatmap Overlay Mode selector
+    textRenderer.drawText(sx, sy + 2, "Heat:", lightTheme ? SDL_Color{ 52, 64, 82, 255 } : SDL_Color{ 168, 176, 190, 255 }, TextStyle::Small);
+    {
+        const char* hLabels[5] = { "Off", "Spd", "Temp", "KE", "Slp" };
+        const SDL_Color hCols[5] = {
+            accentColor(),
+            SDL_Color{ 36, 188, 224, 255 },
+            SDL_Color{ 246, 118, 34, 255 },
+            SDL_Color{ 226, 72, 138, 255 },
+            SDL_Color{ 48, 206, 134, 255 }
+        };
+        const int hStartX = sx + 50;
+        const int hW = (sw - 50 - 16) / 5;
+        for (int hi = 0; hi < 5; ++hi)
+        {
+            const SDL_Rect hRect{ hStartX + hi * (hW + 4), sy, hW, 19 };
+            if (drawPillButton(sdl, hRect, hLabels[hi], state.heatmapMode == hi, hCols[hi], true))
+            {
+                state.heatmapMode = hi;
+            }
+        }
+    }
+    sy += 24;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 20 }, "Clear VFX", false, SDL_Color{ 192, 68, 68, 255 }, true))
     {
         actions.clearVFX = true;
@@ -3704,6 +3727,7 @@ void EditorUI::renderActiveMenuDropdown(
             { false, "Light Mode Theme",        "",           state.lightMode, true, true, 316 },
             { false, "Trigger Node Graph",      "",           triggerGraphOpen, true, true, 317 },
             { false, "Prefab Shelf",            "Ctrl+P",     state.showPrefabShelf, true, true, 318 },
+            { false, "Cycle Heatmap Mode",      "",           state.heatmapMode > 0, true, true, 319 },
             { false, "Toggle Fullscreen",       "F11",        false, false, true, 312 }
         };
         break;
@@ -3883,6 +3907,7 @@ void EditorUI::renderActiveMenuDropdown(
             case 316: state.lightMode = !state.lightMode; lightTheme = state.lightMode; break;
             case 317: triggerGraphOpen = !triggerGraphOpen; triggerGraphDragFromRule = -1; showHelpOverlay = false; break;
             case 318: state.showPrefabShelf = !state.showPrefabShelf; break;
+            case 319: state.heatmapMode = (state.heatmapMode + 1) % 5; break;
             case 401: actions.selectLatestBody = true; break;
             case 402: actions.selectNextBody = true; break;
             case 403: actions.deselectAll = true; break;
@@ -4278,6 +4303,11 @@ void EditorUI::renderCommandPaletteModal(
     addCmd("View", "Accent Theme: Emerald Teal", "", "color palette theme green teal cyan settings", true, [&]() { state.accentColorIndex = 2; accentIndex = 2; });
     addCmd("View", "Accent Theme: Crimson Rose", "", "color palette theme red pink rose settings", true, [&]() { state.accentColorIndex = 3; accentIndex = 3; });
     addCmd("View", "Accent Theme: Violet Slate", "", "color palette theme purple violet settings", true, [&]() { state.accentColorIndex = 4; accentIndex = 4; });
+    addCmd("View", "Heatmap: Off", "", "normal material colors reset overlay", true, [&]() { state.heatmapMode = 0; });
+    addCmd("View", "Heatmap: Speed (m/s)", "", "velocity fast slow color overlay", true, [&]() { state.heatmapMode = 1; });
+    addCmd("View", "Heatmap: Temperature (C)", "", "thermal heat fire lava color overlay", true, [&]() { state.heatmapMode = 2; });
+    addCmd("View", "Heatmap: Kinetic Energy (J)", "", "energy joules mass velocity overlay", true, [&]() { state.heatmapMode = 3; });
+    addCmd("View", "Heatmap: Sleep / Motion State", "", "sleeping awake static kinematic overlay", true, [&]() { state.heatmapMode = 4; });
     addCmd("View", "Toggle Fullscreen", "F11", "window maximize expand", true, [&]() { actions.toggleFullscreen = true; });
     addCmd("View", "Toggle Left Tool Dock", "T", "sidebar panel hide show", true, [&]() { state.leftToolbarCollapsed = !state.leftToolbarCollapsed; leftToolbarCollapsed = state.leftToolbarCollapsed; });
     addCmd("View", "Toggle Right Outliner & Props", "N", "inspector panel hide show", true, [&]() { state.sidebarCollapsed = !state.sidebarCollapsed; sidebarCollapsed = state.sidebarCollapsed; });
@@ -6547,6 +6577,117 @@ void EditorUI::renderViewportHudOverlay(
     );
 }
 
+void EditorUI::renderHeatmapLegend(
+    SDL_Renderer* sdl,
+    const SDL_Rect& canvas,
+    const EditorViewState& state
+) const
+{
+    if (state.heatmapMode <= 0 || canvas.w < 360 || canvas.h < 160)
+    {
+        return;
+    }
+
+    const int boxW = 212;
+    const int boxH = (state.heatmapMode == 4) ? 56 : 50;
+    const int bx = canvas.x + canvas.w - boxW - 14;
+    const int by = canvas.y + 10;
+    const SDL_Rect box{ bx, by, boxW, boxH };
+
+    SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 246, 249, 253, 236);
+    else SDL_SetRenderDrawColor(sdl, 20, 23, 29, 228);
+    SDL_RenderFillRect(sdl, &box);
+    if (lightTheme) SDL_SetRenderDrawColor(sdl, 178, 190, 208, 235);
+    else SDL_SetRenderDrawColor(sdl, 62, 68, 82, 232);
+    SDL_RenderDrawRect(sdl, &box);
+
+    const SDL_Color titleCol = lightTheme ? SDL_Color{ 26, 36, 52, 255 } : SDL_Color{ 230, 236, 246, 255 };
+    const SDL_Color subCol = lightTheme ? SDL_Color{ 72, 86, 108, 255 } : SDL_Color{ 164, 174, 190, 255 };
+
+    if (state.heatmapMode == 4)
+    {
+        textRenderer.drawText(bx + 10, by + 6, "HEATMAP: SLEEP / MOTION", titleCol, TextStyle::Small);
+        struct Badge { const char* name; SDL_Color col; };
+        const Badge badges[4] = {
+            { "Active", SDL_Color{ 48, 214, 134, 255 } },
+            { "Slow",   SDL_Color{ 236, 168, 46, 255 } },
+            { "Sleep",  SDL_Color{ 68, 106, 168, 255 } },
+            { "Static", SDL_Color{ 102, 112, 128, 255 } }
+        };
+        int px = bx + 10;
+        for (const Badge& b : badges)
+        {
+            const SDL_Rect dot{ px, by + 28, 9, 9 };
+            SDL_SetRenderDrawColor(sdl, b.col.r, b.col.g, b.col.b, 255);
+            SDL_RenderFillRect(sdl, &dot);
+            textRenderer.drawText(px + 12, by + 26, b.name, subCol, TextStyle::Small);
+            px += 49;
+        }
+        return;
+    }
+
+    const char* title = "HEATMAP: SPEED";
+    const char* minLbl = "0 m/s";
+    const char* maxLbl = "18+ m/s";
+    SDL_Color stops[5] = {
+        SDL_Color{ 42, 92, 198, 255 },
+        SDL_Color{ 36, 188, 224, 255 },
+        SDL_Color{ 46, 206, 128, 255 },
+        SDL_Color{ 244, 188, 42, 255 },
+        SDL_Color{ 236, 56, 62, 255 }
+    };
+    if (state.heatmapMode == 2)
+    {
+        title = "HEATMAP: TEMPERATURE";
+        minLbl = "20 C";
+        maxLbl = "600+ C";
+        stops[0] = SDL_Color{ 48, 104, 192, 255 };
+        stops[1] = SDL_Color{ 42, 186, 212, 255 };
+        stops[2] = SDL_Color{ 248, 216, 52, 255 };
+        stops[3] = SDL_Color{ 246, 118, 34, 255 };
+        stops[4] = SDL_Color{ 242, 54, 48, 255 };
+    }
+    else if (state.heatmapMode == 3)
+    {
+        title = "HEATMAP: KINETIC ENERGY";
+        minLbl = "0 J";
+        maxLbl = "180+ J";
+        stops[0] = SDL_Color{ 52, 62, 152, 255 };
+        stops[1] = SDL_Color{ 38, 178, 168, 255 };
+        stops[2] = SDL_Color{ 148, 222, 64, 255 };
+        stops[3] = SDL_Color{ 248, 184, 38, 255 };
+        stops[4] = SDL_Color{ 236, 58, 112, 255 };
+    }
+
+    textRenderer.drawText(bx + 10, by + 5, title, titleCol, TextStyle::Small);
+
+    const int barX = bx + 10;
+    const int barY = by + 22;
+    const int barW = boxW - 20;
+    const int barH = 9;
+    for (int px = 0; px < barW; ++px)
+    {
+        const float u = (static_cast<float>(px) / static_cast<float>(std::max(1, barW - 1))) * 4.0f;
+        const int seg = std::clamp(static_cast<int>(u), 0, 3);
+        const float f = std::clamp(u - static_cast<float>(seg), 0.0f, 1.0f);
+        const SDL_Color& a = stops[seg];
+        const SDL_Color& b = stops[seg + 1];
+        SDL_SetRenderDrawColor(
+            sdl,
+            static_cast<Uint8>(a.r + (b.r - a.r) * f),
+            static_cast<Uint8>(a.g + (b.g - a.g) * f),
+            static_cast<Uint8>(a.b + (b.b - a.b) * f),
+            255
+        );
+        SDL_RenderDrawLine(sdl, barX + px, barY, barX + px, barY + barH - 1);
+    }
+
+    textRenderer.drawText(barX, barY + barH + 3, minLbl, subCol, TextStyle::Small);
+    const int maxW = textRenderer.measureWidth(maxLbl, TextStyle::Small);
+    textRenderer.drawText(barX + barW - maxW, barY + barH + 3, maxLbl, subCol, TextStyle::Small);
+}
+
 void EditorUI::renderBottomStatusBar(
     SDL_Renderer* sdl,
     const EditorViewState& state,
@@ -6929,6 +7070,7 @@ EditorActions EditorUI::render(
     // ---------------------------------------------------------------------
     const SDL_Rect canvas = getCanvasRect(windowWidth, windowHeight, state.leftToolbarCollapsed, state.sidebarCollapsed);
     renderViewportHudOverlay(sdl, canvas, state, bodyCount, softBodyCount, selectedBody, selectedSoftBody);
+    renderHeatmapLegend(sdl, canvas, state);
 
     if (state.isRecordingReplay || state.replayFrameCount > 1)
     {

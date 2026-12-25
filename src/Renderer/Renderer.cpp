@@ -286,6 +286,79 @@ SDL_Color Renderer::getBodyColor(const RigidBody& body) const
         return SDL_Color{ 255, 205, 70, 72 };
     }
 
+    if (options.heatmapMode > 0)
+    {
+        auto lerpColor = [](SDL_Color a, SDL_Color b, float t) -> SDL_Color
+        {
+            const float c = std::clamp(t, 0.0f, 1.0f);
+            return SDL_Color{
+                static_cast<Uint8>(a.r + (b.r - a.r) * c),
+                static_cast<Uint8>(a.g + (b.g - a.g) * c),
+                static_cast<Uint8>(a.b + (b.b - a.b) * c),
+                255
+            };
+        };
+        auto ramp5 = [&](float t, SDL_Color c0, SDL_Color c1, SDL_Color c2, SDL_Color c3, SDL_Color c4) -> SDL_Color
+        {
+            const float u = std::clamp(t, 0.0f, 1.0f) * 4.0f;
+            if (u < 1.0f) return lerpColor(c0, c1, u);
+            if (u < 2.0f) return lerpColor(c1, c2, u - 1.0f);
+            if (u < 3.0f) return lerpColor(c2, c3, u - 2.0f);
+            return lerpColor(c3, c4, u - 3.0f);
+        };
+
+        if (options.heatmapMode == 1) // Speed (0 .. 18+ m/s)
+        {
+            if (body.isStatic()) return SDL_Color{ 92, 102, 118, 255 };
+            const float t = std::clamp(body.getVelocity().magnitude() / 18.0f, 0.0f, 1.0f);
+            return ramp5(
+                t,
+                SDL_Color{ 42, 92, 198, 255 },
+                SDL_Color{ 36, 188, 224, 255 },
+                SDL_Color{ 46, 206, 128, 255 },
+                SDL_Color{ 244, 188, 42, 255 },
+                SDL_Color{ 236, 56, 62, 255 }
+            );
+        }
+        if (options.heatmapMode == 2) // Temperature (20 .. 600+ C)
+        {
+            const float t = std::clamp((body.getTemperature() - 20.0f) / 580.0f, 0.0f, 1.0f);
+            return ramp5(
+                t,
+                SDL_Color{ 48, 104, 192, 255 },
+                SDL_Color{ 42, 186, 212, 255 },
+                SDL_Color{ 248, 216, 52, 255 },
+                SDL_Color{ 246, 118, 34, 255 },
+                SDL_Color{ 242, 54, 48, 255 }
+            );
+        }
+        if (options.heatmapMode == 3) // Kinetic Energy (0 .. 180+ J)
+        {
+            if (body.isStatic()) return SDL_Color{ 92, 102, 118, 255 };
+            const float v = body.getVelocity().magnitude();
+            const float w = body.getAngularVelocity();
+            const float ke = 0.5f * body.getMass() * v * v + 0.5f * body.getMomentOfInertia() * w * w;
+            const float t = std::clamp(ke / 180.0f, 0.0f, 1.0f);
+            return ramp5(
+                t,
+                SDL_Color{ 52, 62, 152, 255 },
+                SDL_Color{ 38, 178, 168, 255 },
+                SDL_Color{ 148, 222, 64, 255 },
+                SDL_Color{ 248, 184, 38, 255 },
+                SDL_Color{ 236, 58, 112, 255 }
+            );
+        }
+        if (options.heatmapMode == 4) // Sleep / Motion State
+        {
+            if (body.isStatic()) return SDL_Color{ 102, 112, 128, 255 };
+            if (body.isKinematic()) return SDL_Color{ 52, 182, 224, 255 };
+            if (!body.isAwake()) return SDL_Color{ 68, 106, 168, 255 };
+            return (body.getVelocity().magnitude() >= 0.8f)
+                ? SDL_Color{ 48, 214, 134, 255 }
+                : SDL_Color{ 236, 168, 46, 255 };
+        }
+    }
+
     if (body.isKinematic())
     {
         return SDL_Color{ 65, 165, 190, 255 };

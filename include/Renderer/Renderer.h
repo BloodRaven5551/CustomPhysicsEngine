@@ -29,6 +29,7 @@ struct RenderOptions
     bool highlightSleepingBodies = true;
     bool drawCenterMarkers = false;
     bool drawContacts = true;
+    int heatmapMode = 0; // 0=Off, 1=Speed, 2=Temperature, 3=Kinetic Energy, 4=Sleep/Motion
 };
 
 class Renderer
