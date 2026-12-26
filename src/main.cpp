@@ -3034,11 +3034,68 @@ int main()
             }
         };
 
+        SoundEngine soundEngine;
+        const bool audioReady = soundEngine.init();
+        std::unordered_map<const PhysicsWorld::PortalPair*, float> prevPortalFlash;
+        std::unordered_map<const PhysicsWorld::TriggerRule*, float> prevTriggerFlash;
+
+        auto sampleLocalTimeScale = [&](const Vector2& wp) -> float
+        {
+            float scale = viewState.timeScale;
+            for (const PhysicsWorld::TimeZone* tz : world.getTimeZones())
+            {
+                if (tz != nullptr && tz->enabled &&
+                    wp.x >= tz->bounds.min.x && wp.x <= tz->bounds.max.x &&
+                    wp.y >= tz->bounds.min.y && wp.y <= tz->bounds.max.y)
+                {
+                    scale *= std::clamp(tz->timeScale, 0.1f, 3.0f);
+                }
+            }
+            return std::clamp(scale, 0.28f, 1.85f);
+        };
+
+        auto makeSpatialParams = [&](const Vector2& wp, float baseVol, float basePitch, SoundMaterial mat = SoundMaterial::Default) -> SoundPlayParams
+        {
+            SoundPlayParams p;
+            const Vector2 sp = renderer.worldToScreen(wp);
+            const float winW = std::max(1.0f, static_cast<float>(renderer.getWindowWidth()));
+            const float normX = (sp.x / winW) * 2.0f - 1.0f;
+            p.pan = std::clamp(normX, -0.92f, 0.92f);
+
+            const float zoomAtten = std::clamp(0.45f + viewState.cameraZoom * 0.42f, 0.35f, 1.15f);
+            p.volume = std::clamp(baseVol * zoomAtten, 0.0f, 1.25f);
+            p.pitch = std::clamp(basePitch * sampleLocalTimeScale(wp), 0.28f, 2.2f);
+            p.material = mat;
+            return p;
+        };
+
+        auto autoImpactMaterial = [](const RigidBody* a, const RigidBody* b) -> SoundMaterial
+        {
+            const bool anyFragile = (a && a->isFracturable()) || (b && b->isFracturable());
+            if (anyFragile) return SoundMaterial::Glass;
+            const float maxDynMass = std::max(
+                (a && a->isDynamic()) ? a->getMass() : 0.0f,
+                (b && b->isDynamic()) ? b->getMass() : 0.0f
+            );
+            if (maxDynMass >= 5.5f) return SoundMaterial::Heavy;
+            const bool anyBox = (a && (a->getColliderType() == ColliderType::OBB || a->getColliderType() == ColliderType::Compound)) ||
+                                (b && (b->getColliderType() == ColliderType::OBB || b->getColliderType() == ColliderType::Compound));
+            if (anyBox) return SoundMaterial::Metal;
+            return SoundMaterial::Default;
+        };
+
         auto flushPendingFractures = [&]()
         {
             std::vector<PhysicsWorld::FractureResult> fractured;
             if (world.processPendingFractures(bodies, &fractured) > 0)
             {
+                if (!fractured.empty() && fractured[0].parentBody != nullptr)
+                {
+                    soundEngine.play(
+                        SoundEvent::Shatter,
+                        makeSpatialParams(fractured[0].parentBody->getPosition(), 0.85f, 1.0f)
+                    );
+                }
                 cleanupFracturedResults(fractured);
                 setToast("Shattered into Voronoi shards!");
             }
@@ -3085,8 +3142,6 @@ int main()
         };
 
         loadPreset(ScenePreset::EmptySandbox);
-        SoundEngine soundEngine;
-        const bool audioReady = soundEngine.init();
         StudioSettings studioSettings;
         if (studioSettings.loadFromFile("settings.json"))
         {
@@ -4783,6 +4838,11 @@ int main()
                             );
                             cleanupFracturedResults(slicedBodies);
                             sliceFlashes.push_back(SliceFlash{ sliceStartWorld, sliceEndWorld, 0.0f, 0.28f });
+                            const Vector2 sliceMid = (sliceStartWorld + sliceEndWorld) * 0.5f;
+                            soundEngine.play(
+                                SoundEvent::SliceSnap,
+                                makeSpatialParams(sliceMid, cutCount > 0 ? 0.82f : 0.35f, cutCount > 0 ? 1.08f : 0.82f)
+                            );
                             if (cutCount > 0)
                             {
                                 setToast("Sliced " + std::to_string(cutCount) + " target(s)!");
@@ -4979,6 +5039,62 @@ int main()
 
                     world.update(kFixedDt);
                     flushPendingFractures();
+
+                    // Live spatial collision audio (velocity-scaled, material-aware, slow-mo pitch shifted)
+                    for (const PhysicsWorld::CollisionEvent& ev : world.getCollisionBeginEvents())
+                    {
+                        const float imp = std::fabs(ev.normalImpulse);
+                        if (imp > 0.85f)
+                        {
+                            const float vol = std::clamp((imp - 0.6f) / 14.0f, 0.10f, 0.95f);
+                            const float massRef = std::max(
+                                (ev.bodyA && ev.bodyA->isDynamic()) ? ev.bodyA->getMass() : 0.0f,
+                                (ev.bodyB && ev.bodyB->isDynamic()) ? ev.bodyB->getMass() : 0.0f
+                            );
+                            const float massPitch = std::clamp(1.18f - massRef * 0.04f, 0.72f, 1.24f);
+                            const SoundMaterial mat = autoImpactMaterial(ev.bodyA, ev.bodyB);
+                            soundEngine.play(
+                                SoundEvent::Impact,
+                                makeSpatialParams(ev.contactPoint, vol, massPitch, mat)
+                            );
+                        }
+                    }
+
+                    // Portal warp chime & TriggerRule blip rising-edge detection
+                    for (const PhysicsWorld::PortalPair* pp : world.getPortalPairs())
+                    {
+                        if (pp == nullptr) continue;
+                        const float prev = prevPortalFlash[pp];
+                        if (pp->flashTimer > prev + 0.08f)
+                        {
+                            soundEngine.play(SoundEvent::Portal, makeSpatialParams(pp->centerA, 0.65f, 1.0f));
+                        }
+                        prevPortalFlash[pp] = pp->flashTimer;
+                    }
+                    for (const PhysicsWorld::TriggerRule* tr : world.getTriggerRules())
+                    {
+                        if (tr == nullptr) continue;
+                        const float prev = prevTriggerFlash[tr];
+                        if (tr->flashTimer > prev + 0.08f)
+                        {
+                            const Vector2 wp = (tr->targetBody != nullptr)
+                                ? tr->targetBody->getPosition()
+                                : ((tr->sourceBody != nullptr) ? tr->sourceBody->getPosition() : viewState.cameraCenterWorld);
+                            soundEngine.play(SoundEvent::Trigger, makeSpatialParams(wp, 0.45f, 1.05f));
+                        }
+                        prevTriggerFlash[tr] = tr->flashTimer;
+                    }
+
+                    // Continuous rocket thruster roar scaled by active thrust & slow-mo time scale
+                    float maxThrustLevel = 0.0f;
+                    for (const PhysicsWorld::BodyThruster* t : world.getThrusters())
+                    {
+                        if (t == nullptr || !t->enabled || t->body == nullptr || removedBodies.contains(t->body)) continue;
+                        if (t->fuelCapacity > 0.0f && t->fuelRemaining <= 0.0f) continue;
+                        maxThrustLevel = std::max(maxThrustLevel, std::clamp(t->thrustForce / 45.0f, 0.25f, 1.0f));
+                    }
+                    soundEngine.setThrusterLevel(maxThrustLevel, std::clamp(viewState.timeScale, 0.4f, 1.5f));
+
                     if (viewState.vfxEnabled)
                     {
                         for (const PhysicsWorld::BodyThruster* t : world.getThrusters())
@@ -5010,27 +5126,23 @@ int main()
                         }
                     }
                     vfx.update(kFixedDt, world.getGravity());
-                    if (viewState.vfxEnabled)
+                    for (const SPHReactionEvent& rx : world.getSPHFluid().drainReactionEvents())
                     {
-                        for (const SPHReactionEvent& rx : world.getSPHFluid().drainReactionEvents())
+                        if (rx.type == SPHReactionType::Steam)
                         {
-                            if (rx.type == SPHReactionType::Steam)
-                            {
-                                vfx.emitSteam(rx.position, 2, rx.intensity);
-                            }
-                            else if (rx.type == SPHReactionType::FireDouse)
-                            {
-                                vfx.emitSteam(rx.position, 6, 1.5f);
-                            }
-                            else if (rx.type == SPHReactionType::OilIgnition)
-                            {
-                                vfx.emitFirePuff(rx.position, 2, rx.intensity);
-                            }
+                            if (viewState.vfxEnabled) vfx.emitSteam(rx.position, 2, rx.intensity);
+                            soundEngine.play(SoundEvent::SteamSplash, makeSpatialParams(rx.position, 0.28f * std::clamp(rx.intensity, 0.4f, 1.4f), 1.08f));
                         }
-                    }
-                    else
-                    {
-                        world.getSPHFluid().drainReactionEvents();
+                        else if (rx.type == SPHReactionType::FireDouse)
+                        {
+                            if (viewState.vfxEnabled) vfx.emitSteam(rx.position, 6, 1.5f);
+                            soundEngine.play(SoundEvent::SteamSplash, makeSpatialParams(rx.position, 0.62f, 0.92f));
+                        }
+                        else if (rx.type == SPHReactionType::OilIgnition)
+                        {
+                            if (viewState.vfxEnabled) vfx.emitFirePuff(rx.position, 2, rx.intensity);
+                            soundEngine.play(SoundEvent::Blast, makeSpatialParams(rx.position, 0.24f, 1.45f));
+                        }
                     }
                     totalSimSeconds += kFixedDt;
                     recorder.pushTelemetry(world, totalSimSeconds);
@@ -6649,6 +6761,7 @@ int main()
             for (const PhysicsWorld::ThermalBlastEvent& be : world.drainThermalBlastEvents())
             {
                 shockwaves.push_back(ShockwaveFX{ be.center, 0.0f, 0.42f, be.radius });
+                soundEngine.play(SoundEvent::Blast, makeSpatialParams(be.center, 0.95f, 0.95f));
                 if (viewState.vfxEnabled)
                 {
                     vfx.emitBlastFX(be.center, be.radius);
@@ -7591,6 +7704,10 @@ int main()
                 setToast(std::string("Reset ") + SoundEngine::getEventLabel(ev) + " to built-in SFX");
             }
             soundEngine.update(deltaTime);
+            if (viewState.paused)
+            {
+                soundEngine.setThrusterLevel(0.0f, 1.0f);
+            }
 
             {
                 StudioSettings currentSettings;
