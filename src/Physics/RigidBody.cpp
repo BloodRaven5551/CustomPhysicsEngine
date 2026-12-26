@@ -815,6 +815,13 @@ void RigidBody::setExplosiveStrength(float strength) { explosiveStrength = std::
 float RigidBody::getExplosiveFuse() const { return explosiveFuse; }
 void RigidBody::setExplosiveFuse(float seconds) { explosiveFuse = std::clamp(seconds, 0.0f, 10.0f); }
 
+bool RigidBody::isSoundEnabled() const { return soundEnabled; }
+void RigidBody::setSoundEnabled(bool enabled) { soundEnabled = enabled; }
+int RigidBody::getSoundMaterial() const { return soundMaterial; }
+void RigidBody::setSoundMaterial(int matIndex) { soundMaterial = std::clamp(matIndex, 0, 4); }
+const std::string& RigidBody::getCustomImpactSoundPath() const { return customImpactSoundPath; }
+void RigidBody::setCustomImpactSoundPath(const std::string& path) { customImpactSoundPath = path; }
+
 void RigidBody::setFractureGeneration(int generation)
 {
     fractureGeneration = std::max(0, generation);

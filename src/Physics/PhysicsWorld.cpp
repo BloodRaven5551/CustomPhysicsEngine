@@ -2923,6 +2923,9 @@ std::size_t PhysicsWorld::processPendingFractures(
         const bool parentFlammable = parent->isFlammable();
         const bool parentBurning = parent->isBurning();
         const float parentBurnTimer = parent->getBurnTimer();
+        const bool parentSoundOn = parent->isSoundEnabled();
+        const int parentSoundMat = parent->getSoundMaterial();
+        const std::string parentCustomSound = parent->getCustomImpactSoundPath();
 
         removeBody(parent);
         fracturedParents++;
@@ -2987,6 +2990,9 @@ std::size_t PhysicsWorld::processPendingFractures(
             shard.setFlammable(parentFlammable);
             shard.setBurning(parentBurning);
             shard.setBurnTimer(parentBurnTimer);
+            shard.setSoundEnabled(parentSoundOn);
+            shard.setSoundMaterial(parentSoundMat);
+            shard.setCustomImpactSoundPath(parentCustomSound);
             shard.setAwake(true);
 
             addBody(&shard);
@@ -3140,6 +3146,9 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
         const bool parentFlammable = parent->isFlammable();
         const bool parentBurning = parent->isBurning();
         const float parentBurnTimer = parent->getBurnTimer();
+        const bool parentSoundOn = parent->isSoundEnabled();
+        const int parentSoundMat = parent->getSoundMaterial();
+        const std::string parentCustomSound = parent->getCustomImpactSoundPath();
         const int parentGen = parent->getFractureGeneration();
         const int parentMaxDepth = parent->getMaxFractureDepth();
         const float parentFracThresh = parent->getFractureImpulseThreshold();
@@ -3207,6 +3216,9 @@ std::size_t PhysicsWorld::sliceBodiesWithSegment(
             piece.setFlammable(parentFlammable);
             piece.setBurning(parentBurning);
             piece.setBurnTimer(parentBurnTimer);
+            piece.setSoundEnabled(parentSoundOn);
+            piece.setSoundMaterial(parentSoundMat);
+            piece.setCustomImpactSoundPath(parentCustomSound);
 
             addBody(&piece);
             res.shards.push_back(&piece);

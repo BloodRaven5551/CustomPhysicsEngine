@@ -1,6 +1,8 @@
 
 #pragma once
 
+#include <string>
+
 #include "Math/Vector2.h"
 #include "Collision/AABBCollider.h"
 #include "Collision/CapsuleCollider.h"
@@ -93,6 +95,11 @@ private:
     float explosiveRadius = 4.2f;
     float explosiveStrength = 28.0f;
     float explosiveFuse = 0.65f;
+
+    // Pure-data per-object audio settings (zero audio dependencies in Physics core)
+    bool soundEnabled = true;
+    int soundMaterial = 0; // 0=Auto, 1=Default, 2=Metal, 3=Glass, 4=Heavy
+    std::string customImpactSoundPath;
 
     Material material;
     CollisionFilter filter;
@@ -299,6 +306,13 @@ public:
     void setExplosiveStrength(float strength);
     float getExplosiveFuse() const;
     void setExplosiveFuse(float seconds);
+
+    bool isSoundEnabled() const;
+    void setSoundEnabled(bool enabled);
+    int getSoundMaterial() const;
+    void setSoundMaterial(int matIndex);
+    const std::string& getCustomImpactSoundPath() const;
+    void setCustomImpactSoundPath(const std::string& path);
 
     const CollisionFilter& getCollisionFilter() const;
     void setCollisionFilter(const CollisionFilter& newFilter);

@@ -674,6 +674,9 @@ std::string SceneSerializer::serializeToJson(
             << ",\n      \"explosiveRadius\": " << fmtNum(b->getExplosiveRadius())
             << ",\n      \"explosiveStrength\": " << fmtNum(b->getExplosiveStrength())
             << ",\n      \"explosiveFuse\": " << fmtNum(b->getExplosiveFuse())
+            << ",\n      \"soundEnabled\": " << (b->isSoundEnabled() ? "true" : "false")
+            << ",\n      \"soundMaterial\": " << b->getSoundMaterial()
+            << ",\n      \"customImpactSoundPath\": " << escapeJsonString(b->getCustomImpactSoundPath())
             << ",\n      \"filter\": ";
         writeFilter(oss, b->getCollisionFilter());
         oss << ",\n      \"shape\": " << escapeJsonString(colliderTypeToString(b->getColliderType())) << ",\n";
@@ -1401,6 +1404,9 @@ bool SceneSerializer::deserializeFromJson(
             body.setExplosiveRadius(bv.asFloat("explosiveRadius", 4.2f));
             body.setExplosiveStrength(bv.asFloat("explosiveStrength", 28.0f));
             body.setExplosiveFuse(bv.asFloat("explosiveFuse", 0.65f));
+            body.setSoundEnabled(bv.asBool("soundEnabled", true));
+            body.setSoundMaterial(bv.asInt("soundMaterial", 0));
+            body.setCustomImpactSoundPath(bv.asString("customImpactSoundPath", ""));
             body.setCollisionFilter(readFilter(bv, "filter"));
 
             if (bType != BodyType::Static)

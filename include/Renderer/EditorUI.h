@@ -368,6 +368,9 @@ struct EditorActions
     int importSoundEvent = -1;
     int resetSoundEvent = -1;
     int toggleMuteSoundEvent = -1;
+    bool importSelectedSound = false;
+    bool previewSelectedSound = false;
+    bool resetSelectedSound = false;
 
     int requestedSelectedShape = -1;
     bool selectedMassChanged = false;

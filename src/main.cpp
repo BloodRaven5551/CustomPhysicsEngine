@@ -1298,6 +1298,9 @@ namespace
         copy.setExplosiveRadius(src.getExplosiveRadius());
         copy.setExplosiveStrength(src.getExplosiveStrength());
         copy.setExplosiveFuse(src.getExplosiveFuse());
+        copy.setSoundEnabled(src.isSoundEnabled());
+        copy.setSoundMaterial(src.getSoundMaterial());
+        copy.setCustomImpactSoundPath(src.getCustomImpactSoundPath());
         copy.setCollisionFilter(src.getCollisionFilter());
         if (src.isKinematic())
         {
@@ -1521,6 +1524,9 @@ int main()
             float explosiveRadius = 4.2f;
             float explosiveStrength = 28.0f;
             float explosiveFuse = 0.65f;
+            bool soundEnabled = true;
+            int soundMaterial = 0;
+            std::string customImpactSoundPath;
             CollisionFilter filter;
             Vector2 originalPos{ 0.0f, 0.0f };
             float scaleFactor = 1.0f;
@@ -2750,6 +2756,9 @@ int main()
             dst.explosiveRadius = src.getExplosiveRadius();
             dst.explosiveStrength = src.getExplosiveStrength();
             dst.explosiveFuse = src.getExplosiveFuse();
+            dst.soundEnabled = src.isSoundEnabled();
+            dst.soundMaterial = src.getSoundMaterial();
+            dst.customImpactSoundPath = src.getCustomImpactSoundPath();
             dst.filter = src.getCollisionFilter();
             dst.originalPos = src.getPosition();
             dst.scaleFactor = rigidScaleFactors.contains(&src) ? rigidScaleFactors[&src] : 1.0f;
@@ -2821,6 +2830,9 @@ int main()
             copy.setExplosiveRadius(src.explosiveRadius);
             copy.setExplosiveStrength(src.explosiveStrength);
             copy.setExplosiveFuse(src.explosiveFuse);
+            copy.setSoundEnabled(src.soundEnabled);
+            copy.setSoundMaterial(src.soundMaterial);
+            copy.setCustomImpactSoundPath(src.customImpactSoundPath);
             copy.setCollisionFilter(src.filter);
             if (src.bodyType == BodyType::Kinematic)
             {
@@ -5040,9 +5052,15 @@ int main()
                     world.update(kFixedDt);
                     flushPendingFractures();
 
-                    // Live spatial collision audio (velocity-scaled, material-aware, slow-mo pitch shifted)
+                    // Live spatial collision audio (per-object mute, material override, custom SFX, slow-mo pitch)
                     for (const PhysicsWorld::CollisionEvent& ev : world.getCollisionBeginEvents())
                     {
+                        const bool aSnd = (ev.bodyA != nullptr) && ev.bodyA->isSoundEnabled();
+                        const bool bSnd = (ev.bodyB != nullptr) && ev.bodyB->isSoundEnabled();
+                        if (!aSnd && !bSnd)
+                        {
+                            continue;
+                        }
                         const float imp = std::fabs(ev.normalImpulse);
                         if (imp > 0.85f)
                         {
@@ -5052,11 +5070,39 @@ int main()
                                 (ev.bodyB && ev.bodyB->isDynamic()) ? ev.bodyB->getMass() : 0.0f
                             );
                             const float massPitch = std::clamp(1.18f - massRef * 0.04f, 0.72f, 1.24f);
-                            const SoundMaterial mat = autoImpactMaterial(ev.bodyA, ev.bodyB);
-                            soundEngine.play(
-                                SoundEvent::Impact,
-                                makeSpatialParams(ev.contactPoint, vol, massPitch, mat)
-                            );
+
+                            // Prefer explicit per-object material or custom impact sound (Dynamic bodies first)
+                            auto pickSoundOwner = [&]() -> const RigidBody*
+                            {
+                                if (aSnd && ev.bodyA->isDynamic() && (!ev.bodyA->getCustomImpactSoundPath().empty() || ev.bodyA->getSoundMaterial() != 0))
+                                    return ev.bodyA;
+                                if (bSnd && ev.bodyB->isDynamic() && (!ev.bodyB->getCustomImpactSoundPath().empty() || ev.bodyB->getSoundMaterial() != 0))
+                                    return ev.bodyB;
+                                if (aSnd && !ev.bodyA->getCustomImpactSoundPath().empty())
+                                    return ev.bodyA;
+                                if (bSnd && !ev.bodyB->getCustomImpactSoundPath().empty())
+                                    return ev.bodyB;
+                                if (aSnd && ev.bodyA->getSoundMaterial() != 0)
+                                    return ev.bodyA;
+                                if (bSnd && ev.bodyB->getSoundMaterial() != 0)
+                                    return ev.bodyB;
+                                return nullptr;
+                            };
+                            const RigidBody* owner = pickSoundOwner();
+                            SoundMaterial mat = autoImpactMaterial(ev.bodyA, ev.bodyB);
+                            if (owner != nullptr && owner->getSoundMaterial() > 0)
+                            {
+                                mat = static_cast<SoundMaterial>(owner->getSoundMaterial() - 1);
+                            }
+                            const SoundPlayParams sp = makeSpatialParams(ev.contactPoint, vol, massPitch, mat);
+                            if (owner != nullptr && !owner->getCustomImpactSoundPath().empty())
+                            {
+                                soundEngine.playCustomFile(owner->getCustomImpactSoundPath(), SoundEvent::Impact, sp);
+                            }
+                            else
+                            {
+                                soundEngine.play(SoundEvent::Impact, sp);
+                            }
                         }
                     }
 
@@ -7702,6 +7748,40 @@ int main()
                 soundEngine.resetEventSound(ev);
                 viewState.audioCustomPaths[static_cast<std::size_t>(actions.resetSoundEvent)].clear();
                 setToast(std::string("Reset ") + SoundEngine::getEventLabel(ev) + " to built-in SFX");
+            }
+            if (actions.importSelectedSound && selectedBody != nullptr)
+            {
+                const std::string picked = FileDialog::openAudioFile(renderer.getSDLWindow());
+                if (!picked.empty())
+                {
+                    selectedBody->setCustomImpactSoundPath(picked);
+                    selectedBody->setSoundEnabled(true);
+                    SoundPlayParams p = makeSpatialParams(selectedBody->getPosition(), 0.85f, 1.0f);
+                    p.bypassCooldown = true;
+                    soundEngine.playCustomFile(picked, SoundEvent::Impact, p);
+                    setToast("Assigned custom impact sound to body");
+                }
+            }
+            if (actions.previewSelectedSound && selectedBody != nullptr)
+            {
+                const int m = selectedBody->getSoundMaterial();
+                const SoundMaterial mat = (m > 0) ? static_cast<SoundMaterial>(m - 1) : autoImpactMaterial(selectedBody, nullptr);
+                SoundPlayParams p = makeSpatialParams(selectedBody->getPosition(), 0.85f, 1.0f, mat);
+                p.bypassCooldown = true;
+                if (!selectedBody->getCustomImpactSoundPath().empty())
+                {
+                    soundEngine.playCustomFile(selectedBody->getCustomImpactSoundPath(), SoundEvent::Impact, p);
+                }
+                else
+                {
+                    soundEngine.play(SoundEvent::Impact, p);
+                }
+            }
+            if (actions.resetSelectedSound && selectedBody != nullptr)
+            {
+                selectedBody->setCustomImpactSoundPath("");
+                selectedBody->setSoundMaterial(0);
+                setToast("Reset object sound to Auto default");
             }
             soundEngine.update(deltaTime);
             if (viewState.paused)

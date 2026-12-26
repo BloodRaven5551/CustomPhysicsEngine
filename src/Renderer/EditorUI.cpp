@@ -2969,6 +2969,54 @@ int EditorUI::renderInspectTab(
                     actions.detonateSelectedBody = true;
                 }
                 sy += 24;
+
+                // Per-Object Sound & Custom Impact Override
+                drawSectionLabel(
+                    sdl,
+                    sx,
+                    sy,
+                    sw,
+                    "OBJECT SOUND",
+                    "Per-Object Audio",
+                    "Mute this individual body, pick its impact material tone, or attach a custom .wav/.mp3/.flac/.ogg sound."
+                );
+                sy += 20;
+                bool sndOn = selectedBody->isSoundEnabled();
+                if (drawSwitchRow(sdl, sx, sy, sw, "Sound Enabled", sndOn, "", "", SDL_Color{ 52, 206, 138, 255 }))
+                {
+                    selectedBody->setSoundEnabled(sndOn);
+                }
+                sy += 22;
+                const char* matLabels[5] = { "Auto", "Def", "Metal", "Glass", "Heavy" };
+                const int matW = (sw - 16) / 5;
+                const int curMat = selectedBody->getSoundMaterial();
+                for (int mi = 0; mi < 5; ++mi)
+                {
+                    if (drawPillButton(sdl, SDL_Rect{ sx + mi * (matW + 4), sy, matW, 19 }, matLabels[mi], curMat == mi, accentColor(), true))
+                    {
+                        selectedBody->setSoundMaterial(mi);
+                    }
+                }
+                sy += 23;
+                const bool hasObjSound = !selectedBody->getCustomImpactSoundPath().empty();
+                const int sndThird = (sw - 8) / 3;
+                if (drawPillButton(sdl, SDL_Rect{ sx, sy, sndThird, 20 }, "> Test", false, accentColor(), true))
+                {
+                    actions.previewSelectedSound = true;
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + sndThird + 4, sy, sndThird, 20 }, hasObjSound ? "Imp *" : "Import", hasObjSound, SDL_Color{ 217, 130, 43, 255 }, true))
+                {
+                    actions.importSelectedSound = true;
+                }
+                if (drawPillButton(sdl, SDL_Rect{ sx + (sndThird + 4) * 2, sy, sndThird, 20 }, "Reset", false, SDL_Color{ 192, 68, 68, 255 }, true))
+                {
+                    actions.resetSelectedSound = true;
+                }
+                if (hasObjSound && isInside(SDL_Rect{ sx + sndThird + 4, sy, sndThird, 20 }, mouseX, mouseY))
+                {
+                    queueTooltip(sx - 278, sy - 8, "Custom Object Sound", selectedBody->getCustomImpactSoundPath());
+                }
+                sy += 24;
             }
 
             // Collision Filter Layers (categoryBits, maskBits, groupIndex)
