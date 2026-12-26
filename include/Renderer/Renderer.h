@@ -235,6 +235,12 @@ public:
         float radiusMeters,
         float alphaFactor
     ) const;
+    void drawAcousticRipple(
+        const Vector2& centerWorld,
+        float radiusMeters,
+        float alphaFactor,
+        SDL_Color color
+    ) const;
     void drawFieldCursor(
         const Vector2& centerWorld,
         float radiusMeters,

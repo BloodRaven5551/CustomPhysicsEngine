@@ -3199,6 +3199,39 @@ void Renderer::drawShockwaveRing(
     }
 }
 
+void Renderer::drawAcousticRipple(
+    const Vector2& centerWorld,
+    float radiusMeters,
+    float alphaFactor,
+    SDL_Color color
+) const
+{
+    if (radiusMeters <= 0.02f || alphaFactor <= 0.01f)
+    {
+        return;
+    }
+
+    SDL_SetRenderDrawBlendMode(sdlRenderer, SDL_BLENDMODE_BLEND);
+    auto drawRing = [&](float r, Uint8 a)
+    {
+        if (r <= 0.02f || a == 0) return;
+        SDL_SetRenderDrawColor(sdlRenderer, color.r, color.g, color.b, a);
+        constexpr int kSegments = 36;
+        for (int i = 0; i < kSegments; ++i)
+        {
+            const float t0 = (kTwoPi * static_cast<float>(i)) / kSegments;
+            const float t1 = (kTwoPi * static_cast<float>(i + 1)) / kSegments;
+            const Vector2 p0 = worldToScreen(centerWorld + Vector2(std::cos(t0), std::sin(t0)) * r);
+            const Vector2 p1 = worldToScreen(centerWorld + Vector2(std::cos(t1), std::sin(t1)) * r);
+            SDL_RenderDrawLine(sdlRenderer, static_cast<int>(p0.x), static_cast<int>(p0.y), static_cast<int>(p1.x), static_cast<int>(p1.y));
+        }
+    };
+
+    const float clamped = std::clamp(alphaFactor, 0.0f, 1.0f);
+    drawRing(radiusMeters, static_cast<Uint8>(clamped * 165.0f));
+    drawRing(radiusMeters * 0.78f, static_cast<Uint8>(clamped * 75.0f));
+}
+
 void Renderer::drawFieldCursor(
     const Vector2& centerWorld,
     float radiusMeters,

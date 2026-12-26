@@ -22,6 +22,7 @@
   "vfxEnabled": true,
   "motionTrailsEnabled": true,
   "audioEnabled": true,
+  "showSoundRipples": true,
   "masterVolume": 1,
   "audioMuted_0": false,
   "audioPath_0": "",

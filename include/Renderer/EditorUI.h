@@ -169,6 +169,7 @@ struct EditorViewState
     int heatmapMode = 0;      // 0=Off, 1=Speed, 2=Temperature, 3=KE, 4=Sleep/Motion
     bool showPrefabShelf = false;
     bool audioEnabled = true;
+    bool showSoundRipples = true;
     bool audioDeviceAvailable = true;
     float masterVolume = 0.72f;
     std::array<bool, 8> audioEventMuted{};

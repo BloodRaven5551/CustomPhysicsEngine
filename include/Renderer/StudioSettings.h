@@ -43,6 +43,7 @@ struct StudioSettings
     bool motionTrailsEnabled = true;
 
     bool audioEnabled = true;
+    bool showSoundRipples = true;
     float masterVolume = 0.72f;
     std::array<bool, 8> audioEventMuted{};
     std::array<std::string, 8> audioCustomPaths{};
@@ -72,6 +73,7 @@ struct StudioSettings
         vfxEnabled = s.vfxEnabled;
         motionTrailsEnabled = s.motionTrailsEnabled;
         audioEnabled = s.audioEnabled;
+        showSoundRipples = s.showSoundRipples;
         masterVolume = std::clamp(s.masterVolume, 0.0f, 1.0f);
         audioEventMuted = s.audioEventMuted;
         audioCustomPaths = s.audioCustomPaths;
@@ -102,6 +104,7 @@ struct StudioSettings
         s.vfxEnabled = vfxEnabled;
         s.motionTrailsEnabled = motionTrailsEnabled;
         s.audioEnabled = audioEnabled;
+        s.showSoundRipples = showSoundRipples;
         s.masterVolume = std::clamp(masterVolume, 0.0f, 1.0f);
         s.audioEventMuted = audioEventMuted;
         s.audioCustomPaths = audioCustomPaths;
@@ -132,6 +135,7 @@ struct StudioSettings
                vfxEnabled == other.vfxEnabled &&
                motionTrailsEnabled == other.motionTrailsEnabled &&
                audioEnabled == other.audioEnabled &&
+               showSoundRipples == other.showSoundRipples &&
                std::fabs(masterVolume - other.masterVolume) < 0.001f &&
                audioEventMuted == other.audioEventMuted &&
                audioCustomPaths == other.audioCustomPaths;
@@ -169,6 +173,7 @@ struct StudioSettings
             << "  \"vfxEnabled\": " << b(vfxEnabled) << ",\n"
             << "  \"motionTrailsEnabled\": " << b(motionTrailsEnabled) << ",\n"
             << "  \"audioEnabled\": " << b(audioEnabled) << ",\n"
+            << "  \"showSoundRipples\": " << b(showSoundRipples) << ",\n"
             << "  \"masterVolume\": " << std::clamp(masterVolume, 0.0f, 1.0f) << ",\n";
         auto escapeStr = [](const std::string& raw)
         {
@@ -288,6 +293,7 @@ struct StudioSettings
             else if (key == "vfxEnabled") { vfxEnabled = parseBool(); parsedAny = true; }
             else if (key == "motionTrailsEnabled") { motionTrailsEnabled = parseBool(); parsedAny = true; }
             else if (key == "audioEnabled") { audioEnabled = parseBool(); parsedAny = true; }
+            else if (key == "showSoundRipples") { showSoundRipples = parseBool(); parsedAny = true; }
             else if (key == "masterVolume") { masterVolume = parseFloat(masterVolume, 0.0f, 1.0f); parsedAny = true; }
             else if (key.rfind("audioMuted_", 0) == 0 && key.size() == 12)
             {

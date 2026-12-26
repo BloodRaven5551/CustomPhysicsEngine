@@ -2115,6 +2115,18 @@ int EditorUI::renderWorldTab(
         }
     }
     sy += 4;
+    drawSwitchRow(
+        sdl,
+        sx,
+        sy,
+        sw,
+        "Sound-Wave Ripples",
+        state.showSoundRipples,
+        "Acoustic Ripples",
+        "Shows expanding translucent wave rings from loud impacts, blasts, shatters, slices, and portals — great even when muted.",
+        SDL_Color{ 76, 198, 240, 255 }
+    );
+    sy += 24;
     if (drawPillButton(sdl, SDL_Rect{ sx, sy, portalHalfW, 20 }, "Clear VFX", false, SDL_Color{ 192, 68, 68, 255 }, true))
     {
         actions.clearVFX = true;
@@ -3950,6 +3962,7 @@ void EditorUI::renderActiveMenuDropdown(
             { false, "Prefab Shelf",            "Ctrl+P",     state.showPrefabShelf, true, true, 318 },
             { false, "Cycle Heatmap Mode",      "",           state.heatmapMode > 0, true, true, 319 },
             { false, "Audio Enabled",           "",           state.audioEnabled, true, true, 320 },
+            { false, "Sound-Wave Ripples",      "",           state.showSoundRipples, true, true, 321 },
             { false, "Toggle Fullscreen",       "F11",        false, false, true, 312 }
         };
         break;
@@ -4133,6 +4146,7 @@ void EditorUI::renderActiveMenuDropdown(
             case 318: state.showPrefabShelf = !state.showPrefabShelf; break;
             case 319: state.heatmapMode = (state.heatmapMode + 1) % 5; break;
             case 320: state.audioEnabled = !state.audioEnabled; actions.audioSettingsChanged = true; break;
+            case 321: state.showSoundRipples = !state.showSoundRipples; break;
             case 401: actions.selectLatestBody = true; break;
             case 402: actions.selectNextBody = true; break;
             case 403: actions.deselectAll = true; break;
@@ -4536,6 +4550,7 @@ void EditorUI::renderCommandPaletteModal(
     addCmd("View", "Heatmap: Kinetic Energy (J)", "", "energy joules mass velocity overlay", true, [&]() { state.heatmapMode = 3; });
     addCmd("View", "Heatmap: Sleep / Motion State", "", "sleeping awake static kinematic overlay", true, [&]() { state.heatmapMode = 4; });
     addCmd("View", state.audioEnabled ? "Mute Audio (OFF)" : "Enable Audio (ON)", "", "sound sfx volume mute unmute", true, [&]() { state.audioEnabled = !state.audioEnabled; actions.audioSettingsChanged = true; });
+    addCmd("View", state.showSoundRipples ? "Hide Sound-Wave Ripples" : "Show Sound-Wave Ripples", "", "acoustic waves rings visual sound", true, [&]() { state.showSoundRipples = !state.showSoundRipples; });
     addCmd("View", "Preview Sound: Impact", "", "audio test sfx collision", true, [&]() { actions.previewSoundEvent = 0; });
     addCmd("View", "Preview Sound: Blast", "", "audio test sfx explosion boom", true, [&]() { actions.previewSoundEvent = 1; });
     addCmd("View", "Preview Sound: Shatter", "", "audio test sfx glass fracture", true, [&]() { actions.previewSoundEvent = 2; });

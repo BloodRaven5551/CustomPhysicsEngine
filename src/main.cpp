@@ -1323,6 +1323,15 @@ namespace
         float maxRadius = 4.5f;
     };
 
+    struct AcousticRippleFX
+    {
+        Vector2 center;
+        float age = 0.0f;
+        float duration = 0.45f;
+        float maxRadius = 2.0f;
+        SDL_Color color{ 86, 198, 240, 255 };
+    };
+
     void triggerRadialBlast(
         PhysicsWorld& world,
         std::vector<SoftBody>& softBodies,
@@ -3048,6 +3057,20 @@ int main()
 
         SoundEngine soundEngine;
         const bool audioReady = soundEngine.init();
+        std::vector<AcousticRippleFX> acousticRipples;
+        acousticRipples.reserve(48);
+        auto emitAcousticRipple = [&](const Vector2& wp, float radius, float duration, SDL_Color col)
+        {
+            if (!viewState.showSoundRipples)
+            {
+                return;
+            }
+            if (acousticRipples.size() >= 40)
+            {
+                acousticRipples.erase(acousticRipples.begin());
+            }
+            acousticRipples.push_back(AcousticRippleFX{ wp, 0.0f, duration, radius, col });
+        };
         std::unordered_map<const PhysicsWorld::PortalPair*, float> prevPortalFlash;
         std::unordered_map<const PhysicsWorld::TriggerRule*, float> prevTriggerFlash;
 
@@ -3103,10 +3126,12 @@ int main()
             {
                 if (!fractured.empty() && fractured[0].parentBody != nullptr)
                 {
+                    const Vector2 fp = fractured[0].parentBody->getPosition();
                     soundEngine.play(
                         SoundEvent::Shatter,
-                        makeSpatialParams(fractured[0].parentBody->getPosition(), 0.85f, 1.0f)
+                        makeSpatialParams(fp, 0.85f, 1.0f)
                     );
+                    emitAcousticRipple(fp, 2.8f, 0.48f, SDL_Color{ 138, 224, 255, 255 });
                 }
                 cleanupFracturedResults(fractured);
                 setToast("Shattered into Voronoi shards!");
@@ -4857,6 +4882,7 @@ int main()
                             );
                             if (cutCount > 0)
                             {
+                                emitAcousticRipple(sliceMid, 2.1f, 0.36f, SDL_Color{ 192, 146, 255, 255 });
                                 setToast("Sliced " + std::to_string(cutCount) + " target(s)!");
                             }
                         }
@@ -5052,7 +5078,10 @@ int main()
                     world.update(kFixedDt);
                     flushPendingFractures();
 
-                    // Live spatial collision audio (per-object mute, material override, custom SFX, slow-mo pitch)
+                    // Live spatial collision audio (top 3 loudest impacts per substep prevents collapse mud)
+                    struct ImpactCandidate { const PhysicsWorld::CollisionEvent* ev; float imp; };
+                    std::vector<ImpactCandidate> loudImpacts;
+                    loudImpacts.reserve(8);
                     for (const PhysicsWorld::CollisionEvent& ev : world.getCollisionBeginEvents())
                     {
                         const bool aSnd = (ev.bodyA != nullptr) && ev.bodyA->isSoundEnabled();
@@ -5062,47 +5091,66 @@ int main()
                             continue;
                         }
                         const float imp = std::fabs(ev.normalImpulse);
-                        if (imp > 0.85f)
+                        if (imp > 1.15f)
                         {
-                            const float vol = std::clamp((imp - 0.6f) / 14.0f, 0.10f, 0.95f);
-                            const float massRef = std::max(
-                                (ev.bodyA && ev.bodyA->isDynamic()) ? ev.bodyA->getMass() : 0.0f,
-                                (ev.bodyB && ev.bodyB->isDynamic()) ? ev.bodyB->getMass() : 0.0f
-                            );
-                            const float massPitch = std::clamp(1.18f - massRef * 0.04f, 0.72f, 1.24f);
+                            loudImpacts.push_back(ImpactCandidate{ &ev, imp });
+                        }
+                    }
+                    std::sort(loudImpacts.begin(), loudImpacts.end(), [](const ImpactCandidate& a, const ImpactCandidate& b)
+                    {
+                        return a.imp > b.imp;
+                    });
+                    const std::size_t maxPerStep = std::min<std::size_t>(3, loudImpacts.size());
+                    for (std::size_t ci = 0; ci < maxPerStep; ++ci)
+                    {
+                        const PhysicsWorld::CollisionEvent& ev = *loudImpacts[ci].ev;
+                        const float imp = loudImpacts[ci].imp;
+                        const bool aSnd = (ev.bodyA != nullptr) && ev.bodyA->isSoundEnabled();
+                        const bool bSnd = (ev.bodyB != nullptr) && ev.bodyB->isSoundEnabled();
+                        const float vol = std::clamp((imp - 0.85f) / 14.0f, 0.12f, 0.92f);
+                        const float massRef = std::max(
+                            (ev.bodyA && ev.bodyA->isDynamic()) ? ev.bodyA->getMass() : 0.0f,
+                            (ev.bodyB && ev.bodyB->isDynamic()) ? ev.bodyB->getMass() : 0.0f
+                        );
+                        const float massPitch = std::clamp(1.18f - massRef * 0.04f, 0.72f, 1.24f);
 
-                            // Prefer explicit per-object material or custom impact sound (Dynamic bodies first)
-                            auto pickSoundOwner = [&]() -> const RigidBody*
-                            {
-                                if (aSnd && ev.bodyA->isDynamic() && (!ev.bodyA->getCustomImpactSoundPath().empty() || ev.bodyA->getSoundMaterial() != 0))
-                                    return ev.bodyA;
-                                if (bSnd && ev.bodyB->isDynamic() && (!ev.bodyB->getCustomImpactSoundPath().empty() || ev.bodyB->getSoundMaterial() != 0))
-                                    return ev.bodyB;
-                                if (aSnd && !ev.bodyA->getCustomImpactSoundPath().empty())
-                                    return ev.bodyA;
-                                if (bSnd && !ev.bodyB->getCustomImpactSoundPath().empty())
-                                    return ev.bodyB;
-                                if (aSnd && ev.bodyA->getSoundMaterial() != 0)
-                                    return ev.bodyA;
-                                if (bSnd && ev.bodyB->getSoundMaterial() != 0)
-                                    return ev.bodyB;
-                                return nullptr;
-                            };
-                            const RigidBody* owner = pickSoundOwner();
-                            SoundMaterial mat = autoImpactMaterial(ev.bodyA, ev.bodyB);
-                            if (owner != nullptr && owner->getSoundMaterial() > 0)
-                            {
-                                mat = static_cast<SoundMaterial>(owner->getSoundMaterial() - 1);
-                            }
-                            const SoundPlayParams sp = makeSpatialParams(ev.contactPoint, vol, massPitch, mat);
-                            if (owner != nullptr && !owner->getCustomImpactSoundPath().empty())
-                            {
-                                soundEngine.playCustomFile(owner->getCustomImpactSoundPath(), SoundEvent::Impact, sp);
-                            }
-                            else
-                            {
-                                soundEngine.play(SoundEvent::Impact, sp);
-                            }
+                        auto pickSoundOwner = [&]() -> const RigidBody*
+                        {
+                            if (aSnd && ev.bodyA->isDynamic() && (!ev.bodyA->getCustomImpactSoundPath().empty() || ev.bodyA->getSoundMaterial() != 0))
+                                return ev.bodyA;
+                            if (bSnd && ev.bodyB->isDynamic() && (!ev.bodyB->getCustomImpactSoundPath().empty() || ev.bodyB->getSoundMaterial() != 0))
+                                return ev.bodyB;
+                            if (aSnd && !ev.bodyA->getCustomImpactSoundPath().empty())
+                                return ev.bodyA;
+                            if (bSnd && !ev.bodyB->getCustomImpactSoundPath().empty())
+                                return ev.bodyB;
+                            if (aSnd && ev.bodyA->getSoundMaterial() != 0)
+                                return ev.bodyA;
+                            if (bSnd && ev.bodyB->getSoundMaterial() != 0)
+                                return ev.bodyB;
+                            return nullptr;
+                        };
+                        const RigidBody* owner = pickSoundOwner();
+                        SoundMaterial mat = autoImpactMaterial(ev.bodyA, ev.bodyB);
+                        if (owner != nullptr && owner->getSoundMaterial() > 0)
+                        {
+                            mat = static_cast<SoundMaterial>(owner->getSoundMaterial() - 1);
+                        }
+                        const SoundPlayParams sp = makeSpatialParams(ev.contactPoint, vol, massPitch, mat);
+                        if (owner != nullptr && !owner->getCustomImpactSoundPath().empty())
+                        {
+                            soundEngine.playCustomFile(owner->getCustomImpactSoundPath(), SoundEvent::Impact, sp);
+                        }
+                        else
+                        {
+                            soundEngine.play(SoundEvent::Impact, sp);
+                        }
+                        if (imp > 2.2f)
+                        {
+                            const SDL_Color rCol = (imp > 10.0f)
+                                ? SDL_Color{ 248, 178, 56, 255 }
+                                : SDL_Color{ 86, 198, 240, 255 };
+                            emitAcousticRipple(ev.contactPoint, std::clamp(0.7f + imp * 0.14f, 0.85f, 3.2f), 0.38f, rCol);
                         }
                     }
 
@@ -5114,6 +5162,7 @@ int main()
                         if (pp->flashTimer > prev + 0.08f)
                         {
                             soundEngine.play(SoundEvent::Portal, makeSpatialParams(pp->centerA, 0.65f, 1.0f));
+                            emitAcousticRipple(pp->centerA, 2.2f, 0.42f, SDL_Color{ 56, 224, 196, 255 });
                         }
                         prevPortalFlash[pp] = pp->flashTimer;
                     }
@@ -5548,6 +5597,21 @@ int main()
                     fx.maxRadius * progress,
                     1.0f - progress
                 );
+            }
+            for (auto it = acousticRipples.begin(); it != acousticRipples.end(); )
+            {
+                it->age += deltaTime;
+                if (it->age >= it->duration)
+                {
+                    it = acousticRipples.erase(it);
+                }
+                else
+                {
+                    const float p = std::clamp(it->age / it->duration, 0.0f, 1.0f);
+                    const float ease = 1.0f - (1.0f - p) * (1.0f - p);
+                    renderer.drawAcousticRipple(it->center, it->maxRadius * ease, 1.0f - p, it->color);
+                    ++it;
+                }
             }
             for (const SliceFlash& sf : sliceFlashes)
             {
@@ -6808,6 +6872,7 @@ int main()
             {
                 shockwaves.push_back(ShockwaveFX{ be.center, 0.0f, 0.42f, be.radius });
                 soundEngine.play(SoundEvent::Blast, makeSpatialParams(be.center, 0.95f, 0.95f));
+                emitAcousticRipple(be.center, std::max(3.6f, be.radius * 1.15f), 0.62f, SDL_Color{ 248, 118, 48, 255 });
                 if (viewState.vfxEnabled)
                 {
                     vfx.emitBlastFX(be.center, be.radius);
